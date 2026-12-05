@@ -2327,6 +2327,8 @@ async function renderAttendanceView() {
 
   // Current roster state (set by loadRoster)
   let state = { date: '', pupils: [], markByPupil: new Map(), drafts: {} };
+  // True while a save is writing. paintRoster honours it, so no staging action can re-enable Save mid-save.
+  let saving = false;
 
   function persist() { writeDrafts(state.date, state.drafts); paintRoster(); }
 
@@ -2353,7 +2355,7 @@ async function renderAttendanceView() {
     } else {
       savedLine.textContent = '';
     }
-    saveBtn.disabled = nDrafts === 0;
+    saveBtn.disabled = saving || nDrafts === 0;
 
     if (pupils.length === 0) {
       rosterHolder.appendChild(el('div', 'sk-list-empty', 'No students yet. Add students in the Students tab.'));
@@ -2424,8 +2426,11 @@ async function renderAttendanceView() {
   }
 
   saveBtn.addEventListener('click', async () => {
-    const { date, markByPupil, drafts } = state;
+    if (saving) return;
+    const { date } = state;
+    const drafts = { ...state.drafts };
     if (!date || Object.keys(drafts).length === 0) return;
+    saving = true;
     saveBtn.disabled = true;
     try {
       // Re-read saved rows so a pupil+date is never duplicated
@@ -2444,13 +2449,19 @@ async function renderAttendanceView() {
           await db.Attendance.add({ pupil: pupilId, date, status: st, ...stamp });
         }
       }
-      try { localStorage.removeItem(draftKey(date)); } catch (e) { /* ignore */ }
+      // Drop only the drafts that were just committed; a mark staged while the save ran stays staged.
+      const rest = readDrafts(date);
+      for (const [pid, st] of Object.entries(drafts)) if (rest[pid] === st) delete rest[pid];
+      writeDrafts(date, rest);
       await queueAttendanceSync(ctxNow());
       await loadRoster();
       window.dispatchEvent(new CustomEvent('skelekit:attendance-saved'));
     } catch (err) {
       alert('Could not save attendance: ' + ((err && err.message) || err));
-      paintRoster();
+      await loadRoster();
+    } finally {
+      saving = false;
+      saveBtn.disabled = Object.keys(state.drafts).length === 0;
     }
   });
 

@@ -141,5 +141,44 @@ marks = await db.Attendance.list({ date: today });
 report('Again: still exactly 5 records (no duplicates)', marks.length === 5, String(marks.length));
 report('Again: all present', await allStatus('present'));
 
+// 5. A save in flight cannot be re-entered: a staging action during the save does not re-enable Save,
+//    a second Save tap is a no-op, no error is surfaced, and the day settles at one row per student.
+const alerts = [];
+globalThis.alert = (m) => { alerts.push(String(m)); };
+dom.window.alert = globalThis.alert;
+const dateInputEl = document.getElementById('attendanceDate');
+dateInputEl.value = '2026-12-08';
+dateInputEl.dispatchEvent(new dom.window.Event('change'));
+await until(() => counts() === 'Present: 0 · Absent: 0 · Unmarked: 5', 'counts on a fresh date');
+const raceDate = dateInputEl.value;
+
+const realAdd = db.Attendance.add.bind(db.Attendance);
+let addsStarted = 0;
+let releaseGate;
+const gate = new Promise(r => { releaseGate = r; });
+db.Attendance.add = async (rec) => { addsStarted++; await gate; return realAdd(rec); };
+
+buttonWith('Mark All Present').click();
+await until(() => stateLine().startsWith('Not saved yet'), 'drafts staged for the race date');
+buttonWith('Save Attendance').click();
+await until(() => addsStarted > 0, 'first save is writing');
+report('In flight: Save is disabled while the save runs', buttonWith('Save Attendance').disabled);
+
+buttonWith('Mark All Present').click();           // a staging action repaints the roster mid-save
+await sleep(50);
+report('In flight: a staging action does not re-enable Save', buttonWith('Save Attendance').disabled);
+buttonWith('Save Attendance').click();            // a second Save attempt
+await sleep(50);
+report('In flight: a second Save attempt starts no second write loop', addsStarted === 1, String(addsStarted));
+
+releaseGate();
+await until(() => counts() === 'Present: 5 · Absent: 0 · Unmarked: 0', 'counts after the in-flight save settles');
+await until(() => stateLine() === 'All marks saved.', 'state line settles to saved');
+db.Attendance.add = realAdd;
+marks = await db.Attendance.list({ date: raceDate });
+report('In flight: exactly one row per student', marks.length === 5 && new Set(marks.map(r => r.pupil)).size === 5, String(marks.length));
+report('In flight: no error is surfaced', alerts.length === 0, JSON.stringify(alerts));
+report('In flight: Save is idle again once settled', buttonWith('Save Attendance').disabled);
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} assertions passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
