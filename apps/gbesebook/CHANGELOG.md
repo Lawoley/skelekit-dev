@@ -41,6 +41,7 @@ All notable changes to GbeseBook are recorded in this file. The format follows [
 
 ### Fixed
 
+- 2026-12-05: Notes no longer print. The Notes block on the customer page is hidden in print, while the customer statement already excluded Notes. The change is in `kit/shell.css`, so every Notes block in both apps inherits it.
 - 2026-12-05: In dark mode a focused text field no longer turns white. Every text, number, date, search, select and time field now takes the theme surface and text colour on focus in both themes, and keeps its visible focus ring. The Automatic backup time field, which showed light even at rest in dark mode, now uses the theme fill. The change is in `kit/shell.css`, so every form, list search and Settings field inherits it.
 - 2026-12-05: Figures in a summary strip stay whole on one line at phone width, up to ₦263,800,000 and beyond. A strip cell now takes the width of its figure and the strip wraps cells onto a new row instead of breaking a number. The Entries strip, the History totals strip and the Reports summary use the same component. The figures themselves are unchanged.
 - 2026-12-05: The History Period chooser is one control reading "Period: Day", with Day, Week and Month hidden until it is tapped, the same control family as the Reports period menu.

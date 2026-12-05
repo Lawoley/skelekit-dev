@@ -488,6 +488,23 @@ await openPupil(funmi, 'Funmi Ade');
   report('guardian name and phone show, with a WhatsApp door in the GB format',
     t.includes('Mrs Ade') && !!view().querySelector('a[href*="wa.me/2348031112222"]'), t.slice(0, 300));
   report('notes show on the pupil page', t.includes('inhaler in bag'));
+  // Print: guardian details and Notes never print; Date of Birth and Age keep printing.
+  const printCss = readFileSync(join(appDir, '..', '..', 'kit', 'shell.css'), 'utf8');
+  const printHidden = (printCss.slice(printCss.indexOf('@media print')).match(/[^{}]*\{\s*display: none !important;/) || [''])[0];
+  const metas = [...view().querySelectorAll('.detail-meta')];
+  const meta = (prefix) => metas.find(m => m.textContent.startsWith(prefix));
+  report('print: the print block hides .sk-no-print and .sk-detail-notes',
+    printHidden.includes('.sk-no-print') && printHidden.includes('.sk-detail-notes'));
+  report('print: the Notes block is a .sk-detail-notes section, hidden in print',
+    !!view().querySelector('section.sk-detail-notes') && printHidden.includes('.sk-detail-notes'));
+  report('print: guardian name and phone lines are marked no-print',
+    meta('Guardian:')?.classList.contains('sk-no-print') && meta('Guardian Phone:')?.classList.contains('sk-no-print'));
+  const guardActions = view().querySelector('a[href*="wa.me/2348031112222"]')?.closest('.detail-actions');
+  report('print: the Call and WhatsApp actions are marked no-print',
+    !!guardActions && guardActions.classList.contains('sk-no-print') && !!guardActions.querySelector('a[href^="tel:"]'));
+  report('print: Date of Birth and Age lines are not marked no-print',
+    !!meta('Date of Birth:') && !meta('Date of Birth:').classList.contains('sk-no-print')
+    && !!meta('Age:') && !meta('Age:').classList.contains('sk-no-print'));
   const pic = view().querySelector('.sk-profile-picture img.sk-disc__img');
   report('the record picture renders on the pupil page', !!pic && pic.getAttribute('src') === PIC);
 }

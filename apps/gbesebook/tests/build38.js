@@ -189,6 +189,14 @@ async function menuLabels(row) {
   const notes = view.querySelector('.sk-detail-notes');
   report('customer notes are visible on the customer page (Item 12)',
     !!notes && notes.textContent.includes('Prefers evening delivery'));
+  {
+    const css = readFileSync(join(repoRoot, 'kit', 'shell.css'), 'utf8');
+    const hidden = (css.slice(css.indexOf('@media print')).match(/[^{}]*\{\s*display: none !important;/) || [''])[0];
+    report('customer notes never print: the print block hides .sk-detail-notes',
+      !!notes && hidden.includes('.sk-detail-notes'));
+    report('customer name, phone and entries are not marked no-print',
+      !view.querySelector('.detail-name')?.closest('.sk-no-print') && !view.querySelector('.detail-meta.sk-no-print'));
+  }
   const anchors = [...view.querySelectorAll('a')];
   const mail = anchors.find(a => (a.getAttribute('href') || '').startsWith('mailto:'));
   report('Remind offers Email when an email is recorded, subject names the shop',

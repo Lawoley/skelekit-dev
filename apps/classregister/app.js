@@ -1915,12 +1915,12 @@ async function renderPupilDetailView(pupilId, params = {}) {
     info.appendChild(el('p', 'detail-meta', 'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth)));
     if (age != null) info.appendChild(el('p', 'detail-meta', 'Age: ' + age));
   }
-  if (pupil.guardianName) info.appendChild(el('p', 'detail-meta', 'Guardian: ' + pupil.guardianName));
+  if (pupil.guardianName) info.appendChild(el('p', 'detail-meta sk-no-print', 'Guardian: ' + pupil.guardianName));
   if (pupil.guardianPhone) {
-    info.appendChild(el('p', 'detail-meta', 'Guardian Phone: ' + pupil.guardianPhone));
+    info.appendChild(el('p', 'detail-meta sk-no-print', 'Guardian Phone: ' + pupil.guardianPhone));
     let digits = String(pupil.guardianPhone).replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
-    const actions = el('div', 'detail-actions');
+    const actions = el('div', 'detail-actions sk-no-print');
     const call = el('a', 'btn', 'Call');
     call.href = 'tel:' + String(pupil.guardianPhone).replace(/[^\d+]/g, '');
     const wa = el('a', 'btn', 'WhatsApp');

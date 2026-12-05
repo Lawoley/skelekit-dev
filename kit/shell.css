@@ -1284,7 +1284,7 @@ p + p { margin-top: var(--space-3); }
   .offline-indicator,
   nav,
   button,
-  .sk-footer-note, .sk-sort-control, .sk-disc-menu, .sk-row-menu, .sk-row-actions, .sk-no-print, input, select, textarea, .sk-ref-picker, .statement-head {
+  .sk-footer-note, .sk-sort-control, .sk-disc-menu, .sk-row-menu, .sk-row-actions, .sk-no-print, .sk-detail-notes, input, select, textarea, .sk-ref-picker, .statement-head {
     display: none !important;
   }
 
