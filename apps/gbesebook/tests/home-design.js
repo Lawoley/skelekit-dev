@@ -163,7 +163,7 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Who Owes Me', 'Reports', 'History']),
+    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));
@@ -179,9 +179,16 @@ for (const [label, view_] of [['Customers', 'customers'], ['Who Owes Me', 'owing
 report('every section returns to Home', true);
 
 // --- The Record Payment pivot opens the payment form --------------------------------
-click(pivots.find(p => p.dataset.viewTarget === 'payment'));
-await until(() => $$('h2').some(h => h.textContent === 'Record Payment'), 'payment form from Home pivot');
-report('the Record Payment pivot lands on the payment form itself', true);
+click(pivots.find(p => p.dataset.viewTarget === 'recordPayment'));
+await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Record Payment' && view.querySelector('form.sk-form'), 'payment screen from Home pivot');
+report('the Record Payment pivot lands on its own screen, headed Record Payment, holding the payment form and no item rows',
+  view.querySelector('h1').textContent === 'Record Payment' && !view.querySelector('.sk-batch-rows'));
+click(btnByText('← Home'));
+await until(() => view.querySelector('.sk-home'), 'home after payment pivot (first)');
+click(pivots.find(p => p.dataset.viewTarget === 'addEntries'));
+await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Add Entries' && view.querySelector('.sk-batch-rows'), 'goods screen from Home pivot');
+report('the Add Entries pivot lands on its own screen, headed Add Entries, holding the goods form and no payment form',
+  view.querySelector('h1').textContent === 'Add Entries' && !$$('h2', view).some(h => h.textContent === 'Record Payment'));
 click(btnByText('← Home'));
 await until(() => view.querySelector('.sk-home'), 'home after payment pivot');
 

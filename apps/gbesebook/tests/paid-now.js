@@ -122,7 +122,7 @@ async function addOrder(name, items, paid) {
   });
   if (paid !== null) type(labelInput(form, 'Paid Now'), paid);
   submitForm(form);
-  await until(() => !document.querySelector('#view form'), 'order saved');
+  await until(() => !document.querySelector('#view form') && btnByText('Add Entries'), 'order saved and back on the customer page');
 }
 
 // A — goods + Paid Now
@@ -134,7 +134,7 @@ await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), '
   report('the create form carries a Paid Now field, empty', labelInput(f, 'Paid Now') && labelInput(f, 'Paid Now').value === '');
   report('its label has no asterisk or (optional) marker', !f.textContent.includes('Paid Now *') && !f.textContent.includes('Paid Now (optional)'));
   click(btnByText('Cancel', f));
-  await until(() => !document.querySelector('#view form'), 'cancelled');
+  await until(() => !document.querySelector('#view form') && btnByText('Add Entries') && !document.querySelector('#view .sk-batch-rows'), 'cancelled and back on the customer page');
 }
 await addOrder('Paid Alpha', [['Rice', 2, 1000], ['Beans', 1, 3000]], '2,000');
 {

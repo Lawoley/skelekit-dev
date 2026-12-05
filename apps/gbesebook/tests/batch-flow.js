@@ -213,8 +213,10 @@ click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'batch form opens');
 const batchForm = document.querySelector('#view form');
 check('batch heading is just Add Entries — the page already names the customer (Phase 31)',
-  batchForm.parentElement.textContent.includes('Add Entries')
-  && !batchForm.parentElement.textContent.includes('Add Entries — Adaeze Obi'));
+  document.querySelector('#view h1').textContent === 'Add Entries'
+  && $$('h1, h2', document.querySelector('#view')).filter(h => h.textContent.includes('Add Entries')).length === 1
+  && !batchForm.parentElement.textContent.includes('Add Entries — Adaeze Obi')
+  && document.querySelector('#view').textContent.includes('Customer: Adaeze Obi'));
 
 const rowsHolder = batchForm.querySelector('.sk-batch-rows');
 check('batch starts with one item row', rowsHolder.children.length === 1);
@@ -316,8 +318,8 @@ check('incomplete row refused with a Row 1 message', true);
 entries = await db.Entry.list({ customer: custId });
 check('refused batch created nothing', entries.length === 3);
 click(btnByText('Cancel', form2));
-await until(() => !document.querySelector('#view form'), 'cancel closes the batch form');
-check('cancel returns without changes', viewText().includes('Outstanding: ₦150,000'));
+await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000') && btnByText('Add Entries'), 'cancel leaves the Add Entries screen and returns to the customer page');
+check('cancel returns without changes', viewText().includes('Outstanding: ₦150,000') && !document.querySelector('#view h1').textContent.includes('Add Entries'));
 
 // ---------------------------------------------------------------------------
 // C — empty save is refused
@@ -366,8 +368,10 @@ click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'global batch form opens');
 const gForm = document.querySelector('#view form');
 check('global batch heading carries no preset customer name',
-  gForm.parentElement.textContent.includes('Add Entries')
-  && !gForm.parentElement.textContent.includes('Add Entries —'));
+  document.querySelector('#view h1').textContent === 'Add Entries'
+  && $$('h1, h2', document.querySelector('#view')).filter(h => h.textContent.includes('Add Entries')).length === 1
+  && !document.querySelector('#view').textContent.includes('Add Entries —')
+  && !document.querySelector('#view').textContent.includes('Customer: '));
 const gPicker = await pickCustomer(gForm, 'Bala Musa');
 check('global picker holds Bala', gPicker.value === String(balaId));
 const gRows = gForm.querySelector('.sk-batch-rows');

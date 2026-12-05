@@ -196,6 +196,8 @@ async function renderView(viewName, params = {}) {
     case 'customers':   return renderCustomersView();
     case 'customer':    return renderCustomerDetailView(params.customerId, params);
     case 'entries':     return renderEntriesView(params);
+    case 'addEntries':  return renderAddEntriesView(params);
+    case 'recordPayment': return renderRecordPaymentView(params);
     case 'owing':       return renderOwingView();
     case 'reports':     return renderReportsView(params);
     case 'history':     return renderHistoryView();
@@ -279,8 +281,9 @@ async function renderHomeView() {
   ];
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
-    { label: 'Add Entries', view: 'entries', icon: 'plus', detail: 'Goods out on credit' },
-    { label: 'Record Payment', view: 'payment', icon: 'payment', detail: 'Money in' },
+    { label: 'Add Entries', view: 'addEntries', icon: 'plus', detail: 'Goods out on credit' },
+    { label: 'Record Payment', view: 'recordPayment', icon: 'payment', detail: 'Money in' },
+    { label: 'Entries', view: 'entries', icon: 'chart', detail: 'Every order and payment' },
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
     { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
@@ -291,7 +294,7 @@ async function renderHomeView() {
     pivots,
     notice: autoBackup.renderPrompt(),
     setupPrompt: profile.displayName() ? null : { label: 'Set up your shop profile', view: 'profile' },
-    onNavigate: (v) => { if (v === 'payment') return navigate('entries', { openPayment: true }); navigate(v); },
+    onNavigate: (v) => navigate(v, (v === 'addEntries' || v === 'recordPayment') ? { from: 'home' } : {}),
   }));
 }
 
@@ -392,7 +395,7 @@ async function renderCustomersView() {
     summary: (rows, { total, filtered }) => { const t = allCustomerTotals; const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'customer', 'customers'), valueFirst: true }, { value: formatMoney(t.outstanding), label: 'outstanding', valueFirst: true }, { value: formatMoney(t.advanceTotal), label: 'advance', valueFirst: true }]; },
     expandContent: (record) => { const t = entryTotals.get(record.id); return factList([record.phone && 'Phone: ' + record.phone, record.email && 'Email: ' + record.email, balanceText(record.balance), t && 'Total taken: ' + formatMoney(t.taken), t && 'Total paid: ' + formatMoney(t.paid), t && t.last && 'Last activity: ' + formatDateDisplay(t.last), record.notes && 'Notes: ' + record.notes]); },
     onOpen: (record) => navigate('customer', { customerId: record.id }),
-    rowActions: (record, helpers) => { const bal = Number(record.balance) || 0; const actions = [ { label: 'Open', handler: () => navigate('customer', { customerId: record.id }) }, { label: 'Add Entries', handler: () => navigate('customer', { customerId: record.id, openForm: 'entries' }) }, { label: 'Record Payment', handler: () => navigate('customer', { customerId: record.id, openForm: 'payment' }) }, { label: 'Statement', handler: () => navigate('customer', { customerId: record.id, openForm: 'statement' }) } ]; if (bal > 0) { actions.push({ label: 'Remind on WhatsApp', handler: () => window.open(whatsAppUrl(record, bal), '_blank') }); if (record.email) actions.push({ label: 'Remind by Email', handler: () => { window.location.href = emailReminderUrl(record, bal); } }); } actions.push({ label: 'Edit Customer', handler: () => navigate('customer', { customerId: record.id, openForm: 'edit' }) }); actions.push({ label: 'Delete Customer', danger: true, handler: async () => { if (await deleteCustomerWithEntries(record)) await helpers.refresh(); } }); return actions; },
+    rowActions: (record, helpers) => { const bal = Number(record.balance) || 0; const actions = [ { label: 'Open', handler: () => navigate('customer', { customerId: record.id }) }, { label: 'Add Entries', handler: () => navigate('addEntries', { customerId: record.id, from: 'customers' }) }, { label: 'Record Payment', handler: () => navigate('recordPayment', { customerId: record.id, from: 'customers' }) }, { label: 'Statement', handler: () => navigate('customer', { customerId: record.id, openForm: 'statement' }) } ]; if (bal > 0) { actions.push({ label: 'Remind on WhatsApp', handler: () => window.open(whatsAppUrl(record, bal), '_blank') }); if (record.email) actions.push({ label: 'Remind by Email', handler: () => { window.location.href = emailReminderUrl(record, bal); } }); } actions.push({ label: 'Edit Customer', handler: () => navigate('customer', { customerId: record.id, openForm: 'edit' }) }); actions.push({ label: 'Delete Customer', danger: true, handler: async () => { if (await deleteCustomerWithEntries(record)) await helpers.refresh(); } }); return actions; },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const title = el('div', 'sk-row-title', personName(record));
@@ -496,10 +499,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
 
   // --- Edit customer form ---
   let editForm = null;
-  let paymentForm = null;
   editCustomerBtn.addEventListener('click', () => {
-    if (paymentForm) { paymentForm.remove(); paymentForm = null; }
-    if (batchForm) { batchForm.remove(); batchForm = null; }
     if (editForm) { editForm.remove(); editForm = null; return; }
     let editPic = null;
     editForm = formFor('Customer', {
@@ -515,44 +515,16 @@ async function renderCustomerDetailView(customerId, params = {}) {
     formAnchor.after(editForm);
   });
 
-  // --- Batch entry form (one visit: several items + optional part-payment) ---
-  let batchForm = null;
-  addEntriesBtn.addEventListener('click', () => {
-    if (batchForm) { batchForm.remove(); batchForm = null; return; }
-    if (editForm) { editForm.remove(); editForm = null; }
-    if (paymentForm) { paymentForm.remove(); paymentForm = null; }
-    batchForm = makeBatchEntryForm({
-      customerId,
-      customerName: personName(customer),
-      onCancel: () => { if (batchForm) { batchForm.remove(); batchForm = null; } },
-    });
-    formAnchor.after(batchForm);
-    if (batchForm.scrollIntoView) batchForm.scrollIntoView({ block: 'nearest' });
-  });
-
-  // --- Record Payment form (a standalone payment, no goods) ---
-  recordPaymentBtn.addEventListener('click', () => {
-    if (paymentForm) { paymentForm.remove(); paymentForm = null; return; }
-    if (batchForm) { batchForm.remove(); batchForm = null; }
-    if (editForm) { editForm.remove(); editForm = null; }
-    paymentForm = makePaymentForm({
-      customerId,
-      customerName: personName(customer),
-      onCancel: () => { if (paymentForm) { paymentForm.remove(); paymentForm = null; } },
-      onSaved: () => navigate('customer', { customerId }),
-    });
-    formAnchor.after(paymentForm);
-    if (paymentForm.scrollIntoView) paymentForm.scrollIntoView({ block: 'nearest' });
-  });
+  // --- Add Entries and Record Payment each open their own screen, with this customer in context ---
+  addEntriesBtn.addEventListener('click', () => navigate('addEntries', { customerId, from: 'customer' }));
+  recordPaymentBtn.addEventListener('click', () => navigate('recordPayment', { customerId, from: 'customer' }));
 
   // --- Delete customer ---
   deleteCustomerBtn.addEventListener('click', async () => {
     if (await deleteCustomerWithEntries(customer)) navigate('customers');
   });
 
-  if (params.openForm === 'entries') addEntriesBtn.click();
-  else if (params.openForm === 'payment') recordPaymentBtn.click();
-  else if (params.openForm === 'statement') statementBtn.click();
+  if (params.openForm === 'statement') statementBtn.click();
   else if (params.openForm === 'edit') editCustomerBtn.click();
 
   // --- Their entries, filtered by customer ---
@@ -758,6 +730,15 @@ async function renderStatementDocument(customerId, customerName) {
 async function renderEntriesView(params = {}) {
   viewEl.appendChild(viewHeader('Entries', () => nav.backTo('home'), '← Home'));
 
+  // --- Actions sit above the list: each opens its own screen ---
+  const entryActions = el('div', 'detail-actions');
+  const addBtn = el('button', 'btn btn-primary', 'Add Entries');
+  const payBtn = el('button', 'btn', 'Record Payment');
+  addBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries' }));
+  payBtn.addEventListener('click', () => navigate('recordPayment', { from: 'entries' }));
+  entryActions.append(addBtn, payBtn);
+  viewEl.appendChild(entryActions);
+
   // --- Customer filter select ---
   const selectRow = el('div');
   selectRow.style.cssText = 'display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;';
@@ -848,47 +829,56 @@ async function renderEntriesView(params = {}) {
   }
   renderList();
 
-  // --- Add Entries button + form: the same batch invoice form as the
-  // customer page, with the customer picked at the top ---
-  let entryForm = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Entries');
-  addBtn.style.marginTop = '16px';
-  const closeEntryForm = () => {
-    if (entryForm) { entryForm.remove(); entryForm = null; }
-    addBtn.textContent = 'Add Entries';
-  };
-  let payForm = null;
-  const payBtn = el('button', 'btn btn-block', 'Record Payment');
-  payBtn.style.marginTop = '10px';
-  const closePayForm = () => {
-    if (payForm) { payForm.remove(); payForm = null; }
-    payBtn.textContent = 'Record Payment';
-  };
-  addBtn.addEventListener('click', () => {
-    if (entryForm) { closeEntryForm(); return; }
-    if (payForm) closePayForm();
-    addBtn.textContent = 'Close Form';
-    entryForm = makeBatchEntryForm({
-      onCancel: closeEntryForm,
-      onSaved: (savedCustomerId) => navigate('entries', { customerId: savedCustomerId }),
-    });
-    addBtn.after(entryForm);
-    if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------------------------------------------------------------------------
+// Add Entries and Record Payment: two separate screens, each holding only its own kind's form
+// ---------------------------------------------------------------------------
+
+/** Where a standalone entry screen returns to, and where a save lands. */
+function entryScreenExits(params) {
+  const from = params && params.from;
+  const customerId = params && params.customerId;
+  if (from === 'customer' && customerId) return { back: () => nav.backTo('customer', { customerId }), backLabel: '← Back', saved: null };
+  const savedToEntries = (savedCustomerId) => navigate('entries', { customerId: savedCustomerId });
+  if (from === 'customers') return { back: () => nav.backTo('customers'), backLabel: '← Back', saved: savedToEntries };
+  if (from === 'entries') return { back: () => nav.backTo('entries'), backLabel: '← Back', saved: savedToEntries };
+  return { back: () => nav.backTo('home'), backLabel: '← Home', saved: savedToEntries };
+}
+
+async function renderAddEntriesView(params = {}) {
+  const exits = entryScreenExits(params);
+  viewEl.appendChild(viewHeader('Add Entries', exits.back, exits.backLabel));
+  let customer = null;
+  if (params.customerId) customer = await db.Customer.get(Number(params.customerId));
+  const form = makeBatchEntryForm({
+    customerId: customer ? customer.id : null,
+    customerName: customer ? personName(customer) : null,
+    onCancel: exits.back,
+    onSaved: exits.saved,
   });
-  viewEl.appendChild(addBtn);
-  payBtn.addEventListener('click', () => {
-    if (payForm) { closePayForm(); return; }
-    closeEntryForm();
-    payBtn.textContent = 'Close Form';
-    payForm = makePaymentForm({
-      onCancel: closePayForm,
-      onSaved: (savedCustomerId) => navigate('entries', { customerId: savedCustomerId }),
-    });
-    payBtn.after(payForm);
-    if (payForm.scrollIntoView) payForm.scrollIntoView({ block: 'nearest' });
+  // The screen's own heading names the job; the form's duplicate heading is dropped.
+  const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
+  if (customer) viewEl.appendChild(el('p', 'detail-meta', 'Customer: ' + personName(customer)));
+  viewEl.appendChild(form);
+  window.scrollTo(0, 0);
+}
+
+async function renderRecordPaymentView(params = {}) {
+  const exits = entryScreenExits(params);
+  viewEl.appendChild(viewHeader('Record Payment', exits.back, exits.backLabel));
+  let customer = null;
+  if (params.customerId) customer = await db.Customer.get(Number(params.customerId));
+  const form = makePaymentForm({
+    customerId: customer ? customer.id : null,
+    customerName: customer ? personName(customer) : null,
+    onCancel: exits.back,
+    onSaved: exits.saved,
   });
-  viewEl.appendChild(payBtn);
-  if (params && params.openPayment) payBtn.click();
+  // The screen's own heading names the job; the form's duplicate heading is dropped.
+  const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
+  viewEl.appendChild(form);
+  window.scrollTo(0, 0);
 }
 
 /** Display text for an entry's item: '3 × Bags of Rice @ 50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */

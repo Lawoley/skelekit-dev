@@ -86,7 +86,7 @@ function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
 const view = document.getElementById('view');
-const figure = () => view.querySelector('.detail-figure').textContent;
+const figure = () => { const f = view.querySelector('.detail-figure'); return f ? f.textContent : ''; };
 const today = new Date().toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
@@ -125,7 +125,8 @@ report('the page opens owing ₦50,000', figure() === 'Outstanding: ₦50,000', 
 
 // --- The payment form is ONLY Customer, Amount, Date ------------------------
 click(btnByText('Record Payment'));
-await until(() => $$('h2').some(h => h.textContent === 'Record Payment'), 'payment form opens');
+await until(() => view.querySelector('h1').textContent === 'Record Payment' && document.querySelector('#view form.sk-form'), 'payment screen opens');
+report('the payment screen carries its heading once (no second Record Payment heading)', $$('h1, h2', view).filter(h => h.textContent === 'Record Payment').length === 1);
 const payForm = $$('form.sk-form').find(f => f.closest('div').parentElement.textContent.includes('Record Payment'))
   || document.querySelector('#view form.sk-form');
 report('the payment form has no item rows (no invoice grid)', !payForm.querySelector('.sk-batch-rows'));
@@ -232,7 +233,7 @@ report('an untouched invoice save is refused: "Add at least one item before savi
 report('and it writes nothing',
   (await db.Entry.list({ customer: custId })).length === before);
 click(btnByText('Cancel', invForm));
-await until(() => !document.querySelector('#view form'), 'cancel closes the refused form');
+await until(() => !document.querySelector('#view form') && btnByText('Add Entries') && view.querySelector('h1').textContent === 'Entries', 'cancel leaves the Add Entries screen for the Entries page');
 
 // --- Credit-only still writes no payment (Phase 32 holds) ---------------------
 await until(() => btnByText('Add Entries'), 'add entries again');

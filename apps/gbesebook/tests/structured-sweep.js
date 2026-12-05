@@ -151,9 +151,14 @@ audit('History');
 const hs = view().querySelectorAll('.sk-stats .sk-stat');
 report('History period and totals are stat cells', hs.length >= 3, String(hs.length));
 // Record Payment
-await pivot('payment');
+await pivot('recordPayment');
 await sleep(400);
+report('Record Payment is its own screen', view().querySelector('h1').textContent === 'Record Payment' && !view().querySelector('.sk-batch-rows'));
 audit('Record Payment form');
+await pivot('addEntries');
+await sleep(400);
+report('Add Entries is its own screen', view().querySelector('h1').textContent === 'Add Entries' && !!view().querySelector('.sk-batch-rows'));
+audit('Add Entries screen');
 
 console.log('\nAudited ' + audited.length + ' screens: ' + audited.join(', '));
 console.log(`\n${failed ? 'FAIL' : 'PASS'} structured-sweep (gbesebook): ${passed} passed, ${failed} failed`);

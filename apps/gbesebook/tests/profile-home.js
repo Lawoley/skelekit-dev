@@ -164,9 +164,10 @@ report('Home’s outstanding equals the Who Owes Me total',
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');
 pivot('Add Entries').click();
-await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Entries'),
-  'entries view');
-report('the Add Entries pivot lands where entries are added', true);
+await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Add Entries' && view.querySelector('.sk-batch-rows'),
+  'goods screen');
+report('the Add Entries pivot lands on the Add Entries screen, with the goods form and no payment screen',
+  view.querySelector('h1').textContent === 'Add Entries' && !!view.querySelector('.sk-batch-rows'));
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a fourth time');
