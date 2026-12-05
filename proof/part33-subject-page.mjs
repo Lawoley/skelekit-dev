@@ -198,7 +198,7 @@ for (const vw of WIDTHS) for (const theme of THEMES) {
         !!tb && tb.rows.length === nStudents && tb.rows.every((r) => r.slice(nCols - 3).every((c) => c === '\u2014')) && fig.startsWith(`0 of ${nStudents} students have scores`) && fig.endsWith('Class average \u2014'), fig);
       await shot(page, 'subject-empty');
     }
-    if (sub === rowsBefore[0]) {
+    if (sub === rowsBefore.find((s) => s !== EMPTY)) {
       await shot(page, 'subject-page');
       report(tag('h'), 'no sideways page scroll', !(await hScroll(page)));
       report(tag('h'), 'the headline figure sits whole inside the header unit', !(await figureClipped(page)));

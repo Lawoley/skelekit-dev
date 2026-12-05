@@ -29,6 +29,7 @@ A whole-row tap expands the row (the description, as before) and the quiet Open 
 | h order, layout, not found, delete from page | 19/19 | 18/18 | 18/18 | 18/18 |
 
 Sweep (s), both apps and both GbeseBook seeds: 13 of 13. Screenshots: proof/part33-shots/.
+Evidence correction: the subject-page screenshots were re-taken on a scored subject at 360px and 1280px, light and dark (the first run shot them on the empty subject); proof re-run after the fix: 342 passed, 0 failed; battery 69 of 69.
 
 ## Battery
 
