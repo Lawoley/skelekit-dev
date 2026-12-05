@@ -106,12 +106,13 @@ if (!LIVE && RUN('static')) {
 
 // ---- browser helpers ---------------------------------------------------------------------------------
 const server = LIVE ? null : await startServer();
-const browser = await launch(PROXY ? { proxy: { server: PROXY } } : undefined);
+const browser = await launch();
 
 async function makeContext(vw, theme, app) {
   const ctx = await browser.newContext({
     viewport: { width: vw, height: vw < 600 ? 844 : 800 }, deviceScaleFactor: 1, isMobile: vw < 600, hasTouch: vw < 600,
     serviceWorkers: 'block', colorScheme: theme, ignoreHTTPSErrors: true,
+    ...(PROXY ? { proxy: { server: PROXY } } : {}),
   });
   // The theme is written once, so a reload shows whatever the control stored.
   await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (_) {} }, [`skelekit-${app}-theme`, theme]);

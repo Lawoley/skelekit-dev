@@ -57,3 +57,6 @@ Checks by letter:
 ## Notes
 - An earlier proof run, made against a tree that was still being edited, reported failures in the Add Scores and Class Report checks. On the final tree the same checks pass; the script itself gained only a PROOF_APPS filter for running one app at a time.
 - Browser console lines for a failed Google sign-in script request appear in the run output: the optional Drive backup loads it from Google, the rig has no route out, and the apps are unaffected.
+
+## Live build
+After the push, GitHub Pages served the new kit/forms.js and kit/settings.js. The same script, run against https://lawoley.github.io/skelekit-dev at 360px in light and dark through a local CONNECT forwarder (PROOF_BASE and PROOF_PROXY), passed 213 of 213 checks: GbeseBook 32 light and 40 dark, ClassRegister 62 light and 79 dark. That covers Settings Theme in both apps, History Period, the customer statement picker rendering the chosen statement, and the Whole Session Report session and annual-reports pickers, Class Report Subject and Order, and Add Scores Subject and Assessment.
