@@ -463,6 +463,7 @@ async function renderView(viewName, params = {}) {
     case 'pupils':      return renderPupilsView();
     case 'pupil':       return renderPupilDetailView(params.pupilId, params);
     case 'subjects':    return renderSubjectsView();
+    case 'subject':     return renderSubjectDetailView(params.subjectId);
     case 'attendance':  return renderAttendanceView();
     case 'scores':      return renderScoresView(params);
     case 'summary':     return renderSummaryView();
@@ -2134,6 +2135,7 @@ async function renderSubjectsView() {
       { label: 'Edit', handler: () => openSubjectForm(record) },
       { label: 'Delete', danger: true, handler: () => helpers.remove(record) },
     ],
+    onOpen: (record) => navigate('subject', { subjectId: record.id }),
     onEdit: (record) => openSubjectForm(record),
     renderItem: (record) => {
       const wrapper = document.createElement('div');
@@ -2142,6 +2144,70 @@ async function renderSubjectsView() {
     },
   });
   viewEl.appendChild(list);
+}
+
+// ---------------------------------------------------------------------------
+// Subject page — the mirror of the student page: one subject, every student in it
+// ---------------------------------------------------------------------------
+
+async function renderSubjectDetailView(subjectId) {
+  const subject = await db.Subject.get(subjectId);
+  if (!subject) {
+    viewEl.appendChild(viewHeader('Subject not found', () => nav.backTo('subjects')));
+    return;
+  }
+  // Back link and page management share one quiet row.
+  const topRow = el('div', 'sk-detail-top');
+  const backBtn = el('button', 'btn-text', '\u2190 Back');
+  backBtn.addEventListener('click', () => nav.backTo('subjects'));
+  topRow.appendChild(backBtn);
+  const manageRow = el('div', 'detail-manage');
+  const editBtn = el('button', 'btn-text', 'Edit subject');
+  const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete subject');
+  manageRow.append(editBtn, deleteBtn);
+  topRow.appendChild(manageRow);
+  viewEl.appendChild(topRow);
+
+  // The figures come from the one term model the student page reads.
+  const model = await termGradeModel(ctxNow());
+  const graded = model.pupils
+    .map(p => (model.table.grades.get(p.id) || []).find(x => x.subjectId === subjectId) || null)
+    .filter(Boolean);
+  const average = meanOf(graded.map(g => model.pct(g)));
+
+  const head = el('section', 'detail-head');
+  const top = el('div', 'detail-head-top');
+  const info = el('div');
+  info.appendChild(el('h1', 'detail-name', subject.name));
+  info.appendChild(el('p', 'detail-meta', subject.description ? subject.description : 'No description.'));
+  top.appendChild(info);
+  head.appendChild(top);
+  info.appendChild(el('p', 'detail-meta', graded.length + ' of ' + model.pupils.length + ' ' + (model.pupils.length === 1 ? 'student has' : 'students have') + ' scores'));
+  const figure = el('div', 'detail-figure', 'Class average ' + pctText(average));
+  head.appendChild(figure);
+  viewEl.appendChild(head);
+
+  let editForm = null;
+  editBtn.addEventListener('click', () => {
+    if (editForm) { editForm.remove(); editForm = null; return; }
+    editForm = formFor('Subject', {
+      record: subject,
+      onSaved: () => navigate('subject', { subjectId }),
+      onCancel: () => { editForm.remove(); editForm = null; },
+      onDelete: async (rec) => { if (await confirmRemove(db.Subject, rec, rec.name)) navigate('subjects'); },
+      deleteLabel: 'Delete subject',
+    });
+    head.after(editForm);
+  });
+  deleteBtn.addEventListener('click', async () => {
+    if (await confirmRemove(db.Subject, subject, subject.name)) navigate('subjects');
+  });
+
+  viewEl.appendChild(renderTermBanner());
+  const h = el('h2', null, 'Students');
+  h.style.margin = '8px 0 12px 0';
+  viewEl.appendChild(h);
+  viewEl.appendChild(gradeTableSubject(model, subjectId, 'name'));
 }
 
 // ---------------------------------------------------------------------------

@@ -213,5 +213,63 @@ await openClassReport();
     !!view().querySelector('.sk-gt-scroll .sk-gt') && /\.sk-gt th:first-child[^{]*\{[^}]*position: sticky/.test(readFileSync(join(appDir, '..', '..', 'kit', 'shell.css'), 'utf8')));
 }
 
+// --- subject page: the mirror of the student page (a Subjects row opens it) ---
+const dayo = await db.Pupil.add({ firstName: 'Dayo', lastName: 'Zubair', gender: 'male' });   // no scores anywhere
+const art = await db.Subject.add({ name: 'Art' });                                              // no scores from anyone
+async function openSubject(name) {
+  await goHome();
+  [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Subjects')).click();
+  await until(() => [...view().querySelectorAll('.sk-row-title')].some(e => e.textContent.trim() === name), 'subject row');
+  const row = [...view().querySelectorAll('.sk-list-row')].find(r => r.querySelector('.sk-row-title').textContent.trim() === name);
+  const before = view().querySelector('.sk-row-open');
+  report('subjects list: nothing is open before the tap', !before);
+  row.querySelector('.sk-row-title').click();
+  await until(() => view().querySelector('.sk-row-open'), 'subject row expansion');
+  report('subjects list: a whole-row tap expands the row and offers Open', view().querySelectorAll('.sk-row-expansion').length === 1 && !document.querySelector('h1.detail-name'));
+  view().querySelector('.sk-row-open').click();
+  await until(() => document.querySelector('h1.detail-name'), 'subject page');
+}
+const NOATT = (r) => r.slice(1).filter((c, i) => i !== r.length - 5);   // every cell but Attendance
+await openSubject('Maths');
+{
+  report('subject page: header names the subject', document.querySelector('h1.detail-name').textContent.trim() === 'Maths');
+  report('subject page: columns are Name, the configured types, Attendance, Overall Score, Grade, Position',
+    heads()[0] === 'Name' && heads().slice(1, 5).join('|') === 'CA 1|CA 2|CA 3|Exam' && heads().slice(-4).join('|') === 'Attendance|Overall Score|Grade|Position', heads().join('|'));
+  const rows = rowsOf();
+  report('subject page: every student is listed, in Last Name order', rows.map(r => r[0]).join(',') === 'Bola Ahmed,Chidi Eze,Adaeze Obi,Dayo Zubair', rows.map(r => r[0]).join(','));
+  const bolaRow = rows.find(r => r[0] === 'Bola Ahmed');
+  report('subject page: a score not entered is a dash, the rest are shown', bolaRow[1] === '10' && bolaRow[2] === '\u2014' && bolaRow[3] === '12' && bolaRow[4] === '20', bolaRow.join('|'));
+  report('subject page: percentage, grade and position come from the same model', bolaRow.slice(-3).join('|') === '52.5%|C|3rd', bolaRow.join('|'));
+  const zub = rows.find(r => r[0] === 'Dayo Zubair');
+  report('subject page: a student with no scores shows dashes, never zero', NOATT(zub).every(c => c === '\u2014'), zub.join('|'));
+  const fig = document.querySelector('.detail-figure').textContent.trim();
+  const cnt = [...document.querySelectorAll('.detail-head .detail-meta')].map(e => e.textContent.trim()).find(x => /students? ha(s|ve) scores/.test(x));
+  report('subject page: headline counts students with scores and states the class average (63.5)', cnt === '3 of 4 students have scores' && fig === 'Class average 63.5%', cnt + ' | ' + fig);
+  report('subject page: the footer carries the same class average', footOf()[0].includes('63.5%'), JSON.stringify(footOf()));
+  report('subject page: carries the term banner', /Second Term/.test(view().textContent));
+  report('subject page: Edit and Delete sit in the quiet top row', [...view().querySelectorAll('.detail-manage button')].map(b => b.textContent.trim()).join('|') === 'Edit subject|Delete subject');
+  // the same figures on each student's own page
+  for (const [who, row] of [['Bola Ahmed', bolaRow], ['Adaeze Obi', rows.find(r => r[0] === 'Adaeze Obi')], ['Chidi Eze', rows.find(r => r[0] === 'Chidi Eze')]]) {
+    await openPupil(who);
+    const own = rowsOf().find(r => r[0] === 'Maths');
+    report(`student page agrees with the subject page for ${who}`, own.slice(1).join('|') === row.slice(1).join('|'), own.join('|') + ' vs ' + row.join('|'));
+  }
+  await openPupil('Dayo Zubair');
+  report('student with no scores has no Maths line on their own page (the subject page dash)', !view().querySelector('.sk-gt'));
+  // back returns to the Subjects list
+  await openSubject('Maths');
+  btn('\u2190 Back').click();
+  await until(() => btn('Add Subject') && view().querySelectorAll('.sk-list-row').length >= 4, 'subjects list after back');
+  report('subject page: Back returns to the Subjects list', !document.querySelector('h1.detail-name') && !!btn('Add Subject'));
+}
+await openSubject('Art');
+{
+  const rows = rowsOf();
+  report('subject without scores: every student is listed with dashes', rows.length === 4 && rows.every(r => NOATT(r).every(c => c === '\u2014')), JSON.stringify(rows[0]));
+  const fig = document.querySelector('.detail-figure').textContent.trim();
+  const cnt = [...document.querySelectorAll('.detail-head .detail-meta')].map(e => e.textContent.trim()).find(x => /students? ha(s|ve) scores/.test(x));
+  report('subject without scores: headline reads 0 of 4 and the average is a dash', cnt === '0 of 4 students have scores' && fig === 'Class average \u2014', cnt + ' | ' + fig);
+}
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
