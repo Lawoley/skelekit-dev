@@ -14,7 +14,8 @@
  *     form opens showing the current customer; the customer page's Add entry
  *     preset pre-chooses. Picker option rows are asserted at body size in
  *     dark ink (Phase 24), in the stylesheet rule and on the elements, and
- *     the report chooser names are asserted the same way.
+ *     the Reports statement picker (Part 26: one createRefPicker control, activity
+ *     order, every customer, no Recent) is asserted at the end.
  *   - Enum fields stay native selects (checked here via the Kind select).
  *
  * Run in Node (from the repo root):
@@ -452,18 +453,81 @@ check('shell.css picker option rule sets ink colour',
   ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
 check('shell.css picker option rule sets 48px rows',
   ruleFor('.sk-ref-picker-option').includes('min-height: 48px'));
-check('shell.css report chooser rule sets body font size',
-  ruleFor('.sk-report-choice').includes('font-size: 1rem'));
+
+// ---------------------------------------------------------------------------
+// Part 26 — the Reports statement picker is one createRefPicker control
+// ---------------------------------------------------------------------------
 
 await tab('reports');
-await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
-type(document.querySelector('.sk-report-search'), 'Cust 07');
-await until(() => document.querySelector('.sk-report-choice'), 'chooser offers Cust 07');
-const choice = document.querySelector('.sk-report-choice');
-check('report chooser names are body size',
-  choice.style.fontSize === '' && ruleFor('.sk-report-choice').includes('font-size: 1rem'));
-check('report chooser names are dark ink',
-  choice.style.color === '' && ruleFor('.sk-report-choice').includes('color: var(--color-text)'));
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'reports view renders');
+const stPickers = $$('#view .sk-ref-picker');
+check('statement picker: exactly one picker control on the view', stPickers.length === 1);
+check('statement picker: no second chooser mechanism remains (no sk-chooser, no report search box, no report rows)',
+  !document.querySelector('#view .sk-chooser, #view .sk-report-search, #view .sk-report-choice'));
+const stPicker = stPickers[0];
+const stPanel = stPicker.querySelector('.sk-ref-picker-panel');
+const stButton = stPicker.querySelector('.sk-ref-picker-button');
+check('statement picker: shows a prompt, with its names hidden until tapped',
+  stPanel.style.display === 'none' && stButton.textContent.includes('Choose a customer'));
+check('statement picker: accessible name is Customer', stPicker.getAttribute('aria-label') === 'Customer');
+
+// Expected order: most recent activity first, the never-active last.
+const allCust = await db.Customer.list();
+const allEnt = await db.Entry.list();
+const lastOf = new Map();
+for (const e of allEnt) {
+  const cur = lastOf.get(e.customer) || { date: '', id: 0 };
+  const d = String(e.date || '');
+  if (d > cur.date || (d === cur.date && e.id > cur.id)) lastOf.set(e.customer, { date: d, id: e.id });
+}
+const nameOf = (c) => `${c.firstName} ${c.lastName}`.trim();
+const expected = [...allCust].sort((a, b) => {
+  const la = lastOf.get(a.id) || { date: '', id: 0 }, lb = lastOf.get(b.id) || { date: '', id: 0 };
+  if (la.date !== lb.date) return la.date < lb.date ? 1 : -1;
+  if (la.id !== lb.id) return lb.id - la.id;
+  return (a.lastName || '').localeCompare(b.lastName || '') || (a.firstName || '').localeCompare(b.firstName || '');
+}).map(nameOf);
+
+click(stButton);
+await until(() => stPanel.style.display !== 'none' && $$('.sk-ref-picker-option', stPanel).length > 0, 'statement picker opens');
+const stNames = () => $$('.sk-ref-picker-option', stPanel).map(o => o.textContent.trim());
+check('statement picker: no Recent list', !stPanel.querySelector('.sk-ref-picker-recent-label'));
+check('statement picker: lists every customer, never-active included (capped at 30 of the whole book)',
+  allCust.length > 30 && stNames().length === 30);
+check('statement picker: shows "Showing 30 of N" for the whole book',
+  (stPanel.querySelector('.sk-ref-picker-more')?.textContent || '').trim() === `Showing 30 of ${allCust.length}`);
+check('statement picker: activity order, most recent first, the never-active last',
+  JSON.stringify(stNames()) === JSON.stringify(expected.slice(0, 30)));
+const neverActive = allCust.filter(c => !lastOf.has(c.id)).map(nameOf);
+check('statement picker: the book has never-active customers and they come after every active one',
+  neverActive.length > 0 && expected.slice(0, allCust.length - neverActive.length).every(n => !neverActive.includes(n))
+  && expected.slice(allCust.length - neverActive.length).every(n => neverActive.includes(n)));
+
+// A never-active customer can be found by search and her statement opens (empty).
+const quiet = neverActive.find(n => n.startsWith('Mario ')) || neverActive[0];
+type(stPanel.querySelector('.sk-ref-picker-search'), quiet.toLowerCase());
+await until(() => stNames().includes(quiet), 'search finds a customer with no entries');
+check('statement picker: search narrows by name', stNames().length >= 1 && stNames().every(n => n.toLowerCase().includes(quiet.toLowerCase())));
+type(stPanel.querySelector('.sk-ref-picker-search'), 'zzz-nobody');
+await until(() => stPanel.querySelector('.sk-ref-picker-none'), 'no-match note');
+check('statement picker: the no-match text is the plain statement picker wording',
+  stPanel.querySelector('.sk-ref-picker-none').textContent.trim() === 'No one matches that name.');
+type(stPanel.querySelector('.sk-ref-picker-search'), '');
+await until(() => stNames().length === 30, 'clearing restores the list');
+check('statement picker: clearing the search restores the activity-ordered list',
+  JSON.stringify(stNames()) === JSON.stringify(expected.slice(0, 30)));
+
+// Choosing renders the statement document and closes back to the one control.
+const pickName = stNames()[0];
+click($$('.sk-ref-picker-option', stPanel)[0]);
+await until(() => document.querySelector('#view .report.statement'), 'statement renders after choosing');
+check('statement picker: choosing renders that customer\'s statement document',
+  document.querySelector('#view .report.statement').textContent.includes(pickName));
+check('statement picker: after choosing it is closed and shows the choice',
+  stPanel.style.display === 'none' && stButton.textContent.trim() === pickName);
+check('statement picker: choosing does not start a Recent list',
+  localStorage.getItem('gbesebook.pickerRecents.Customer') === null
+  || !$$('.sk-ref-picker-recent-label', stPanel).length);
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);

@@ -2149,20 +2149,11 @@ async function renderReportsView() {
   pickerRow.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:16px;';
   pickerRow.classList.add('sk-no-print');
 
-  const searchInput = el('input', 'sk-report-search');
-  searchInput.type = 'search';
-  searchInput.placeholder = 'Search customers…';
-  searchInput.classList.add('sk-input');
-  searchInput.setAttribute('aria-label', 'Search customers');
-
-  const chooser = el('div', 'sk-report-chooser sk-chooser');
-
-  const customers = [...(await db.Customer.list())].sort(byPersonName);
   const allEntries = await db.Entry.list();
   const lastByCustomer = new Map();
   for (const e of allEntries) { const cur = lastByCustomer.get(e.customer); if (!cur || String(e.date || '') > cur.date || (String(e.date || '') === cur.date && e.id > cur.id)) lastByCustomer.set(e.customer, { date: String(e.date || ''), id: e.id }); }
-  const eligible = customers.slice().sort((a, b) => { const la = lastByCustomer.get(a.id) || { date: '', id: 0 }, lb = lastByCustomer.get(b.id) || { date: '', id: 0 }; if (la.date !== lb.date) return la.date < lb.date ? 1 : -1; if (la.id !== lb.id) return lb.id - la.id; return byPersonName(a, b); });
-  pickerRow.append(searchInput, chooser);
+  // Every customer is listed: most recent activity first, the never-active last.
+  const byActivity = (list) => list.sort((a, b) => { const la = lastByCustomer.get(a.id) || { date: '', id: 0 }, lb = lastByCustomer.get(b.id) || { date: '', id: 0 }; if (la.date !== lb.date) return la.date < lb.date ? 1 : -1; if (la.id !== lb.id) return lb.id - la.id; return byPersonName(a, b); });
 
   const holder = el('div');
   const printBtn = el('button', 'btn', 'Print');
@@ -2172,41 +2163,24 @@ async function renderReportsView() {
     printWithState(() => { statementSection.classList.remove('sk-no-print'); summarySection.classList.add('sk-no-print'); }, () => summarySection.classList.remove('sk-no-print'));
   });
 
-  let choices = [];
-  const mutedLine = (cls, text) => {
-    const d = el('div', cls + ' sk-chooser-note', text);
-    return d;
-  };
-  const customerButton = (c, cls) => {
-    const btn = el('button', cls + ' sk-chooser-row');
-    btn.type = 'button';
-    btn.textContent = personName(c);
-    btn.addEventListener('click', async () => {
-      choices.forEach(b => { b.removeAttribute('aria-current'); });
-      btn.setAttribute('aria-current', 'true');
+  // One control showing the chosen customer; the names sit behind its search.
+  const picker = forms.createRefPicker({
+    schema, target: 'Customer',
+    placeholder: 'Choose a customer…',
+    recents: false,
+    sortRows: byActivity,
+    emptyText: 'No customers yet.',
+    noMatchText: 'No one matches that name.',
+    onChange: async (id) => {
+      const c = (await db.Customer.get(Number(id)));
+      if (!c) return;
       holder.innerHTML = '';
       holder.appendChild(printBtn);
       holder.appendChild(await renderStatementDocument(c.id, personName(c)));
-    });
-    choices.push(btn);
-    return btn;
-  };
-  const paint = () => {
-    const q = searchInput.value.trim().toLowerCase();
-    chooser.innerHTML = '';
-    choices = [];
-    if (customers.length === 0) {
-      chooser.appendChild(el('div', 'sk-list-empty', 'No customers yet.'));
-      return;
-    }
-    const matches = q ? eligible.filter(c => personName(c).toLowerCase().includes(q)) : eligible;
-    if (matches.length === 0) { chooser.appendChild(mutedLine('sk-report-none', q ? 'No one matches that name.' : 'No customers yet.')); return; }
-    for (const c of matches.slice(0, 30)) chooser.appendChild(customerButton(c, 'sk-report-choice'));
-    if (matches.length > 30) chooser.appendChild(mutedLine('sk-report-more', 'Showing 30 of ' + matches.length));
-  };
-
-  searchInput.addEventListener('input', paint);
-  paint();
+    },
+  });
+  picker.setAttribute('aria-label', 'Customer');
+  pickerRow.append(picker);
 
   statementSection.append(statementHead, pickerRow, holder);
   const reportControls = headRow(periodWrap, dateRow, summaryPrintBtn);

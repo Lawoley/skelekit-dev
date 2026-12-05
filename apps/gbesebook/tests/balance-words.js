@@ -215,14 +215,15 @@ check('debtor header is the plain outstanding figure, no advance wording', !view
 
 async function openStatement(name) {
   await tab('reports');
-  await until(() => document.querySelector('.sk-report-search'), 'report chooser renders');
-  const search = document.querySelector('.sk-report-search');
+  await until(() => document.querySelector('#view .sk-ref-picker-button'), 'report chooser renders');
+  click(document.querySelector('#view .sk-ref-picker-button'));
+  const search = document.querySelector('#view .sk-ref-picker-search');
   // The chooser loads its list async; re-typing is idempotent and covers a
   // first keystroke that lands before the list is ready.
   const t0 = Date.now();
   for (;;) {
     type(search, name.toLowerCase());
-    const row = $$('.sk-report-choice').find(r => r.textContent.includes(name));
+    const row = $$('#view .sk-ref-picker-option').find(r => r.textContent.includes(name));
     if (row) { click(row); break; }
     if (Date.now() - t0 > 8000) throw new Error('timeout waiting for: statement row for ' + name);
     await new Promise(r => setTimeout(r, 250));

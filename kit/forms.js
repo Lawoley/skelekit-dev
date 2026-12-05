@@ -251,7 +251,16 @@ export function createFormEngine(db) {
       recentsKey = null,
       onChange = null,
       createNew = null,
+      // Optional ordering: sortRows(rows) returns the rows in the order to list
+      // (default: alphabetical by label). recents:false drops the Recent list.
+      sortRows = null,
+      recents: useRecents = true,
+      emptyText = null,
+      noMatchText = null,
     } = options;
+    const orderRows = (list) => (typeof sortRows === 'function'
+      ? sortRows([...list])
+      : [...list].sort((a, b) => labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' })));
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -363,8 +372,7 @@ export function createFormEngine(db) {
             if (newId === null || newId === undefined || newId === '') return;
             try {
               const list = await db[target].list();
-              rows = [...list].sort((a, b) =>
-                labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }));
+              rows = orderRows(list);
             } catch (_) { /* the id still selects */ }
             choose(newId, false);
           },
@@ -378,8 +386,10 @@ export function createFormEngine(db) {
       if (createNew && typeof createNew.onCreate === 'function') results.appendChild(makeCreateOption());
       if (pinnedOption) results.appendChild(makeOption(pinnedOption.label, pinnedOption.value, true));
       const q = search.value.trim().toLowerCase();
-      if (q === '') {
-        const ids = readRecents().map(String);
+      if (q === '' && rows.length === 0 && emptyText) {
+        results.appendChild(makeNote('sk-ref-picker-none', emptyText));
+      } else if (q === '') {
+        const ids = useRecents ? readRecents().map(String) : [];
         const recents = [];
         for (const id of ids) {
           const row = rows.find(r => String(r.id) === id);
@@ -402,7 +412,7 @@ export function createFormEngine(db) {
           return false;
         });
         if (matches.length === 0) {
-          results.appendChild(makeNote('sk-ref-picker-none', 'No matches for your search.'));
+          results.appendChild(makeNote('sk-ref-picker-none', noMatchText || 'No matches for your search.'));
         } else {
           for (const row of matches.slice(0, 30)) results.appendChild(makeOption(labelOf(row), row.id, false));
           if (matches.length > 30) results.appendChild(makeNote('sk-ref-picker-more', `Showing 30 of ${matches.length} matches`));
@@ -441,8 +451,7 @@ export function createFormEngine(db) {
     root.value = value;
 
     db[target].list().then(list => {
-      rows = [...list].sort((a, b) =>
-        labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }));
+      rows = orderRows(list);
       loaded = true;
       updateButton();
       if (isOpen) paint();
@@ -1311,8 +1320,10 @@ export function createFormEngine(db) {
   // One option per full-width row. options: [{ value, label }]. With `current`
   // given, the matching row is marked as the selection (aria-current + tick);
   // without it the rows are plain actions. Returns the list element; call
-  // list.setCurrent(value) to move the selection from outside.
-  function createOptionList({ options, current, onChoose, ariaLabel }) {
+  // list.setCurrent(value) to move the selection from outside. These rows are
+  // what an opened menu holds; screens that choose one item from a set use
+  // createOptionList, which wraps them in a single dropdown control.
+  function createOptionRows({ options, current, onChoose, ariaLabel }) {
     const list = document.createElement('div');
     list.className = 'sk-option-list';
     list.setAttribute('role', 'group');
@@ -1337,6 +1348,58 @@ export function createFormEngine(db) {
     list.setCurrent = mark;
     mark(current);
     return list;
+  }
+
+  // The kit's one chooser for a short fixed set. With `current` it is a single
+  // control showing the current choice; the options stay hidden until it is
+  // tapped, choosing closes it and shows the new choice, and a tap elsewhere
+  // closes it. Without `current` the options are plain actions and the rows
+  // are returned as they are. Same contract either way: options, current,
+  // onChoose, ariaLabel, list.setCurrent(value).
+  function createOptionList({ options, current, onChoose, ariaLabel }) {
+    if (current === undefined) return createOptionRows({ options, current, onChoose, ariaLabel });
+    const root = document.createElement('div');
+    root.className = 'sk-dropdown';
+    if (ariaLabel) root.setAttribute('aria-label', ariaLabel);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sk-dropdown-button';
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', 'false');
+    const panel = document.createElement('div');
+    panel.className = 'sk-dropdown-panel';
+    panel.style.display = 'none';
+    let value = current;
+    const rows = createOptionRows({
+      options, current, ariaLabel,
+      onChoose: (v, o) => {
+        value = v;
+        paintButton();
+        setOpen(false);
+        if (onChoose) onChoose(v, o);
+      },
+    });
+    panel.appendChild(rows);
+    root.append(button, panel);
+    function paintButton() {
+      const o = options.find(x => String(x.value) === String(value));
+      const text = o ? o.label : String(value);
+      button.textContent = text;
+      if (ariaLabel) button.setAttribute('aria-label', ariaLabel + ': ' + text);
+    }
+    let isOpen = false;
+    const closeOnOutside = (e) => { if (!root.contains(e.target)) setOpen(false); };
+    function setOpen(open) {
+      isOpen = open;
+      panel.style.display = open ? 'block' : 'none';
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      document.removeEventListener('click', closeOnOutside);
+      if (open) document.addEventListener('click', closeOnOutside);
+    }
+    button.addEventListener('click', () => setOpen(!isOpen));
+    root.setCurrent = (v) => { value = v; rows.setCurrent(v); paintButton(); };
+    paintButton();
+    return root;
   }
 
   /**
@@ -1587,7 +1650,7 @@ export function createFormEngine(db) {
     return form;
   }
 
-  return { renderForm, renderBatchForm, renderList, createRefPicker, showActionMenu, createMenuButton, createOptionList };
+  return { renderForm, renderBatchForm, renderList, createRefPicker, showActionMenu, createMenuButton, createOptionList, createOptionRows };
 }
 
 // ---------------------------------------------------------------------------

@@ -322,24 +322,36 @@ check('owing full list returns in the same (Oldest Debt) order',
 // E — Reports chooser: search-first, capped, tap runs the statement, recents row
 // ---------------------------------------------------------------------------
 
+const openReportPicker = async (what) => {
+  await until(() => document.querySelector('#view .sk-ref-picker-button'), what);
+  const panel = document.querySelector('#view .sk-ref-picker-panel');
+  if (panel.style.display === 'none') click(document.querySelector('#view .sk-ref-picker-button'));
+  await until(() => panel.style.display !== 'none', 'report picker opens');
+};
+const pickerOptions = () => $$('#view .sk-ref-picker-option');
+
 await tab('reports');
-await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'reports view renders');
+check('the statement picker is one control with its names hidden until tapped',
+  $$('#view .sk-ref-picker').length === 1 && document.querySelector('#view .sk-ref-picker-panel').style.display === 'none');
+await openReportPicker('reports picker opens');
+await until(() => pickerOptions().length > 0, 'report picker lists customers');
 check('report chooser lists customers with entries before typing (Phase 38, Item 6)',
-  $$('.sk-report-choice').length > 0);
+  pickerOptions().length > 0);
 check('report chooser shows no search prompt',
   !(document.querySelector('.sk-report-prompt')?.textContent || '').includes('Type a name to search'));
 
-const reportSearch = document.querySelector('.sk-report-search');
+const reportSearch = document.querySelector('#view .sk-ref-picker-search');
 check('report search bar present', !!reportSearch);
-const initialChoices = $$('.sk-report-choice').length;
+const initialChoices = pickerOptions().length;
 type(reportSearch, 'zai');
-await until(() => $$('.sk-report-choice').length === 1, 'report search narrows the choices');
+await until(() => pickerOptions().length === 1, 'report search narrows the choices');
 check('report search offers only the match',
-  $$('.sk-report-choice')[0].textContent.trim() === 'Zainab Bello');
+  pickerOptions()[0].textContent.trim() === 'Zainab Bello');
 type(reportSearch, '');
-await until(() => $$('.sk-report-choice').length === initialChoices, 'report search clear restores the full list');
+await until(() => pickerOptions().length === initialChoices, 'report search clear restores the full list');
 check('report chooser returns to the full eligible list after clearing (Phase 38, Item 6)',
-  $$('.sk-report-choice').length === initialChoices && initialChoices > 0);
+  pickerOptions().length === initialChoices && initialChoices > 0);
 check('no search prompt ever returns', !document.querySelector('.sk-report-prompt'));
 
 for (let i = 1; i <= 35; i++) {
@@ -350,29 +362,34 @@ for (let i = 1; i <= 35; i++) {
 await tab('customers');
 await new Promise(r => setTimeout(r, 100));
 await tab('reports');
-await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders');
-const reportSearch2 = document.querySelector('.sk-report-search');
-type(reportSearch2, 'testperson');
-await until(() => $$('.sk-report-choice').length === 30, 'chooser caps at 30');
-check('chooser renders exactly 30 matches', $$('.sk-report-choice').length === 30);
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'reports view re-renders');
+await openReportPicker('reports picker opens again');
+type(document.querySelector('#view .sk-ref-picker-search'), 'testperson');
+await until(() => pickerOptions().length === 30, 'chooser caps at 30');
+check('chooser renders exactly 30 matches', pickerOptions().length === 30);
 check('overflow line says Showing 30 of 35',
-  (document.querySelector('.sk-report-more')?.textContent || '').includes('Showing 30 of 35'));
+  (document.querySelector('#view .sk-ref-picker-more')?.textContent || '').includes('Showing 30 of 35'));
 
-click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Testperson 35'));
+click(pickerOptions().find(b => b.textContent.trim() === 'Testperson 35'));
 await until(() => document.getElementById('view').textContent.includes('Customer Statement')
   && document.getElementById('view').textContent.includes('Testperson 35'),
   'statement renders for the chosen customer');
 check('choosing a name produces that customer\'s statement', true);
+check('choosing closes the picker back to one control showing the choice',
+  document.querySelector('#view .sk-ref-picker-panel').style.display === 'none'
+  && document.querySelector('#view .sk-ref-picker-button').textContent.trim() === 'Testperson 35');
 
 await tab('customers');
 await new Promise(r => setTimeout(r, 100));
 await tab('reports');
-await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders after a statement');
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'reports view re-renders after a statement');
+await openReportPicker('reports picker opens after a statement');
+await until(() => pickerOptions().length > 0, 'picker lists customers after a statement');
 check('no recents mechanism remains: opening a statement shrinks nothing (Phase 38, Item 6)',
-  !document.querySelector('.sk-report-recents-label') && $$('.sk-report-recent').length === 0
-  && $$('.sk-report-choice').length === 30);
-type(document.querySelector('.sk-report-search'), 'testperson');
-await until(() => $$('.sk-report-choice').length > 0, 'query shows matches');
+  !document.querySelector('#view .sk-ref-picker-recent-label') && $$('.sk-report-recent').length === 0
+  && pickerOptions().length === 30);
+type(document.querySelector('#view .sk-ref-picker-search'), 'testperson');
+await until(() => pickerOptions().length > 0, 'query shows matches');
 check('typing a query still narrows the full list', $$('.sk-report-recent').length === 0);
 
 // ---------------------------------------------------------------------------

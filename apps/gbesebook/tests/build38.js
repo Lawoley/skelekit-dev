@@ -211,15 +211,21 @@ async function menuLabels(row) {
   await until(() => document.querySelector('.sk-home-pivot[data-view-target="reports"]'), 'home with reports pivot');
   document.querySelector('.sk-home-pivot[data-view-target="reports"]').click();
   await until(() => view.textContent.includes('Customer statement'), 'reports view');
-  const pickerNames = () => [...view.querySelectorAll('button')].map(b => b.textContent.trim());
-  report('the picker lists every customer who has entries, before any statement opens',
+  // The statement picker is one control; its names sit behind it until it is tapped.
+  await until(() => view.querySelector('.sk-ref-picker-button'), 'statement picker control');
+  report('the statement picker is one control with no names listed before it is tapped',
+    view.querySelectorAll('.sk-ref-picker').length === 1 && view.querySelector('.sk-ref-picker-panel').style.display === 'none');
+  view.querySelector('.sk-ref-picker-button').click();
+  await until(() => view.querySelector('.sk-ref-picker-option'), 'statement picker options');
+  const pickerNames = () => [...view.querySelectorAll('.sk-ref-picker-option')].map(b => b.textContent.trim());
+  report('the picker lists every customer who has entries, once it is opened',
     pickerNames().some(t => t.includes('Adaeze Obi')) && pickerNames().some(t => t.includes('Bola Ahmed')),
     pickerNames().join(' | ').slice(0, 200));
   report('the daily summary covers the whole book for the day',
     view.textContent.includes('Adaeze Obi') && view.textContent.includes('Bola Ahmed'));
   report('reports carry the print-only letterhead with the shop identity',
     !!view.querySelector('.sk-letterhead') && view.querySelector('.sk-letterhead').textContent.includes('Ada Stores'));
-  [...view.querySelectorAll('button')].find(b => b.textContent.trim().includes('Adaeze Obi')).click();
+  [...view.querySelectorAll('.sk-ref-picker-option')].find(b => b.textContent.trim().includes('Adaeze Obi')).click();
   await until(() => view.querySelector('.statement-wrap'), 'statement opens');
   const stmt = view.querySelector('.statement-wrap');
   report('the statement letterhead carries address and business phone when set',

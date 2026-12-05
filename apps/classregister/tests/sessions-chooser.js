@@ -125,6 +125,30 @@ report('the viewed session is marked current',
 report('the open and closed sessions are named as such',
   sessionRows().some(o => o.textContent.includes('2027/2028 — open')) && sessionRows().some(o => o.textContent.includes('2026/2027 — closed')));
 
+// Part 26: the chooser is one dropdown control, its options hidden until tapped.
+{
+  const dd = () => view().querySelector('[data-field="session"] .sk-dropdown');
+  const ddBtn = () => dd().querySelector('.sk-dropdown-button');
+  const ddPanel = () => dd().querySelector('.sk-dropdown-panel');
+  report('the session chooser is exactly one dropdown control', view().querySelectorAll('[data-field="session"] .sk-dropdown').length === 1);
+  report('the control shows the current choice', ddBtn().textContent.startsWith('2027/2028'), ddBtn().textContent);
+  report('the options are hidden until the control is tapped', ddPanel().style.display === 'none' && ddBtn().getAttribute('aria-expanded') === 'false');
+  ddBtn().click();
+  report('tapping the control opens the options', ddPanel().style.display !== 'none' && ddBtn().getAttribute('aria-expanded') === 'true');
+  document.body.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  report('an outside tap closes it again', ddPanel().style.display === 'none');
+  ddBtn().click();
+  sessionRows().find(o => o.textContent.startsWith('2026/2027')).click();
+  await until(() => ddBtn().textContent.startsWith('2026/2027'), 'control shows the new choice');
+  report('choosing closes the options and the control shows the new choice',
+    ddPanel().style.display === 'none' && ddBtn().textContent.startsWith('2026/2027'), ddBtn().textContent);
+  report('the choice switched the viewed context only (the open session is untouched)',
+    JSON.parse(localStorage.getItem('skelekit-classregister-profile')).session === '2027/2028');
+  ddBtn().click();
+  sessionRows().find(o => o.textContent.startsWith('2027/2028')).click();
+  await until(() => ddBtn().textContent.startsWith('2027/2028'), 'control back on the open session');
+}
+
 // Switch to the closed session through the chooser: view-only, only its records.
 sessionRows().find(o => o.textContent.startsWith('2026/2027')).click();
 await until(() => sessionRows().find(o => o.getAttribute('aria-current') === 'true')?.textContent.startsWith('2026/2027'), 'switched to A');

@@ -168,10 +168,11 @@ report('the WhatsApp reminder re-renders in $', waHref().includes('$70,000'));
 // The statement too.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
-await until(() => document.querySelector('.sk-report-search'), 'report chooser');
-type(document.querySelector('.sk-report-search'), 'currency case');
-await until(() => $$('.sk-report-choice').some(r => r.textContent.includes('Currency Case')), 'statement choice');
-click($$('.sk-report-choice').find(r => r.textContent.includes('Currency Case')));
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'report chooser');
+click(document.querySelector('#view .sk-ref-picker-button'));
+type(document.querySelector('#view .sk-ref-picker-search'), 'currency case');
+await until(() => $$('#view .sk-ref-picker-option').some(r => r.textContent.includes('Currency Case')), 'statement choice');
+click($$('#view .sk-ref-picker-option').find(r => r.textContent.includes('Currency Case')));
 await until(() => document.querySelector('#view .report.statement'), 'statement renders');
 const stmtText = document.querySelector('#view .report.statement').textContent;
 report('the statement renders $ and no ₦', stmtText.includes('$') && !stmtText.includes('₦'));

@@ -508,13 +508,13 @@ function renderTermBanner({ plain = false } = {}) {
     for (const sess of (await knownSessions()).filter(x => x !== home.session).sort()) {
       for (const t of TERM_NAMES) addRow(t + ' Term · ' + sess + ' — viewing only', sess + '|' + t, () => choose({ session: sess, term: t }));
     }
-    panel.appendChild(forms.createOptionList({
+    panel.appendChild(forms.createOptionRows({
       options: opts,
       current: now.session + '|' + now.term,
       ariaLabel: 'Term',
       onChoose: (v, o) => o.handler(),
     }));
-    const wholeList = forms.createOptionList({
+    const wholeList = forms.createOptionRows({
       options: [{ value: 'session-report', label: 'Whole Session Report' }],
       ariaLabel: 'Reports',
       onChoose: () => { panel.hidden = true; navigate('session-report'); },
@@ -769,13 +769,17 @@ async function renderSessionReportView() {
     if (printed) printed.textContent = title;
     body.appendChild(report);
 
-    const pupils = [...(await db.Pupil.list())].sort(byLastName);
     body.appendChild(el('div', 'sk-picker-title', 'Individual annual reports'));
-    body.appendChild(forms.createOptionList({
-      options: pupils.map(p => ({ value: p.id, label: personName(p) + ' — Annual Report' })),
-      ariaLabel: 'Individual annual reports',
-      onChoose: (id) => navigate('pupil-annual-report', { pupilId: id, session: shown }),
-    }));
+    const annualPicker = forms.createRefPicker({
+      schema, target: 'Pupil',
+      placeholder: 'Choose a student…',
+      recents: false,
+      sortRows: (rows) => rows.sort(byLastName),
+      emptyText: 'No students yet.',
+      onChange: (id) => navigate('pupil-annual-report', { pupilId: Number(id), session: shown }),
+    });
+    annualPicker.setAttribute('aria-label', 'Individual annual reports');
+    body.appendChild(annualPicker);
 
     const sess = shown;
     // The printed title matches the one on screen, "(so far)" included.
@@ -1817,7 +1821,6 @@ function gradeControls(model, state, onChange) {
     ariaLabel: 'Subject',
     onChoose: (v) => { state.subject = String(v); onChange(); },
   });
-  subjectList.classList.add('sk-option-list--scroll');
   box.appendChild(subjectList);
   box.appendChild(el('div', 'sk-picker-title', 'Order'));
   box.appendChild(forms.createOptionList({
@@ -2527,7 +2530,6 @@ async function renderScoresView(params = {}) {
       ariaLabel: 'Subject',
       onChoose: (v) => { subjectId = Number(v); paint(); },
     });
-    subjList.classList.add('sk-option-list--scroll');
     box.appendChild(subjList);
     box.appendChild(el('div', 'sk-picker-title', 'Assessment'));
     const typeList = forms.createOptionList({
@@ -2536,7 +2538,6 @@ async function renderScoresView(params = {}) {
       ariaLabel: 'Assessment',
       onChoose: (v) => { typeId = String(v); paint(); },
     });
-    typeList.classList.add('sk-option-list--scroll');
     box.appendChild(typeList);
 
     const body = el('div');

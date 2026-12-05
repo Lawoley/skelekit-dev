@@ -189,7 +189,9 @@ check('empty owing: no section totals printed', !viewText().includes('Total owed
 checkClean('empty owing');
 
 await tab('reports');
-await until(() => viewText().includes('No customers yet'), 'empty reports chooser');
+await until(() => document.querySelector('#view .sk-ref-picker-button'), 'empty reports chooser');
+click(document.querySelector('#view .sk-ref-picker-button'));
+await until(() => viewText().includes('No customers yet'), 'empty reports chooser note');
 check('empty reports: chooser says there are no customers', viewText().includes('No customers yet.'));
 // The period summary now renders on opening Reports, with no customer and no click.
 await until(() => viewText().includes('Goods out'), 'empty daily summary');

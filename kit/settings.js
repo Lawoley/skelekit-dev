@@ -97,32 +97,18 @@ export function createSettings({
     root.append(el('section', null, el('h2', { text: currencyField.label }), select));
   }
 
-  // b. Theme
+  // b. Theme — one control showing the current theme, like Currency above it.
   const themeSection = el('section', null, el('h2', { text: 'Theme' }));
-  const themeRows = [
-    ['light', 'Light'], ['dark', 'Dark'], ['device', 'Follow device'],
-  ].map(([mode, label]) => el('button', {
-    type: 'button', class: 'sk-theme-row', 'data-mode': mode,
-  }, el('span', { text: label })));
-
-  function markThemeRows() {
-    const now = theme.get();
-    for (const row of themeRows) {
-      const on = row.getAttribute('data-mode') === now;
-      row.classList.toggle('sk-theme-row--current', on);
-      const old = row.querySelector('.sk-theme-mark');
-      if (old) old.remove();
-      if (on) row.append(el('span', { class: 'sk-theme-mark', text: '✓' }));
-    }
+  const themeSelect = el('select', { class: 'sk-control', 'aria-label': 'Theme' });
+  for (const [mode, label] of [['light', 'Light'], ['dark', 'Dark'], ['device', 'Follow device']]) {
+    themeSelect.append(el('option', { value: mode, text: label }));
   }
-  for (const row of themeRows) {
-    row.addEventListener('click', () => {
-      theme.set(row.getAttribute('data-mode'));
-      markThemeRows();
-    });
-    themeSection.append(row);
-  }
-  markThemeRows();
+  themeSelect.value = theme.get();
+  themeSelect.addEventListener('change', () => {
+    theme.set(themeSelect.value);
+    themeSelect.value = theme.get();
+  });
+  themeSection.append(themeSelect);
   root.append(themeSection);
 
   // b2. App Lock — only when the app passes a lock.

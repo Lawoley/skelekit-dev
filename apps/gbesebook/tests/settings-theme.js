@@ -149,19 +149,43 @@ report('Settings holds Backup & Restore, with the phone-only line above it',
   && view.textContent.includes('Your book lives in this browser on this phone only. Use Backup to keep a copy.'));
 
 // --- Theme switching ------------------------------------------------------------------
-const themeRow = (label) => $$('.sk-theme-row').find(r => r.textContent.includes(label));
-click(themeRow('Dark'));
+const themeSelect = () => view.querySelector('select[aria-label="Theme"]');
+const chooseTheme = (value) => {
+  themeSelect().value = value;
+  themeSelect().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+};
+report('Theme is one native select control (no always-open rows remain)',
+  !!themeSelect() && themeSelect().classList.contains('sk-control') && !view.querySelector('.sk-theme-row'));
+report('the Theme select offers exactly Light, Dark and Follow device, with the stored values',
+  JSON.stringify([...themeSelect().options].map(o => [o.value, o.textContent]))
+    === JSON.stringify([['light', 'Light'], ['dark', 'Dark'], ['device', 'Follow device']]));
+report('the Theme select shows the current theme (Follow device on a fresh install)', themeSelect().value === 'device');
+chooseTheme('dark');
 report('Dark applies instantly (data-theme="dark")',
   document.documentElement.getAttribute('data-theme') === 'dark');
 report('the preference persists on the device',
   dom.window.localStorage.getItem('skelekit-gbesebook-theme') === 'dark');
-report('the Dark row is marked current', themeRow('Dark').classList.contains('sk-theme-row--current'));
-click(themeRow('Follow device'));
+report('the Theme select shows Dark as current', themeSelect().value === 'dark');
+chooseTheme('device');
 report('Follow device removes the attribute (the system decides)',
   !document.documentElement.hasAttribute('data-theme')
   && dom.window.localStorage.getItem('skelekit-gbesebook-theme') === 'device');
-click(themeRow('Light'));
+chooseTheme('light');
 report('Light applies instantly', document.documentElement.getAttribute('data-theme') === 'light');
+report('Light is stored under skelekit-gbesebook-theme', dom.window.localStorage.getItem('skelekit-gbesebook-theme') === 'light');
+{
+  const { createBackup } = await import('../../../kit/backup.js');
+  const payload = await createBackup(db, (await import('../generated/schema.js')).schema, 'gbesebook').exportData();
+  report('the theme never rides the backup file', !('theme' in payload) && !('theme' in (payload.profile || {})) && !JSON.stringify(payload).includes('skelekit-gbesebook-theme') && !JSON.stringify(payload).includes('"dark"'));
+}
+// A reopened Settings view shows the persisted theme.
+click($$('#view button').find(b => b.textContent.trim() === '← Home'));
+await until(() => view.querySelector('.sk-home'), 'home before reopening settings');
+disc.click();
+await until(menuOpen, 'menu opens for the second Settings visit');
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Settings').click();
+await until(() => themeSelect(), 'settings view again');
+report('reopening Settings shows the persisted theme in the control', themeSelect().value === 'light');
 
 // --- Backup lives nowhere else ---------------------------------------------------------
 click($$('#view button').find(b => b.textContent.trim() === '← Home'));

@@ -560,7 +560,13 @@ await enterScores('Maths', 'Exam', { [bola]: 30 });
   report('Chidi\u2019s annual Maths averages the terms he has (100, not 66.7 with a zero)',
     !!chidiRow && chidiRow.textContent.includes('100'), chidiRow ? chidiRow.textContent.replace(/\s+/g, ' ') : 'no row');
   // Promotion: pick a verdict on Ada's annual view, see it on the printed report.
-  const annualBtn = [...view().querySelectorAll('button')].find(b => b.textContent.includes('Adaeze Obi — Annual Report'));
+  // The annual-reports picker is one control: open it, then choose the student.
+  const annualPicker = view().querySelector('.sk-ref-picker[aria-label="Individual annual reports"]');
+  report('the individual annual reports are one picker control, hidden until tapped',
+    !!annualPicker && annualPicker.querySelector('.sk-ref-picker-panel').style.display === 'none');
+  annualPicker.querySelector('.sk-ref-picker-button').click();
+  await until(() => [...annualPicker.querySelectorAll('.sk-ref-picker-option')].some(o => o.textContent.includes('Adaeze Obi')), 'annual picker lists Ada');
+  const annualBtn = [...annualPicker.querySelectorAll('.sk-ref-picker-option')].find(o => o.textContent.includes('Adaeze Obi'));
   annualBtn.click();
   await until(() => view().textContent.includes('Annual Report') && view().querySelector('select'), 'annual pupil view with promotion picker');
   const sel = view().querySelector('select');

@@ -4,6 +4,10 @@ All notable changes to ClassRegister are recorded in this file. The format follo
 
 ## [Unreleased]
 
+### Changed
+
+- 2026-12-05: Every chooser is now one dropdown control. The control shows the current choice, and tapping it opens the options as full-width rows, with the current one ticked and the choice applied at once. Settings Theme is a single control (Light, Dark or Follow device) in place of three always-open rows. The session chooser in the profile and setup, the Whole Session Report session (shown only when more than one session exists), the Class Report subject and order, and the Add Scores subject and assessment are each a single control, and Add Scores keeps its unsaved drafts when a choice changes. The annual-reports student picker is the searchable picker in Last Name order. Kit-level change, shared with GbeseBook. No schema change.
+
 ### Fixed
 
 - 2026-12-05: The blue header tab is back to its earlier arrangement. When the page has scrolled and the tab is pinned, it is one row at every width: the name on the left, then two bordered figure blocks, each with its title centred under its figure, then the online dot and the picture at the right end. The two-row phone bar, the centred name and the small badge are gone. The expanded header is unchanged. Checked in light and dark mode at 320px, 360px and 1280px.
