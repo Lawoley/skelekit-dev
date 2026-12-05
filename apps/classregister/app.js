@@ -24,7 +24,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
 import { createNav, registerDirtyCheck, DISCARD_MESSAGE } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
-import { viewHeader, headRow } from '../../kit/pagehead.js';
+import { viewHeader, headRow, createSectionSwitch } from '../../kit/pagehead.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { statStrip, factList } from '../../kit/structured.js';
 import { createPreparedPrint } from '../../kit/printnow.js';
@@ -2827,19 +2827,64 @@ async function renderSummaryView() {
   viewEl.appendChild(summaryHead);
   viewEl.appendChild(profile.renderLetterhead());
 
-  // ---- (a) Class summary — hero surface from report data ----
+  // ---- Class summary heading: stays above the switch whichever section shows ----
+  // (The class summary carries no headline figures of its own: its report is the table below.)
   const h1 = el('h2', null, 'Class summary — best average first');
   h1.style.margin = '4px 0 12px 0';
   viewEl.appendChild(h1);
 
+  // One switch, two sections (kit/pagehead.js createSectionSwitch). Both panes are built
+  // once and stay in the page, so each keeps its own state while the other shows.
+  const classPane = el('div', 'sk-summary-class-pane');
+  const attendancePane = el('div', 'sk-summary-attendance-pane');
+  viewEl.appendChild(createSectionSwitch({
+    sections: [{ key: 'class', label: 'Class summary' }, { key: 'attendance', label: 'Attendance summary' }],
+    current: 'class',
+    panes: { class: classPane, attendance: attendancePane },
+    ariaLabel: 'Summary section',
+    // The heading above the switch belongs to the class summary: a printed attendance summary omits it.
+    onChange: (key) => h1.classList.toggle('sk-no-print', key === 'attendance'),
+  }));
+  viewEl.append(classPane, attendancePane);
+
+  // ---- (a) Class summary — hero surface from report data ----
   // Skeleton shimmer while loading
-  for (let i = 0; i < 2; i++) viewEl.appendChild(el('div', 'sk-skeleton-card'));
+  for (let i = 0; i < 2; i++) classPane.appendChild(el('div', 'sk-skeleton-card'));
+
+  // ---- (b) Attendance summary: its own date control sits at its top ----
+  const dateRow = el('div');
+  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
+  const dateLabel = el('label', null, 'Attendance for');
+  dateLabel.setAttribute('for', 'summaryDate');
+  dateLabel.className = 'sk-date-label';
+  const dateInput = el('input');
+  dateInput.id = 'summaryDate';
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  dateInput.className = 'sk-input';
+  dateInput.style.cssText = 'flex:1;min-width:160px;';
+  dateRow.classList.add('sk-no-print');
+  dateRow.append(dateLabel, dateInput);
+  attendancePane.appendChild(dateRow);
+
+  const reportHolder = el('div');
+  attendancePane.appendChild(reportHolder);
+
+  async function loadAttendanceReport() {
+    reportHolder.innerHTML = '';
+    if (!dateInput.value) return;
+    reportHolder.appendChild(el('div', 'sk-skeleton-card'));
+    const el2 = await reports.renderReport(schema, 'attendanceSummary', { date: dateInput.value, capRows: true });
+    reportHolder.innerHTML = '';
+    reportHolder.appendChild(el2);
+  }
+  dateInput.addEventListener('change', loadAttendanceReport);
 
   const data = await reports.getReportData(schema, 'classSummary');
-  viewEl.querySelectorAll('.sk-skeleton-card').forEach(s => s.remove());
+  classPane.querySelectorAll('.sk-skeleton-card').forEach(s => s.remove());
 
   if (!data.rows || data.rows.length === 0) {
-    viewEl.appendChild(el('div', 'sk-list-empty', 'No students yet — the class summary fills in as you add students.'));
+    classPane.appendChild(el('div', 'sk-list-empty', 'No students yet — the class summary fills in as you add students.'));
   } else {
     // Table of pupils in engine order (best average first)
     const wrap = el('div');
@@ -2886,40 +2931,10 @@ async function renderSummaryView() {
     paintSummaryRows();
     table.appendChild(tbody);
     wrap.appendChild(table);
-    viewEl.appendChild(wrap);
-    viewEl.appendChild(summaryFooter);
+    classPane.appendChild(wrap);
+    classPane.appendChild(summaryFooter);
   }
 
-  // ---- (b) Attendance summary ----
-
-  const dateRow = el('div');
-  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
-  const dateLabel = el('label', null, 'Date:');
-  dateLabel.setAttribute('for', 'summaryDate');
-  dateLabel.className = 'sk-date-label';
-  const dateInput = el('input');
-  dateInput.id = 'summaryDate';
-  dateInput.type = 'date';
-  dateInput.value = todayISO();
-  dateInput.className = 'sk-input';
-  dateInput.style.cssText = 'flex:1;min-width:160px;';
-  dateRow.classList.add('sk-no-print');
-  dateRow.append(dateLabel, dateInput);
-  viewEl.appendChild(dateRow);
-
-  const reportHolder = el('div');
-  viewEl.appendChild(reportHolder);
-
-  async function loadAttendanceReport() {
-    reportHolder.innerHTML = '';
-    if (!dateInput.value) return;
-    reportHolder.appendChild(el('div', 'sk-skeleton-card'));
-    const el2 = await reports.renderReport(schema, 'attendanceSummary', { date: dateInput.value, capRows: true });
-    reportHolder.innerHTML = '';
-    reportHolder.appendChild(el2);
-  }
-
-  dateInput.addEventListener('change', loadAttendanceReport);
   await loadAttendanceReport();
 }
 

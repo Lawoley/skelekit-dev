@@ -68,6 +68,7 @@ for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
   }
 }
 window.HTMLElement.prototype.scrollIntoView = () => {};
+window.scrollTo = () => {};
 window.print = () => {};
 window.confirm = () => true;
 window.alert = () => {};
@@ -243,10 +244,13 @@ check('summary: class-summary Show More adds 50', classRows() === 100 && attRows
 click(summaryMore()[0]);
 await until(() => classRows() === 130, 'class summary 130');
 check('summary: class-summary reaches all 130', classRows() === 130);
-const attMore = $$('.sk-list-more')[0];
+// The attendance list is its own section behind the switch: one tap shows it.
+click(btnByText('Attendance summary'));
+await until(() => !document.querySelector('.sk-summary-attendance-pane').hidden, 'attendance section shows');
+const attMore = $$('.sk-list-more', document.querySelector('.sk-summary-attendance-pane'))[0];
 click(attMore);
 await until(() => attRows() === 100, 'attendance list 100');
-click($$('.sk-list-more')[0]);
+click($$('.sk-list-more', document.querySelector('.sk-summary-attendance-pane'))[0]);
 await until(() => attRows() === 130, 'attendance list 130');
 check('summary: attendance list reaches all 130', attRows() === 130 && moreBtns().length === 0);
 // A reload of the date resets the attendance list to 50.

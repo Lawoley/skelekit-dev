@@ -23,7 +23,7 @@ import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js'
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
-import { viewHeader, headRow } from '../../kit/pagehead.js';
+import { viewHeader, headRow, createSectionSwitch } from '../../kit/pagehead.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { printWithState, createPreparedPrint } from '../../kit/printnow.js';
 import { statStrip, factList } from '../../kit/structured.js';
@@ -1606,19 +1606,23 @@ async function renderOwingView() {
     e.aheadSince = oldest ? oldest.date : undefined;
   }
 
-  // --- Empty state ---
-  if ((!data.rows || data.rows.length === 0) && aheadRows.length === 0) {
-    viewEl.appendChild(el('div', 'sk-list-empty', 'Nobody owes you. Every debt is settled.'));
-    return;
-  }
-
-  // --- Balance cards, oldest owing first (engine order; search only filters) ---
+  // --- Two sections, one switch (kit/pagehead.js createSectionSwitch): Who Owes Me and
+  // Advance Payments each carry their own search, sort and 50-at-a-time list. Both are
+  // built once and stay in the page, so a section keeps its search text, sort and shown
+  // count while the other is showing. An empty section says so; the switch always lists both.
   const searchInput = el('input', 'sk-owing-search');
   searchInput.type = 'search';
   searchInput.placeholder = 'Search who owes you…';
+  searchInput.setAttribute('aria-label', 'Search who owes you');
   searchInput.classList.add('sk-input', 'sk-search-input');
+  const advanceSearch = el('input', 'sk-advance-search');
+  advanceSearch.type = 'search';
+  advanceSearch.placeholder = 'Search advance payments…';
+  advanceSearch.setAttribute('aria-label', 'Search advance payments');
+  advanceSearch.classList.add('sk-input', 'sk-search-input');
   const cardsHolder = el('div', 'sk-list-rows');
 
+  let advanceQuery = '';
   let owingQuery = '';
   let owingSort = 'biggest';
   let owingShown = 50;
@@ -1681,42 +1685,47 @@ async function renderOwingView() {
   const advanceWrap = makeSortControl(() => advanceSort, (k) => { advanceSort = k; advanceCap.reset(); }, () => paintAdvance());
 
   wrap.style.marginBottom = '0';
-  viewEl.appendChild(headRow(searchInput, wrap));
+  advanceWrap.style.marginBottom = '0';
 
-  // --- Section 1 of 2: Who Owes Me — the debts, in red, with their total ---
+  // Headline figures stay above the switch whichever section is showing; both are
+  // sums over the full lists, never over a search's matches.
   const owingTotal = el('div', 'sk-section-total sk-muted-line');
-  viewEl.appendChild(owingTotal);
-  viewEl.appendChild(cardsHolder);
+  const advanceTotal = el('div', 'sk-section-total sk-muted-line');
+  const totalsBox = el('div', 'sk-section-totals');
+  totalsBox.append(owingTotal, advanceTotal);
+  viewEl.appendChild(totalsBox);
+
+  // --- Section 1 of 2: Who Owes Me — the debts, in red ---
+  const owingPane = el('div', 'sk-owing-pane');
+  const owingTools = headRow(searchInput, wrap);
+  const owingEmpty = el('div', 'sk-list-empty', 'Nobody owes you. Every debt is settled.');
   const owingFooter = el('div');
-  viewEl.appendChild(owingFooter);
+  owingPane.append(owingTools, owingEmpty, cardsHolder, owingFooter);
 
   // --- Section 2 of 2: Advance Payments — money paid ahead, in the payment green ---
-  const advanceHeading = el('h2', 'sk-advance-heading', 'Advance Payments');
-  advanceHeading.style.cssText = 'margin:28px 0 4px 0;';
-  const advanceTotal = el('div', 'sk-section-total sk-muted-line');
+  const advancePane = el('div', 'sk-advance-pane');
+  const advanceTools = headRow(advanceSearch, advanceWrap);
+  const advanceEmpty = el('div', 'sk-list-empty', 'Nobody is ahead. No customer has paid in advance.');
   const advanceHolder = el('div', 'sk-advance-cards sk-list-rows');
-  viewEl.appendChild(advanceHeading);
-  viewEl.appendChild(advanceTotal);
-  viewEl.appendChild(advanceWrap);
-  viewEl.appendChild(advanceHolder);
-  viewEl.appendChild(advanceFooter);
+  advancePane.append(advanceTools, advanceEmpty, advanceHolder, advanceFooter);
+
+  viewEl.appendChild(createSectionSwitch({
+    sections: [{ key: 'owing', label: 'Who Owes Me' }, { key: 'advance', label: 'Advance Payments' }],
+    current: 'owing',
+    panes: { owing: owingPane, advance: advancePane },
+    ariaLabel: 'Section',
+  }));
+  viewEl.append(owingPane, advancePane);
 
   function paintAdvance() {
-    if (aheadRows.length === 0) {
-      advanceFooter.innerHTML = '';
-      advanceHeading.style.display = 'none';
-      advanceTotal.style.display = 'none';
-      advanceWrap.style.display = 'none';
-      advanceHolder.style.display = 'none';
-      return;
-    }
-    advanceHeading.style.display = '';
-    advanceTotal.style.display = '';
-    advanceWrap.style.display = '';
-    advanceHolder.style.display = '';
     // The total is the sum over every advance, not just the search's matches.
     advanceTotal.textContent = ''; advanceTotal.appendChild(statStrip([{ label: 'Total in advance', value: formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0)) }]));
-    const list = owingQuery ? aheadRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : [...aheadRows];
+    const hasAdvance = aheadRows.length > 0;
+    advanceTools.style.display = hasAdvance ? '' : 'none';
+    advanceEmpty.style.display = hasAdvance ? 'none' : '';
+    advanceHolder.style.display = hasAdvance ? '' : 'none';
+    if (!hasAdvance) { advanceFooter.innerHTML = ''; advanceHolder.innerHTML = ''; return; }
+    const list = advanceQuery ? aheadRows.filter(r => personName(r).toLowerCase().includes(advanceQuery)) : [...aheadRows];
     // Biggest = largest advance; Oldest Debt = longest-standing advance
     // (earliest "advance since" first, ties by larger advance); Name = by name.
     const biggestAdvance = (a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0);
@@ -1747,7 +1756,7 @@ async function renderOwingView() {
     const totalRows = rowsToShow.length;
     rowsToShow = rowsToShow.slice(0, owingShown);
     if (rowsToShow.length === 0) {
-      cardsHolder.appendChild(el('div', 'sk-list-empty', owingQuery ? 'No matches for your search.' : 'Nobody owes you. Every debt is settled.'));
+      cardsHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
       return;
     }
     for (const row of rowsToShow) {
@@ -1784,12 +1793,11 @@ async function renderOwingView() {
   }
 
   function paintOwing() {
-    // Section 1 exists only while somebody owes; its total is the sum over
-    // every debtor, not just the ones the search leaves visible.
+    // Its total is the sum over every debtor, not just the ones the search leaves visible.
     const allRows = data.rows || [];
     const hasOwing = allRows.length > 0;
-    owingTotal.style.display = hasOwing ? '' : 'none';
-    wrap.style.display = hasOwing ? '' : 'none';
+    owingTools.style.display = hasOwing ? '' : 'none';
+    owingEmpty.style.display = hasOwing ? 'none' : '';
     owingTotal.textContent = ''; owingTotal.appendChild(statStrip([{ label: 'Total owed', value: formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0)) }]));
     if (hasOwing) {
       const filtered = owingQuery ? allRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : allRows;
@@ -1798,15 +1806,19 @@ async function renderOwingView() {
       cardsHolder.innerHTML = '';
       owingFooter.innerHTML = '';
     }
-    paintAdvance();
   }
 
   paintOwing();
+  paintAdvance();
   searchInput.addEventListener('input', () => {
     owingQuery = searchInput.value.trim().toLowerCase();
     owingShown = 50;
-    advanceCap.reset();
     paintOwing();
+  });
+  advanceSearch.addEventListener('input', () => {
+    advanceQuery = advanceSearch.value.trim().toLowerCase();
+    advanceCap.reset();
+    paintAdvance();
   });
 }
 

@@ -274,9 +274,9 @@ check('both debtors are under Who Owes Me',
 check('the Who Owes Me heading is NOT printed twice (Phase 31: the view title is the heading)',
   !document.querySelector('.sk-owing-heading'));
 check('the owed total sums every debtor', viewText().includes('Total owed: ₦50,000'));
-const heading = document.querySelector('.sk-advance-heading');
-check('the Advance Payments heading shows', !!heading && heading.textContent.trim() === 'Advance Payments'
-  && heading.style.display !== 'none');
+const advOption = document.querySelector('.sk-section-switch__option[data-section="advance"]');
+check('the Advance Payments section is named in the switch', !!advOption && advOption.textContent.trim() === 'Advance Payments');
+check('the Advance Payments name is printed once (the switch carries it; no second heading)', !document.querySelector('.sk-advance-heading'));
 check('the advance total sums every advance', viewText().includes('Total in advance: ₦1,050,000'));
 const adv = advanceCards().map(c => c.textContent);
 const jamesCard = adv.find(t => t.includes('James Abiola')) || '';
@@ -294,11 +294,13 @@ check('a zero-balance customer is in neither section',
   !owingCards().some(c => c.textContent.includes('Zara Zero')) && !adv.some(t => t.includes('Zara Zero')));
 check('the debtor is not in Advance Payments', !adv.some(t => t.includes('Dan Debtor')));
 
-const search = document.querySelector('.sk-owing-search');
+// Each section has its own search (a switch holds the two sections).
+const search = document.querySelector('.sk-advance-search');
 type(search, 'over');
-await until(() => advanceCards().length === 1, 'search filters Advance Payments too');
-check('the Who Owes Me search covers both sections',
+await until(() => advanceCards().length === 1, 'the Advance Payments search filters Advance Payments');
+check('the Advance Payments search matches by name',
   advanceCards()[0].textContent.includes('Ola Over'));
+check('the Advance Payments search does not narrow Who Owes Me', owingCards().length === 2);
 type(search, '');
 await until(() => advanceCards().length === 2, 'clearing the search restores Advance Payments');
 

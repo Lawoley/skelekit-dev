@@ -91,6 +91,7 @@ Field definition keys: `name`, `type` (text | phone | number | money | date | bo
 - `renderForm(schema, entityName, record?)` → a `<form>` element with one labelled control per field, typed per the schema (select for enum, picker populated from the target table for ref, `inputmode="decimal"` for money/number).
 - On submit: validate → `db.<Entity>.add/update` → on failure, show every failed rule beside its field; never a silent failure.
 - `renderList(schema, entityName)` → newest-first list, tap to edit, delete asks for confirmation first.
+- A page that holds two sections carries one section switch beneath its page head (`createSectionSwitch` in `kit/pagehead.js`, styled by `.sk-section-switch` in `kit/shell.css`): both section names show at once as two equal halves, the current one marked, and one tap switches. Both panes stay built, so each section keeps its own search, sort and shown count; switching returns the page to its top; the switch does not print. Apps supply the section names and panes. GbeseBook Who Owes Me and ClassRegister Summary use it (design rule 72).
 - Every list renders 50 rows at a time with a "Showing X of Y" line and a "Show More" button (+50 per tap). Search, sort and filters run over the full list first; counts and totals stay full. The counter lives in `kit/listcap.js` (`createListCap`), shared by `renderList`, by `renderReport` and `gridTable` when called with `capRows` (on screen only; a print repaints every row), and by the apps' hand-built lists.
 
 ## Report engine design (`kit/reports.js`)

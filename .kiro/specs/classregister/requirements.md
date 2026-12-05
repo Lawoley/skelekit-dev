@@ -13,7 +13,7 @@ A rural primary school teacher keeping a class register and score book on paper:
 3. **Scores.** Record a score for a student in a subject for a named assessment (e.g. "Test 1", "Mid-term"), 0–100. Out-of-range scores are refused by the data layer.
 4. **Computed results.** For each student: attendance percentage, average score across their scores, and grade band (A = 70–100, B = 60–69, C = 50–59, D = 45–49, E = 40–44, F = 0–39). All computed at read time — correct a score and every average and band updates immediately. No average is ever typed in.
 5. **Class summary.** Every student with attendance %, average and grade band, best average first — the term-end table, with none of the manual arithmetic.
-6. **Attendance summary.** For a chosen date: how many present, how many absent.
+6. **Attendance summary.** For a chosen date: how many present, how many absent. The Summary page offers Class summary and Attendance summary through one section switch at its top, and the date control sits inside Attendance summary.
 7. **Fully offline.** Everything works in airplane mode, no account, with the always-visible indicator that records are saved in this browser.
 
 ## Explicitly out of scope (decided during planning)

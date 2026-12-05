@@ -496,7 +496,7 @@ check('clearing search renders 50 rows again', $$('.sk-list-row').length === 50)
   check('advance Biggest restored, owing still by Name',
     J(advNames()) === J(['Ngozi Dike', 'Chidi Eze', 'Femi Ade']) && J(owingNames()) === J(owingByName));
   check('advance total is the sum over every advance',
-    (document.querySelector('.sk-advance-cards')?.previousElementSibling?.previousElementSibling?.textContent || '').replace(/[^0-9]/g, '').includes('13000'));
+    (document.querySelectorAll('.sk-section-total')[1]?.textContent || '').replace(/[^0-9]/g, '').includes('13000'));
 }
 
 // ---------------------------------------------------------------------------

@@ -185,7 +185,9 @@ checkClean('empty entries');
 await tab('owing');
 await until(() => viewText().includes('Nobody owes you'), 'empty owing view');
 check('empty owing: the settled message shows', viewText().includes('Nobody owes you. Every debt is settled.'));
-check('empty owing: no section totals printed', !viewText().includes('Total owed') && !viewText().includes('Total in advance'));
+check('empty owing: both totals read zero above the switch, and Advance Payments says so too',
+  /Total owed: ₦0/.test(viewText()) && /Total in advance: ₦0/.test(viewText())
+  && viewText().includes('Nobody is ahead. No customer has paid in advance.'));
 checkClean('empty owing');
 
 await tab('reports');

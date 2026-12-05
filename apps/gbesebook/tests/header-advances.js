@@ -97,7 +97,7 @@ report('the Home card no longer repeats the all-time advance total (its cell is 
 // Who Owes Me: the Advance Payments total is the same figure.
 const owingBtn = [...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Who Owes Me'));
 owingBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await until(() => document.querySelector('.sk-advance-heading'), 'owing view');
+await until(() => document.querySelector('.sk-section-switch'), 'owing view');
 await sleep(100);
 const owingTotal = [...document.querySelectorAll('.sk-section-total')].map(e => e.textContent).find(t => t.startsWith('Total in advance'));
 report('the Who Owes Me "Total in advance" line shows the same amount', !!owingTotal && owingTotal.replace(/\D/g, '') === '5500', owingTotal);

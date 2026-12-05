@@ -238,15 +238,18 @@ click($$('.sk-sort-option', owSort).find(o => /Name/.test(o.textContent)));
 await until(() => owingCards().length === 50, 'owing sort resets to 50');
 check('owing: a sort change resets the section to 50', owingCards().length === 50);
 // Search runs over everyone: an advance beyond the first 50 and a debt beyond the first 50.
-const oSearch = document.querySelector('.sk-list-search') || $$('input[type="search"], input').find(i => i.type === 'search' || /search/i.test(i.placeholder || ''));
-type(oSearch, 'Cap 117');
+// Each section has its own search (the switch keeps both built): the advances search is
+// .sk-advance-search, the debts search is .sk-owing-search.
+const oSearch = document.querySelector('.sk-owing-search');
+const aSearch = document.querySelector('.sk-advance-search');
+type(aSearch, 'Cap 117');
 await until(() => advCards().length === 1, 'advance search');
 check('advance: search finds a person beyond the first 50', advCards().length === 1 && advCards()[0].textContent.includes('Cap 117'));
 type(oSearch, 'Cap 059');
 await until(() => owingCards().length === 1, 'owing search');
 check('owing: search finds a person beyond the first 50 (by name order)', owingCards().length === 1 && owingCards()[0].textContent.includes('Cap 059'));
 check('totals still full while a search narrows the view', strips()[0].includes(moneyText(owedTotal)) && strips()[1].includes(moneyText(advTotal)));
-type(oSearch, '');
+type(oSearch, ''); type(aSearch, '');
 await until(() => advCards().length === 50 && owingCards().length === 50, 'search cleared');
 check('clearing the search returns both sections to 50', advCards().length === 50 && owingCards().length === 50);
 
