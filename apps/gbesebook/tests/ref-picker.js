@@ -294,6 +294,147 @@ check('the invoice form is the customer page’s one create path',
   !!document.querySelector('.sk-batch-rows'));
 
 // ---------------------------------------------------------------------------
+// E — Add new customer from the picker (Part 28): create-only, draft intact
+// ---------------------------------------------------------------------------
+
+const createRow = root => root.querySelector('.sk-ref-picker-create');
+const inlineForm = () => document.querySelector('form.sk-new-customer-inline');
+function fillCustomer(f, first, last, phone) {
+  type(f.querySelector('[name="firstName"]'), first);
+  type(f.querySelector('[name="lastName"]'), last);
+  type(f.querySelector('[name="phone"]'), phone);
+}
+
+// Leave the invoice form left open by section C.
+await tab('home');
+await tab('entries');
+await until(() => btnByText('Add Entries'), 'entries view for section E');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('form .sk-batch-rows'), 'Add Entries form opens (E)');
+const eForm = document.querySelector('form');
+const ePicker = eForm.querySelector('.sk-ref-picker');
+const eRows = () => $$('.sk-batch-rows > *', eForm);
+const eRowVals = () => eRows().map(r => $$('input', r).map(i => i.value));
+const customersBefore = (await db.Customer.list()).length;
+
+// (a) the option is offered, also after a search with no matches
+await openPicker(ePicker, 'E picker opens');
+check('E(a) Add Entries picker offers Add new customer', !!createRow(ePicker)
+  && createRow(ePicker).textContent.trim() === 'Add new customer');
+type(ePicker.querySelector('.sk-ref-picker-search'), 'zzzqqq');
+await until(() => $$('.sk-ref-picker-option', ePicker).length === 0, 'E no-match search');
+check('E(a) the create row stays offered after a search with no matches', !!createRow(ePicker));
+
+// type the draft BEFORE opening create-new
+const r0 = $$('input', eRows()[0]);
+type(r0[0], 'Garri'); type(r0[1], '3'); type(r0[2], '1200');
+click(btnByText('+ Add Item', eForm));
+await until(() => eRows().length === 2, 'E second row');
+const r1 = $$('input', eRows()[1]);
+type(r1[0], 'Beans'); type(r1[1], '2'); type(r1[2], '800');
+const draftBefore = JSON.stringify(eRowVals());
+
+// (b) the same Customer form, with its required rules
+click(createRow(ePicker));
+await until(() => inlineForm(), 'E customer form opens');
+const cf = inlineForm();
+check('E(b) the Customer form shows the customer fields',
+  ['firstName', 'lastName', 'phone', 'email', 'notes'].every(n => !!cf.querySelector(`[name="${n}"]`)));
+submitForm(cf);
+await until(() => cf.querySelector('.sk-field-error') || cf.querySelector('.sk-error-summary')?.textContent.trim(), 'E empty save refused');
+check('E(b) saving the Customer form empty fails validation', !!inlineForm());
+check('E(b) the empty save created no customer', (await db.Customer.list()).length === customersBefore);
+
+// (d) cancel creates nothing and leaves the draft intact
+click(btnByText('Cancel', cf));
+await until(() => !inlineForm(), 'E cancel closes customer form');
+check('E(d) cancelling the create makes no customer', (await db.Customer.list()).length === customersBefore);
+check('E(d) cancelling leaves the draft rows exactly as typed', JSON.stringify(eRowVals()) === draftBefore);
+check('E(d) cancelling leaves no customer selected', !ePicker.value);
+
+// (c) create, return with the new customer selected and the draft intact
+type(ePicker.querySelector('.sk-ref-picker-search'), '');
+await openPicker(ePicker, 'E picker reopens');
+click(createRow(ePicker));
+await until(() => inlineForm(), 'E customer form reopens');
+fillCustomer(inlineForm(), 'Zainab', 'Newcomer', '08055550101');
+submitForm(inlineForm());
+await until(() => !inlineForm(), 'E customer saved, form returns');
+const newCust = (await db.Customer.list()).find(c => c.firstName === 'Zainab' && c.lastName === 'Newcomer');
+check('E(c) the customer was created', !!newCust && (await db.Customer.list()).length === customersBefore + 1);
+check('E(c) the picker value is the new id', !!newCust && ePicker.value === String(newCust.id));
+check('E(c) the picker shows the new name', ePicker.querySelector('.sk-ref-picker-button').textContent.includes('Zainab'));
+check('E(c) the draft rows are exactly as typed', JSON.stringify(eRowVals()) === draftBefore);
+submitForm(eForm);
+await until(() => !document.querySelector('form'), 'E entry saved');
+const newEntries = await db.Entry.list({ customer: newCust.id });
+check('E(c) saving persists the entry under the new customer',
+  newEntries.length === 2 && newEntries.reduce((t, e) => t + Number(e.amount), 0) === 3600 + 1600);
+
+// (e) a real customer: Customers list, search, Who Owes Me
+await tab('home');
+await tab('customers');
+await until(() => $$('.sk-list-row').length > 0, 'E customers list');
+check('E(e) the new customer appears in the Customers list',
+  $$('.sk-list-row').some(r => r.textContent.includes('Zainab Newcomer')));
+const csearch = document.querySelector('#view input[type="search"], #view .sk-search, #view input.sk-list-search');
+if (csearch) {
+  type(csearch, 'newcomer');
+  await until(() => rowTitles().length === 1, 'E customers search narrows').catch(() => {});
+  check('E(e) search finds the new customer', rowTitles().length === 1 && rowTitles()[0].includes('Zainab'));
+} else check('E(e) search finds the new customer (search box present)', false);
+await tab('home');
+await tab('owing');
+await until(() => document.querySelector('.sk-owing-search'), 'E owing view');
+await until(() => document.querySelector('#view').textContent.includes('Zainab Newcomer'), 'E owing lists her').catch(() => {});
+check('E(e) the new customer is in Who Owes Me', document.querySelector('#view').textContent.includes('Zainab Newcomer'));
+
+// (f) Record Payment: same option, cancel and return behaviour
+await tab('home');
+await tab('recordPayment');
+await until(() => document.querySelector('form .sk-ref-picker'), 'E payment form');
+const pForm = document.querySelector('form');
+const pPicker = pForm.querySelector('.sk-ref-picker');
+const pInputs = () => $$('input', pForm).filter(i => !i.closest('.sk-ref-picker'));
+const pAmount = pInputs().find(i => i.type === 'text');
+const pDate = pInputs().find(i => i.type === 'date');
+type(pAmount, '2500'); type(pDate, '2026-03-04');
+const custBeforeP = (await db.Customer.list()).length;
+await openPicker(pPicker, 'E payment picker opens');
+check('E(f) Record Payment picker offers Add new customer', !!createRow(pPicker));
+click(createRow(pPicker));
+await until(() => inlineForm(), 'E payment customer form');
+click(btnByText('Cancel', inlineForm()));
+await until(() => !inlineForm(), 'E payment cancel');
+check('E(f) cancelling makes no customer and keeps amount and date',
+  (await db.Customer.list()).length === custBeforeP && pAmount.value === '2500' && pDate.value === '2026-03-04' && !pPicker.value);
+await openPicker(pPicker, 'E payment picker reopens');
+click(createRow(pPicker));
+await until(() => inlineForm(), 'E payment customer form again');
+fillCustomer(inlineForm(), 'Tunde', 'Payer', '08055550202');
+submitForm(inlineForm());
+await until(() => !inlineForm(), 'E payment customer saved');
+const payer = (await db.Customer.list()).find(c => c.firstName === 'Tunde' && c.lastName === 'Payer');
+check('E(f) the picker value is the new customer', !!payer && pPicker.value === String(payer.id));
+check('E(f) amount and date are intact after create', pAmount.value === '2500' && pDate.value === '2026-03-04');
+submitForm(pForm);
+await until(() => !document.querySelector('form'), 'E payment saved');
+const payerEntries = await db.Entry.list({ customer: payer.id });
+check('E(f) the payment saves under the new customer',
+  payerEntries.length === 1 && payerEntries[0].kind === 'payment' && Number(payerEntries[0].amount) === 2500 && payerEntries[0].date === '2026-03-04');
+
+// (g) the Entries filter picker has no create row
+await tab('home');
+await tab('entries');
+await until(() => document.querySelector('.sk-ref-picker'), 'E entries filter');
+const fPicker = document.querySelector('.sk-ref-picker');
+await openPicker(fPicker, 'E filter opens');
+check('E(g) the Entries filter picker has no create row', !createRow(fPicker));
+type(fPicker.querySelector('.sk-ref-picker-search'), 'zzzqqq');
+await until(() => $$('.sk-ref-picker-option', fPicker).length === 1, 'E filter no-match (only the pinned All)');
+check('E(g) no create row after a no-match search either', !createRow(fPicker));
+
+// ---------------------------------------------------------------------------
 // D — Stylesheet standard + report chooser names (Phase 24)
 // ---------------------------------------------------------------------------
 

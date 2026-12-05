@@ -331,6 +331,30 @@ function attachFormPicture(formEl, name, initial) {
   return { getValue: () => comp.getValue() };
 }
 
+// Create a customer from inside a customer picker. The entry or payment form
+// stays in the page, hidden and untouched, while the same Customer form the
+// Customers view uses is shown in its place; saving hands the new id back to
+// the picker, cancelling hands back nothing and the form reappears as it was.
+function newCustomerFromPicker(form) {
+  return {
+    label: 'Add new customer',
+    onCreate: ({ done }) => {
+      let addPic = null;
+      let formEl = null;
+      const finish = (id) => { formEl.remove(); form.style.display = ''; done(id); };
+      formEl = formFor('Customer', {
+        stamp: () => ({ picture: addPic.getValue() }),
+        onSaved: (id) => finish(id),
+        onCancel: () => finish(null),
+      });
+      formEl.classList.add('sk-new-customer-inline');
+      addPic = attachFormPicture(formEl, 'New Customer', null);
+      form.style.display = 'none';
+      form.after(formEl);
+    },
+  };
+}
+
 async function renderCustomersView() {
   viewEl.appendChild(viewHeader('Customers', () => nav.backTo('home'), '← Home'));
 
@@ -1025,7 +1049,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     pickerWrap.appendChild(pickerTitle);
     if (customerName) pickerWrap.appendChild(document.createTextNode(customerName));
   } else {
-    customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
+    customerPicker = forms.createRefPicker({ schema, target: 'Customer', createNew: newCustomerFromPicker(form) });
     pickerWrap.append(pickerTitle, customerPicker);
   }
   form.appendChild(pickerWrap);
@@ -1161,7 +1185,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
     const pickerTitle = el('span', null, 'Customer');
     pickerTitle.className = 'sk-picker-title';
-    customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
+    customerPicker = forms.createRefPicker({ schema, target: 'Customer', createNew: editing ? null : newCustomerFromPicker(form) });
     pickerWrap.append(pickerTitle, customerPicker);
     if (editing) {
       customerPicker.value = String(orderCustomerId);

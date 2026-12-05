@@ -233,6 +233,13 @@ export function createFormEngine(db) {
   /**
    * Build a searchable single-choice picker for records of a target entity.
    * The returned element exposes .value ('' or the id as a string).
+   *
+   * Opt-in create-new: options.createNew = { label, onCreate({ done }) } adds a
+   * labelled row at the top of the panel (also shown when a search finds nobody).
+   * Choosing it closes the panel and calls onCreate; the app presents its own
+   * form and calls done(newId) once the record is saved (the picker then selects
+   * it) or done(null) when the person backs out (nothing changes). Without
+   * createNew the picker has no such row, so browse filters never gain one.
    */
   function createRefPicker(options) {
     const {
@@ -243,6 +250,7 @@ export function createFormEngine(db) {
       pinnedOption = null,
       recentsKey = null,
       onChange = null,
+      createNew = null,
     } = options;
 
     const entityMap = {};
@@ -343,8 +351,31 @@ export function createFormEngine(db) {
       return d;
     }
 
+    function makeCreateOption() {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'sk-ref-picker-create';
+      opt.textContent = createNew.label || `Add new ${target}`;
+      opt.addEventListener('click', () => {
+        setOpen(false);
+        createNew.onCreate({
+          done: async (newId) => {
+            if (newId === null || newId === undefined || newId === '') return;
+            try {
+              const list = await db[target].list();
+              rows = [...list].sort((a, b) =>
+                labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }));
+            } catch (_) { /* the id still selects */ }
+            choose(newId, false);
+          },
+        });
+      });
+      return opt;
+    }
+
     function paint() {
       results.innerHTML = '';
+      if (createNew && typeof createNew.onCreate === 'function') results.appendChild(makeCreateOption());
       if (pinnedOption) results.appendChild(makeOption(pinnedOption.label, pinnedOption.value, true));
       const q = search.value.trim().toLowerCase();
       if (q === '') {
@@ -439,6 +470,7 @@ export function createFormEngine(db) {
    * @param {function} [options.onCancel]  — called if the user cancels
    * @param {function} [options.onDelete]    — edit forms only: when set, a quiet danger text button is shown under the button row; clicking it calls onDelete(record). The app owns the confirm and the delete.
    * @param {string} [options.deleteLabel]   — label for that button (default 'Delete').
+   * @param {object} [options.createNew] — create-only, opt-in: { fieldName: { label, onCreate({ done }) } } gives that ref field's picker a create-new row (see createRefPicker).
    * @param {object|function} [options.stamp] — create-only: extra values merged into the
    *                                            record before save (an object, or a function
    *                                            of the collected values returning an object or
@@ -446,7 +478,7 @@ export function createFormEngine(db) {
    *                                            user never types.
    */
   function renderForm(schema, entityName, options = {}) {
-    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null, onDelete = null, deleteLabel = null, clearLabel = null } = options;
+    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null, onDelete = null, deleteLabel = null, clearLabel = null, createNew = null } = options;
     const isEdit = record != null;
     const initialValues = record || defaults || null;
 
@@ -522,6 +554,7 @@ export function createFormEngine(db) {
           target,
           placeholder: `— select ${fieldLabel(field, entityMap)} —`,
           recentsKey: `${schema.app || 'app'}.pickerRecents.${entityName}.${name}`,
+          createNew: (!isEdit && createNew && createNew[name]) || null,
         });
         if (initialValues && initialValues[name] !== undefined && initialValues[name] !== null) {
           control.value = String(initialValues[name]);
