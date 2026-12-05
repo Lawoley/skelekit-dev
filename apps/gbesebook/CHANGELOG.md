@@ -2,6 +2,12 @@
 
 All notable changes to GbeseBook are recorded in this file. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- 2026-12-05: The blue header tab is back to its earlier arrangement. When the page has scrolled and the tab is pinned, it is one row at every width: the name on the left, then two bordered figure blocks, each with its title centred under its figure, then the online dot and the picture at the right end. The two-row phone bar, the centred name and the small badge are gone. The expanded header is unchanged. Checked in light and dark mode at 320px, 360px and 1280px.
+
 ## [2.0.0] - 2026-12-03
 
 ### Added

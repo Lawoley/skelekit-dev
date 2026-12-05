@@ -280,20 +280,22 @@ report('the statement total renders the ₦ in its own span too',
   const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
   // Part 19: the bar's sections are direct flex items (the figures wrapper is display: contents) separated by the one --slim-gap; the name sizes to its text and shrinks, the figure blocks keep their whole width.
-  // Part 23: the bar is a grid spread across its full width: identity cluster (badge, name) at one end, the figure blocks at the other, one --slim-gap inside each cluster; at 480px and below two rows (name row, figures row).
-  report('the slim bar is a grid spread across its full width, joined by the one gap: badge and name at the leading end, figure blocks at the trailing end, each block keeping its whole width (Parts 16, 19, 23)',
-    /\.app-slimbar \{[^}]*display: grid;/.test(css) && /\.app-slimbar \{[^}]*column-gap: var\(--slim-gap\);/.test(css) && /\.app-slimbar \{[^}]*--slim-gap: 8px;/.test(css) && !/\.app-slimbar \{[^}]*justify-content: flex-end/.test(css)
-    && /\.app-slimbar__badge \{[^}]*grid-column: 1;/.test(css) && /\.app-slimbar__name \{[^}]*grid-column: 2;/.test(css) && /\.app-slimbar__figures \{[^}]*grid-column: 4;[^}]*justify-self: end;[^}]*gap: var\(--slim-gap\);/.test(css)
-    && !/\.app-slimbar__figures \{ display: contents/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
-  report('at 480px and below the slim bar takes two rows: the name centred on its own row with the badge at the row end, the figure blocks spread in equal tracks across the full width below (Part 23)',
-    /@media \(max-width: 480px\) \{\s*\.app-slimbar \{[^}]*grid-template-columns: var\(--slim-side\) minmax\(0, 1fr\) var\(--slim-side\);[^}]*grid-template-rows: 46px/.test(css)
-    && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__name \{[^}]*grid-column: 2;[^}]*text-align: center;/.test(css) && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__badge \{[^}]*grid-column: 3;[^}]*justify-self: end;/.test(css)
-    && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__figures \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;[^}]*grid-auto-columns: minmax\(0, 1fr\);/.test(css));
-  report('the bar height is one token, --slim-h (56px; 100px at 480px and below), and the pull-up margin follows it; the page has no scroll snapping, no snap target and no forced view height (Parts 20, 23, superseded by Part 27)',
-    /:root \{ --slim-h: 56px; \}/.test(css) && /@media \(max-width: 480px\) \{ :root \{ --slim-h: 100px; \} \}/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css)
+  // The slim bar is one row at every width, scale the only change: name at the left, bordered figure blocks side by side, dot and picture at the right end.
+  report('the slim bar is one flex row at every width, joined by the one gap: name takes the remaining space, figure blocks keep their whole width',
+    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar \{[^}]*gap: var\(--slim-gap\);/.test(css) && /\.app-slimbar \{[^}]*--slim-gap: 8px;/.test(css) && !/\.app-slimbar \{[^}]*(display: grid|justify-content: flex-end)/.test(css)
+    && /\.app-slimbar__name \{[^}]*flex: 1 1 auto;[^}]*text-align: left;/.test(css) && /\.app-slimbar__figures \{ display: contents/.test(css)
+    && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
+  report('the bar has no second row, no centred name and no badge at any width',
+    !/slim-side|app-slimbar__badge/.test(css) && !/\.app-slimbar(__[a-z]+)? \{[^}]*grid-template-/.test(css) && !/\.app-slimbar__name \{[^}]*text-align: center/.test(css));
+  report('each figure block is a bordered cell with its title centred under its figure',
+    /\.app-slimbar__figure \{[^}]*align-items: center;[^}]*border: 1px solid[^}]*text-align: center;/.test(css) && /\.app-slimbar__label \{[^}]*text-align: center;/.test(css));
+  report('the bar height is one token, --slim-h (56px at every width), and the pull-up margin follows it; no scroll snapping, no snap target, no forced view height',
+    /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css)
     && !/scroll-snap-(type|align)\s*:/.test(css) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
     && !/margin-top: -56px|scroll-margin-top|100dvh \+ 56px/.test(css));
-  report('the status dot and the profile picture share one badge element in the bar, and the picture is mounted into it', /badge\.append\(dot\)/.test(fs.readFileSync(new URL('slimbar.js', new URL('../../../kit/', import.meta.url)), 'utf8')) && /mountDisc\(slimParts\.bar, slimParts\.badge, true/.test(fs.readFileSync(new URL('profile.js', new URL('../../../kit/', import.meta.url)), 'utf8')));
+  const kitSrc = (f) => fs.readFileSync(new URL(f, new URL('../../../kit/', import.meta.url)), 'utf8');
+  report('the status dot sits directly in the bar, the picture is mounted into the bar and its menu opens from the right',
+    !/badge/.test(kitSrc('slimbar.js')) && /mountDisc\(slimParts\.bar, slimParts\.bar, true/.test(kitSrc('profile.js')) && /\.app-slimbar \.sk-disc-menu \{ right: 16px; \}/.test(css));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));
   report('the slim bar is sticky at the top of the viewport and the hero is not sticky',

@@ -2005,30 +2005,24 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-header .sk-disc-menu { right: 24px; }
 }
 
-/* The slim bar: identity line, headline figures, online dot, profile disc.
-   Part 23: the bar is a grid that spreads its contents across its full width.
-   Wide: the identity cluster (badge = dot + picture, then the name) at the leading end,
-   the figure blocks at the trailing end, one gap (--slim-gap) inside each cluster.
-   Phone (480px and below): two rows. Row 1 is the name's own row (name centred, the
-   badge at the row's end); row 2 spreads the figure blocks evenly across the full width.
-   --slim-h is the bar's real height at each width; the pull-up margin and the hero's
-   minimum height follow it, so the bar is tucked exactly under the hero's bottom edge. */
+/* The slim bar: one row at every width, scale the only change. The name takes the
+   remaining space at the left, the figure blocks sit side by side in the middle, the
+   online dot and the profile picture end the row at the right. Each figure block is a
+   bordered cell with its title centred under its figure; one gap (--slim-gap) separates
+   neighbours so nothing touches or spills. --slim-h is the bar's height; the pull-up
+   margin and the hero's minimum height follow it, so the bar tucks exactly under the hero. */
 :root { --slim-h: 56px; }
-@media (max-width: 480px) { :root { --slim-h: 100px; } }
 .app-slimbar {
-  --slim-gap: 8px; /* Part 19: the one gap between every pair of neighbouring sections */
-  --slim-side: 64px; /* phone: the width held free on each side of the name so it centres on the bar */
+  --slim-gap: 8px;
   position: sticky;
   top: 0;
   z-index: 100;
   box-sizing: border-box;
   height: var(--slim-h);
   margin-top: calc(-1 * var(--slim-h));
-  display: grid;
-  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
-  column-gap: var(--slim-gap);
+  display: flex;
   align-items: center;
+  gap: var(--slim-gap);
   padding: 0 16px;
   background-color: #0D2B52; /* opaque: nothing shows through the bar */
   background-image: var(--hero-grad);
@@ -2036,54 +2030,32 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   border-radius: 0; /* a straight edge: content passes cleanly under it, no corner ghosting */
   box-shadow: 0 6px 12px -8px rgba(8,18,38,.55);
 }
-.app-slimbar__badge { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: var(--slim-gap); }
 .app-slimbar__name {
-  grid-column: 2; grid-row: 1;
-  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; text-align: left;
+  flex: 1 1 auto; min-width: 0;
+  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; text-align: left;
   overflow-wrap: normal; word-break: normal;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
-/* The figure blocks sit together at the trailing end; a glance figure is a handful of
-   characters, so each keeps its whole width. */
-.app-slimbar__figures { grid-column: 4; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: var(--slim-gap); }
-/* Each figure is one block: the figure on the top line, its name small beneath it.
-   A money figure is shortened at glance level (kit/money.js formatMoneyGlance), so it
-   keeps this size at every width: no step-down, no size floor. */
+.app-slimbar__figures { display: contents; }
+/* Each figure is one bordered block: the figure on the top line, its title small and
+   centred beneath it. A money figure is shortened at glance level (kit/money.js
+   formatMoneyGlance), so it keeps this size: no step-down, no size floor. */
 .app-slimbar__figure {
   flex: 0 0 auto;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 1px; align-self: center;
-  font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; align-self: center;
+  box-sizing: border-box; padding: 3px 8px;
+  border: 1px solid rgba(255,255,255,.32); border-radius: 10px;
+  font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: center; color: #fff;
 }
 .app-slimbar__value { font-variant-numeric: tabular-nums; }
-.app-slimbar__label { font-size: .68rem; font-weight: 600; line-height: 1.1; color: var(--hero-muted); }
+.app-slimbar__label { font-size: .68rem; font-weight: 600; line-height: 1.1; color: var(--hero-muted); text-align: center; }
 .app-slimbar .offline-indicator.app-slimbar__dot, .app-slimbar .app-header__disc { flex: none; }
 /* The online indicator shows its dot only; its words stay in the hero. */
 .app-slimbar .offline-indicator.app-slimbar__dot { margin: 0; font-size: 0; gap: 0; }
-/* The picture is at the leading end on wide screens, so its menu opens from there. */
-.app-slimbar .sk-disc-menu { left: 16px; right: auto; }
+.app-slimbar .sk-disc-menu { right: 16px; }
 @media (min-width: 601px) {
-  .app-slimbar { padding: 0 24px; }
-  .app-slimbar .sk-disc-menu { left: 24px; }
-}
-/* Phone: two rows. */
-@media (max-width: 480px) {
-  .app-slimbar {
-    grid-template-columns: var(--slim-side) minmax(0, 1fr) var(--slim-side);
-    grid-template-rows: 46px minmax(0, 1fr);
-    row-gap: var(--slim-gap);
-    padding: 6px 16px;
-  }
-  .app-slimbar__badge { grid-column: 3; grid-row: 1; justify-self: end; }
-  .app-slimbar__name { grid-column: 2; grid-row: 1; text-align: center; }
-  .app-slimbar__figures {
-    grid-column: 1 / -1; grid-row: 2; justify-self: stretch;
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center;
-  }
-  .app-slimbar__figure { align-items: center; text-align: center; min-width: 0; }
-  .app-slimbar__figure:first-child { align-items: flex-start; text-align: left; }
-  .app-slimbar__figure:last-child { align-items: flex-end; text-align: right; }
-  .app-slimbar__figure:only-child { align-items: center; text-align: center; }
-  .app-slimbar .sk-disc-menu { left: auto; right: 16px; }
+  .app-slimbar { padding: 0 24px; --slim-gap: 12px; }
+  .app-slimbar .sk-disc-menu { right: 24px; }
 }
 @media (max-width: 400px) {
   .app-slimbar { padding-left: 12px; padding-right: 12px; }
@@ -2092,8 +2064,8 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 /* Very narrow phones (320px class): the glance type steps down one notch and the disc
    to 40px (the hero and every record surface keep full size). */
 @media (max-width: 340px) {
-  .app-slimbar { padding-left: 10px; padding-right: 10px; }
-  .app-slimbar__figure { font-size: .88rem; }
+  .app-slimbar { padding-left: 10px; padding-right: 10px; --slim-gap: 6px; }
+  .app-slimbar__figure { font-size: .88rem; padding: 3px 6px; }
   .app-slimbar__label { font-size: .62rem; }
   .app-slimbar .app-header__disc { width: 40px; height: 40px; }
 }

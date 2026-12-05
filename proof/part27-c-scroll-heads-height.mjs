@@ -19,7 +19,7 @@
 //   plus: no sideways overflow, the kit holds no scroll-snap rule, no scroll listener and no scrollIntoView.
 //
 // Supersedes the snap resting-state and view-minimum-height assertions of proof/part20-slimbar-scroll.mjs and
-// proof/part23-slimbar-layout.mjs (see their headers): the page no longer snaps and no longer has a minimum height.
+// the retired bar-layout proof (the current bar proof is proof/part25-blue-tab.mjs): the page no longer snaps and no longer has a minimum height.
 //
 // Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig AUDIT_REPO=$PWD node proof/part27-c-scroll-heads-height.mjs
 //   PROOF_SHOTS            screenshot folder (default proof/part27-c-shots)

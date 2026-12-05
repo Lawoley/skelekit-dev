@@ -9,8 +9,8 @@
  * bar and copies content into it when the content changes (identity edited,
  * headline set, online state changed), never on a scroll event.
  *
- * Layout (kit/shell.css): wide, the identity cluster (badge, name) sits at one end and the
- * figures at the other; at 480px and below the bar takes two rows (name row, then figures).
+ * Layout (kit/shell.css): one row at every width, scale the only change: the name at the
+ * left, the bordered figure blocks side by side, then the dot and the profile picture.
  * The bar mirrors four things from the hero: the identity line, the headline
  * figure(s), the online dot and the profile disc. Every figure is a block of its
  * own: the figure on the top line and its name set small directly beneath it. It is a visual duplicate, so
@@ -72,10 +72,7 @@ export function ensureSlimBar() {
   const name = mk('span', 'app-slimbar__name');
   const figures = mk('span', 'app-slimbar__figures');
   const dot = mk('span', 'offline-indicator app-slimbar__dot is-online');
-  // The badge keeps the status dot and the profile picture together at every width.
-  const badge = mk('span', 'app-slimbar__badge');
-  badge.append(dot);
-  bar.append(name, figures, badge);
+  bar.append(name, figures, dot);
   header.after(bar);
   if (typeof window !== 'undefined') window.addEventListener('resize', scheduleFit);
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
@@ -94,7 +91,7 @@ export function ensureSlimBar() {
     new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ['class'] });
   }
 
-  const parts = { header, bar, name, figures, badge, dot };
+  const parts = { header, bar, name, figures, dot };
   BOUND.set(header, parts);
   return parts;
 }
