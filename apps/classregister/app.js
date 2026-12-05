@@ -765,6 +765,11 @@ async function renderSessionReportView() {
     const h = el('h2', null, title);
     h.style.margin = '8px 0 12px 0';
     body.appendChild(h);
+    // The print action sits above the report it prints.
+    const printBtn = el('button', 'btn btn-primary', 'Print Class Annual Report');
+    printBtn.type = 'button';
+    printBtn.style.margin = '0 0 16px 0';
+    body.appendChild(printBtn);
     const model = await sessionGradeModel(shown);
     if (gradeSubjectNames(model).length) body.appendChild(gradeControls(model, gstate, draw));
     const report = await buildSessionReport(shown, gstate);
@@ -780,11 +785,7 @@ async function renderSessionReportView() {
       onChoose: (id) => navigate('pupil-annual-report', { pupilId: id, session: shown }),
     }));
 
-    const printBtn = el('button', 'btn btn-primary', 'Print Class Annual Report');
-    printBtn.type = 'button';
-    printBtn.style.marginTop = '16px';
     const sess = shown;
-    body.appendChild(printBtn);
     // The printed title matches the one on screen, "(so far)" included.
     wirePrint(printBtn, async () => {
       const d = await buildSessionReport(sess, gstate);
@@ -804,6 +805,11 @@ async function renderPupilAnnualReportView(pupilId, session) {
   }
   session = session || ctxNow().session;
   viewEl.appendChild(viewHeader('Annual Report', () => nav.backTo('session-report'), '← Back'));
+  // The print action sits above the document it prints.
+  const printBtn = el('button', 'btn btn-primary', 'Print Annual Report');
+  printBtn.type = 'button';
+  printBtn.style.margin = '16px 0';
+  viewEl.appendChild(printBtn);
   const holder = el('div');
   viewEl.appendChild(holder);
   holder.appendChild(await buildAnnualPupilReport(pupil, session));
@@ -833,10 +839,6 @@ async function renderPupilAnnualReportView(pupilId, session) {
     row.appendChild(sel);
     viewEl.appendChild(row);
   }
-  const printBtn = el('button', 'btn btn-primary', 'Print Annual Report');
-  printBtn.type = 'button';
-  printBtn.style.marginTop = '16px';
-  viewEl.appendChild(printBtn);
   annualPrint = wirePrint(printBtn, () => buildAnnualPupilReport(pupil, session));
 }
 
@@ -1805,11 +1807,12 @@ async function renderPupilReportView(pupilId) {
   viewEl.appendChild(viewHeader('Student Report', () => nav.backTo('pupil', { pupilId }), '← Back'));
   viewEl.appendChild(renderTermBanner({ plain: true }));
   const ctx = ctxNow();
-  viewEl.appendChild(await buildPupilReport(pupil, ctx));
+  // The print action sits above the document it prints.
   const printBtn = el('button', 'btn btn-primary', 'Print Report');
-  printBtn.style.marginTop = '16px';
-  wirePrint(printBtn, () => buildPupilReport(pupil, ctx));
+  printBtn.style.margin = '16px 0';
   viewEl.appendChild(printBtn);
+  viewEl.appendChild(await buildPupilReport(pupil, ctx));
+  wirePrint(printBtn, () => buildPupilReport(pupil, ctx));
 }
 // Subject and order controls shared by the class and session report screens.
 function gradeControls(model, state, onChange) {
@@ -1840,7 +1843,9 @@ async function renderClassReportView() {
   const model = await termGradeModel(ctx);
   const holder = el('div');
   const printBtn = el('button', 'btn btn-primary', 'Print Class Report');
-  printBtn.style.marginTop = '16px';
+  printBtn.style.margin = '16px 0';
+  // The print action sits above the subject controls and the document it prints.
+  viewEl.appendChild(printBtn);
   const printer = wirePrint(printBtn, () => buildClassReport(ctx, state), '@page { size: landscape; margin: 15mm; }');
   async function draw() {
     holder.innerHTML = '';
@@ -1850,7 +1855,6 @@ async function renderClassReportView() {
   if (gradeSubjectNames(model).length) viewEl.appendChild(gradeControls(model, state, draw));
   viewEl.appendChild(holder);
   await draw();
-  viewEl.appendChild(printBtn);
 }
 
 async function renderPupilDetailView(pupilId, params = {}) {

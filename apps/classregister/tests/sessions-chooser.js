@@ -160,9 +160,12 @@ report('the open session offers its edit controls', !!btn('Mark All Present'));
 }
 
 // Each session's register shows only its own days.
+// Session A's register was saved on the default day (today), so read that day from the saved record
+// instead of pinning a calendar date that only held on the day the suite was written.
+const dayA = (await db.Attendance.list()).find(r => r.session === '2026/2027').date;
 {
   const d = () => view().querySelector('input[type="date"]');
-  type(d(), '2026-12-04');
+  type(d(), dayA);
   await until(() => view().textContent.includes('Present: 0 · Absent: 0 · Unmarked: 2'), 'B has no marks on A\u2019s day');
   report('the open session does not show the closed session\u2019s marks on that day', true);
 }
@@ -173,7 +176,7 @@ await until(() => sessionRows().find(o => o.getAttribute('aria-current') === 'tr
 await openPivot('Attendance', 'viewing only');
 {
   const d = view().querySelector('input[type="date"]');
-  type(d, '2026-12-04');
+  type(d, dayA);
   await until(() => view().textContent.includes('Present: 2 · Absent: 0 · Unmarked: 0'), 'A shows its own day');
   type(d, '2027-09-20');
   await until(() => view().textContent.includes('Present: 0 · Absent: 0 · Unmarked: 2'), 'A shows nothing on B\u2019s day');

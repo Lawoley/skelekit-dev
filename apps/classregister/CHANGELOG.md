@@ -29,4 +29,7 @@ All notable changes to ClassRegister are recorded in this file. The format follo
 
 ### Fixed
 
+- 2026-12-05: In dark mode a focused text field no longer turns white. Every text, number, date, search, select and time field now takes the theme surface and text colour on focus in both themes, and keeps its visible focus ring. The Automatic backup time field, which showed light even at rest in dark mode, now uses the theme fill. The change is in `kit/shell.css`, so every form, list search and Settings field inherits it.
+- 2026-12-05: Figures in a summary strip stay whole on one line at phone width. A strip cell now takes the width of its figure and the strip wraps cells onto a new row instead of breaking a number. The figures themselves are unchanged.
+- 2026-12-05: Print Report, Print Annual Report, Print Class Report and Print Class Annual Report sit above the document they print, so a Student's report, the class report and the annual reports no longer need a scroll past the whole document to reach them.
 - 2026-12-02: Form labels, report column headings and report totals now show human Title Case names (for example "Full Name", "Admission No") instead of raw schema field names. Required fields are marked " *" and optional fields show "(optional)". There is no schema change and stored field names are unchanged. The change is in `kit/forms.js` and `kit/reports.js`, so both apps inherit it.

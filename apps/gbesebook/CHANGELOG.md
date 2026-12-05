@@ -26,4 +26,8 @@ All notable changes to GbeseBook are recorded in this file. The format follows [
 
 ### Fixed
 
+- 2026-12-05: In dark mode a focused text field no longer turns white. Every text, number, date, search, select and time field now takes the theme surface and text colour on focus in both themes, and keeps its visible focus ring. The Automatic backup time field, which showed light even at rest in dark mode, now uses the theme fill. The change is in `kit/shell.css`, so every form, list search and Settings field inherits it.
+- 2026-12-05: Figures in a summary strip stay whole on one line at phone width, up to ₦263,800,000 and beyond. A strip cell now takes the width of its figure and the strip wraps cells onto a new row instead of breaking a number. The Entries strip, the History totals strip and the Reports summary use the same component. The figures themselves are unchanged.
+- 2026-12-05: The History Period chooser is one control reading "Period: Day", with Day, Week and Month hidden until it is tapped, the same control family as the Reports period menu.
+- 2026-12-05: Print History now prepares its document as the list is painted, like every other print action, and the tap only opens the print sheet. Print History and Print Summary sit above the document they print.
 - 2026-12-02: Form labels, report column headings and report totals now show human Title Case names (for example "Full Name", "Last Activity") instead of raw schema field names. Required fields are marked " *" and optional fields show "(optional)". There is no schema change and stored field names are unchanged. The change is in `kit/forms.js` and `kit/reports.js`, so both apps inherit it.

@@ -24,7 +24,7 @@ import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
-import { printWithState } from '../../kit/printnow.js';
+import { printWithState, createPreparedPrint } from '../../kit/printnow.js';
 import { statStrip, factList } from '../../kit/structured.js';
 import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/printdoc.js';
 
@@ -1905,13 +1905,38 @@ async function renderHistoryView() {
 
   const dateRow = el('div', 'sk-no-print');
   dateRow.appendChild(dateInput);
-  const periodList = forms.createOptionList({
-    options: [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }],
-    current: period,
-    ariaLabel: 'Period',
-    onChoose: (key) => { period = key; paint(); },
-  });
-  periodList.classList.add('sk-no-print');
+  // One control showing the current period; the options open on tap (the Reports period menu's family).
+  const HISTORY_PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
+  const periodList = el('div', 'sk-sort-control sk-no-print');
+  const periodBtn = el('button', 'sk-sort-button');
+  periodBtn.type = 'button';
+  periodBtn.setAttribute('aria-label', 'Period');
+  const periodMenu = el('div', 'sk-sort-menu');
+  periodMenu.style.display = 'none';
+  let menuOpen = false;
+  const closeOnOutside = () => setMenu(false);
+  function setMenu(open) {
+    menuOpen = open;
+    periodMenu.style.display = open ? 'block' : 'none';
+    document.removeEventListener('click', closeOnOutside);
+    if (open) document.addEventListener('click', closeOnOutside);
+  }
+  periodList.setCurrent = (key) => {
+    const active = HISTORY_PERIODS.find((x) => x.key === key);
+    periodBtn.textContent = `Period: ${active.label} ▾`;
+    periodMenu.innerHTML = '';
+    for (const x of HISTORY_PERIODS) {
+      const opt = el('button', 'sk-sort-option', x.key === key ? `✓ ${x.label}` : x.label);
+      opt.type = 'button';
+      if (x.key === key) opt.classList.add('sk-sort-option--active');
+      opt.addEventListener('click', () => { period = x.key; setMenu(false); paint(); });
+      periodMenu.appendChild(opt);
+    }
+  };
+  periodBtn.addEventListener('click', () => setMenu(!menuOpen));
+  periodList.addEventListener('click', (e) => e.stopPropagation());
+  periodList.append(periodBtn, periodMenu);
+  periodList.setCurrent(period);
   const btnRow = periodList;
   const rangeLine = el('div', 'sk-list-summary');
   const totalsLine = el('div', 'sk-list-summary');
@@ -1921,6 +1946,7 @@ async function renderHistoryView() {
   viewEl.append(dateRow, btnRow, rangeLine, totalsLine, printBtn, listEl);
 
   let current = null; // the last painted { title, rows, credit, paid }
+  let prepareHistoryPrint = async () => {};
 
   async function paint() {
     const iso = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : todayISO();
@@ -1929,6 +1955,7 @@ async function renderHistoryView() {
     const title = historyRangeLabel(from, to);
     const { rows, credit, paid } = await historyRows(from, to);
     current = { title, rows, credit, paid };
+    await prepareHistoryPrint();
     rangeLine.textContent = '';
     rangeLine.appendChild(statStrip([{ label: 'Period', value: title }]));
     totalsLine.textContent = '';
@@ -1954,12 +1981,10 @@ async function renderHistoryView() {
 
   dateInput.addEventListener('change', paint);
 
-  printBtn.addEventListener('click', () => {
-    if (!current) return;
-    const old = viewEl.querySelector(':scope > .sk-print-doc');
-    if (old) old.remove();
-    const doc = el('div', 'sk-print-doc');
-    doc.appendChild(buildPrintDoc(profile, 'GbeseBook', 'History', [
+  const historyPrint = createPreparedPrint({
+    host: viewEl,
+    anchor: printBtn,
+    build: async () => buildPrintDoc(profile, 'GbeseBook', 'History', [
       ['Period', current.title],
       ['Entries', String(current.rows.length)],
       ['Date', formatDateDisplay(todayISO())],
@@ -1968,10 +1993,11 @@ async function renderHistoryView() {
         current.rows.map(r => [formatDateDisplay(r.date), r.name, r.details, formatMoney(r.amount)]),
         { numeric: [3] }),
       printTotals([['Credit given', formatMoney(current.credit)], ['Payments received', formatMoney(current.paid)]]),
-    ]));
-    viewEl.appendChild(doc);
-    window.print();
+    ]),
   });
+  // The document is prepared as the list is painted; the tap only calls window.print().
+  printBtn.addEventListener('click', () => { if (current) historyPrint.print(); });
+  prepareHistoryPrint = () => historyPrint.prepare().catch((err) => { console.error('Print preparation failed', err); });
 
   await paint();
 }
@@ -2183,7 +2209,7 @@ async function renderReportsView() {
   paint();
 
   statementSection.append(statementHead, pickerRow, holder);
-  viewEl.append(periodWrap, dateRow, summarySection, summaryPrintBtn, statementSection);
+  viewEl.append(periodWrap, dateRow, summaryPrintBtn, summarySection, statementSection);
   await paintSummary();
 }
 
