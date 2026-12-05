@@ -57,3 +57,28 @@ the customer print screenshot.
 
 Full both-app battery on the final tree: 74 of 74 suite files exit 0 (the
 per-file exit codes are kept outside the repository).
+
+## F8 — the detail-head picture no longer covers the name or contact lines
+
+Script: `proof/part29-header-overlap.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs). Screenshots: `proof/part29-shots/p29-f8-*`.
+
+**What changed.** `kit/shell.css`: the flexible text-column rule is scoped to `.detail-head-top > div:not(.sk-profile-picture)`, and `.detail-head-top > .sk-profile-picture` is fixed at `flex: 0 0 84px; width: 84px`. The cause was that the old rule applied to the picture root as well, so the root shrank below the 84px disc and the disc and its pencil button spilled onto the text.
+
+**Before (PROOF_BASE=1, tree at 534b01b), sq px overlapping name/meta lines.**
+
+| App, width | Disc (screen) | Pencil (screen) | Disc (print) |
+|---|---|---|---|
+| GbeseBook 320px | 2,415.8 | 1,091.4 | 1,992 |
+| GbeseBook 360px | 1,847.5 | 864.7 | 1,414.9 |
+| GbeseBook 1280px | 0 | 0 | 0 |
+| ClassRegister 320px | 2,846.4 | 1,208.9 | 3,337.8 |
+| ClassRegister 360px | 2,640.6 | 1,227.3 | 2,831.1 |
+| ClassRegister 1280px | 562.9 | 332 | 0 |
+
+Light and dark gave identical figures. The pencil button is not rendered in print.
+
+**After.** 100 passed, 0 failed (3 widths x 2 themes x 2 apps x screen and print): disc overlap 0, pencil overlap 0, picture root 84px = disc 84px, scrollWidth = innerWidth. Profile page picture and Add Student form picture at 360px: 84px disc with pencil, no overflow, both themes.
+
+**Regeneration check.** Scratch copy at `/tmp/f8-scratch`, `apps/gbesebook/generated/schema.js` rebuilt from the schema's YAML block (`db.js`, `forms.js` unchanged); proof run against it: 100 passed, 0 failed. The rebuilt `schema.js` differs from the committed one in JSON layout and profile-block placement only.
+
+**Battery.** 74 of 74 suite files exit 0 on the final tree.

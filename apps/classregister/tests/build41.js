@@ -335,6 +335,23 @@ async function openPupil(pupilId, namePart) {
   await until(() => document.querySelector('h1.detail-name'), 'pupil detail');
 }
 await openPupil(ada, 'Adaeze Obi');
+
+// The picture in a detail head keeps its own 84px column: the flexible-column rule skips the picture root, which is fixed
+// at the disc's width, so neither the disc nor its pencil badge can reach into the info column. jsdom has no layout, so
+// the structure and the stylesheet rules are asserted here; the rendered rects are measured by proof/part29-header-overlap.mjs.
+{
+  const headTop = document.querySelector('.detail-head-top');
+  const picRoot = headTop ? headTop.querySelector(':scope > .sk-profile-picture') : null;
+  report('student page: the picture root is the first child of the head row, beside the info column',
+    !!picRoot && headTop.firstElementChild === picRoot && !!picRoot.querySelector('.sk-profile-disc') && !!picRoot.querySelector('.sk-picture-edit'));
+  const kitCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'kit', 'shell.css'), 'utf8');
+  report('student page: the flexible info-column rule does not apply to the picture root',
+    /\.detail-head-top > div:not\(\.sk-profile-picture\)\s*\{[^}]*flex:\s*1 1 auto[^}]*min-width:\s*0/.test(kitCss)
+    && !/\.detail-head-top > div\s*\{/.test(kitCss));
+  report('student page: the picture root keeps the disc\'s intrinsic 84px width in the flex row (no shrink)',
+    /\.detail-head-top > \.sk-profile-picture\s*\{[^}]*flex:\s*0 0 84px[^}]*width:\s*84px/.test(kitCss)
+    && /\.sk-profile-disc\s*\{[^}]*width:\s*84px/.test(kitCss));
+}
 {
   const t = view().textContent.replace(/\s+/g, ' ');
   report('per-subject grades on the pupil page: Maths 80.0 A, English 71.8 A',

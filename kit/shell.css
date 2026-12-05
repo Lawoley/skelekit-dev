@@ -2182,7 +2182,9 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 /* The text buttons' own side padding separates Edit from Delete, so the row stays on one line on a 360px phone. */
 .sk-detail-top .detail-manage { margin: 0 0 0 auto; flex-wrap: wrap; gap: 0; }
 /* The name block in a detail head takes the space left beside the picture and wraps inside it; it never widens the page. */
-.detail-head-top > div { flex: 1 1 auto; min-width: 0; }
+.detail-head-top > div:not(.sk-profile-picture) { flex: 1 1 auto; min-width: 0; }
+/* The picture keeps its own 84px width at every viewport width, so neither the disc nor its pencil badge reaches into the text column. */
+.detail-head-top > .sk-profile-picture { flex: 0 0 84px; width: 84px; min-width: 0; }
 .detail-head-top .detail-name, .detail-head-top .detail-meta { overflow-wrap: anywhere; }
 
 /* Create-new row of an opt-in ref picker: a full-size option row, ink text, a plus mark. */
