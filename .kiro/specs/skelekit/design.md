@@ -91,6 +91,7 @@ Field definition keys: `name`, `type` (text | phone | number | money | date | bo
 - `renderForm(schema, entityName, record?)` → a `<form>` element with one labelled control per field, typed per the schema (select for enum, picker populated from the target table for ref, `inputmode="decimal"` for money/number).
 - On submit: validate → `db.<Entity>.add/update` → on failure, show every failed rule beside its field; never a silent failure.
 - `renderList(schema, entityName)` → newest-first list, tap to edit, delete asks for confirmation first.
+- Every list renders 50 rows at a time with a "Showing X of Y" line and a "Show More" button (+50 per tap). Search, sort and filters run over the full list first; counts and totals stay full. The counter lives in `kit/listcap.js` (`createListCap`), shared by `renderList`, by `renderReport` and `gridTable` when called with `capRows` (on screen only; a print repaints every row), and by the apps' hand-built lists.
 
 ## Report engine design (`kit/reports.js`)
 

@@ -6,6 +6,7 @@ All notable changes to GbeseBook are recorded in this file. The format follows [
 
 ### Changed
 
+- 2026-12-05: Every list of names shows 50 at a time, with a "Show More" button that adds the next 50 per tap. The Advance Payments section of Who Owes Me and the History list now follow the Customers, Entries and debts lists, which already did. Search and sort still cover the whole book and return the list to 50, and "Total in advance", "Total owed", the History totals and the Home figures still count everyone. The customer statement and every print stay whole. Kit-level change (`kit/listcap.js`), shared with ClassRegister. No schema change.
 - 2026-12-05: Every chooser is now one dropdown control. The control shows the current choice, and tapping it opens the options as full-width rows, with the current one ticked and the choice applied at once. Settings Theme is a single control (Light, Dark or Follow device) in place of three always-open rows. The Reports customer picker is the searchable picker used elsewhere, listing every customer in order of recent activity, and it renders the chosen customer's statement. The History and Reports period controls, the sort controls and the form pickers are unchanged. Kit-level change, shared with ClassRegister. No schema change.
 
 ### Fixed

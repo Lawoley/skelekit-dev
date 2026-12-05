@@ -27,6 +27,7 @@ import { viewHeader, headRow } from '../../kit/pagehead.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { printWithState, createPreparedPrint } from '../../kit/printnow.js';
 import { statStrip, factList } from '../../kit/structured.js';
+import { createListCap } from '../../kit/listcap.js';
 import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/printdoc.js';
 
 
@@ -1675,7 +1676,9 @@ async function renderOwingView() {
   }
   const wrap = makeSortControl(() => owingSort, (k) => { owingSort = k; owingShown = 50; }, () => paintOwing());
   let advanceSort = 'biggest';
-  const advanceWrap = makeSortControl(() => advanceSort, (k) => { advanceSort = k; }, () => paintAdvance());
+  const advanceFooter = el('div');
+  const advanceCap = createListCap({ footer: advanceFooter, repaint: () => paintAdvance(), countClass: 'sk-advance-count', moreClass: 'sk-advance-more' });
+  const advanceWrap = makeSortControl(() => advanceSort, (k) => { advanceSort = k; advanceCap.reset(); }, () => paintAdvance());
 
   wrap.style.marginBottom = '0';
   viewEl.appendChild(headRow(searchInput, wrap));
@@ -1696,9 +1699,11 @@ async function renderOwingView() {
   viewEl.appendChild(advanceTotal);
   viewEl.appendChild(advanceWrap);
   viewEl.appendChild(advanceHolder);
+  viewEl.appendChild(advanceFooter);
 
   function paintAdvance() {
     if (aheadRows.length === 0) {
+      advanceFooter.innerHTML = '';
       advanceHeading.style.display = 'none';
       advanceTotal.style.display = 'none';
       advanceWrap.style.display = 'none';
@@ -1719,11 +1724,13 @@ async function renderOwingView() {
     else if (advanceSort === 'oldest') list.sort((a, b) => (String(a.aheadSince || '9999') < String(b.aheadSince || '9999') ? -1 : String(a.aheadSince || '9999') > String(b.aheadSince || '9999') ? 1 : biggestAdvance(a, b)));
     else list.sort(biggestAdvance);
     advanceHolder.innerHTML = '';
+    // Search and sort ran over every advance above; the cap only slices the result.
+    const shownRows = advanceCap.apply(list);
     if (list.length === 0) {
       advanceHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
       return;
     }
-    for (const row of list) {
+    for (const row of shownRows) {
       const card = el('div', 'balance-card balance-card--advance sk-advance-card');
       card.style.cursor = 'pointer';
       card.appendChild(el('div', 'balance-card__name', personName(row)));
@@ -1798,6 +1805,7 @@ async function renderOwingView() {
   searchInput.addEventListener('input', () => {
     owingQuery = searchInput.value.trim().toLowerCase();
     owingShown = 50;
+    advanceCap.reset();
     paintOwing();
   });
 }
@@ -1943,9 +1951,13 @@ async function renderHistoryView() {
   // The period, its totals and nothing else: one strip.
   const totalsLine = el('div', 'sk-list-summary');
   const listEl = el('div');
+  const listFooter = el('div');
+  // The period's rows show 50 at a time; the totals, the entry count and the
+  // printed document always cover the whole period.
+  const historyCap = createListCap({ footer: listFooter, repaint: () => paintRows() });
   const printBtn = el('button', 'btn', 'Print History');
   printBtn.type = 'button';
-  viewEl.append(headRow(dateRow, btnRow, printBtn), totalsLine, listEl);
+  viewEl.append(headRow(dateRow, btnRow, printBtn), totalsLine, listEl, listFooter);
 
   let current = null; // the last painted { title, rows, credit, paid }
   let prepareHistoryPrint = async () => {};
@@ -1957,13 +1969,20 @@ async function renderHistoryView() {
     const title = historyRangeLabel(from, to);
     const { rows, credit, paid } = await historyRows(from, to);
     current = { title, rows, credit, paid };
+    historyCap.reset();
     await prepareHistoryPrint();
     totalsLine.textContent = '';
     totalsLine.appendChild(statStrip([{ label: 'Period', value: title }, { label: 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) }]));
-    listEl.innerHTML = '';
     printBtn.style.display = rows.length ? '' : 'none';
+    paintRows();
+  }
+
+  function paintRows() {
+    const rows = current.rows;
+    listEl.innerHTML = '';
+    const shownRows = historyCap.apply(rows);
     if (rows.length === 0) { listEl.appendChild(el('div', 'sk-list-empty', 'Nothing recorded in this period.')); return; }
-    for (const r of rows) {
+    for (const r of shownRows) {
       const card = el('div', 'balance-card');
       card.style.cursor = 'pointer';
       card.setAttribute('role', 'button');

@@ -29,6 +29,7 @@ import { completeActionRows } from '../../kit/actions.js';
 import { statStrip, factList } from '../../kit/structured.js';
 import { createPreparedPrint } from '../../kit/printnow.js';
 import { buildPrintDoc, printTable, printTotals, pdAdd, gridTable } from '../../kit/printdoc.js';
+import { createListCap } from '../../kit/listcap.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -1679,7 +1680,7 @@ function gradeTableStudent(model, pupil) {
   return gridTable(heads, rows, { footer, numeric: gradeNumeric(heads.length, heads.length - 2), label: 'Grades for ' + personName(pupil) });
 }
 // One subject, the whole class: rows are students, in position order (or by name).
-function gradeTableSubject(model, subjectId, order = 'position') {
+function gradeTableSubject(model, subjectId, order = 'position', { capRows = false } = {}) {
   const types = gradeTypeColumns();
   const heads = gradeHeads('Name', types, ['Overall Score', 'Grade', 'Position']);
   const posMap = model.table.subjectPositions.get(subjectId) || new Map();
@@ -1692,7 +1693,7 @@ function gradeTableSubject(model, subjectId, order = 'position') {
     pctText(model.attendance(p.id)), g ? pctText(model.pct(g)) : DASH, g && g.band ? g.band.grade : DASH, pos ? ordinal(pos) : DASH]);
   const avg = meanOf(list.filter(x => x.g).map(x => model.pct(x.g)));
   const footer = [['Class average', ...Array(types.length + 1).fill(''), pctText(avg), '', '']];
-  return gridTable(heads, rows, { footer, numeric: gradeNumeric(heads.length, heads.length - 2), label: 'Class grades' });
+  return gridTable(heads, rows, { footer, numeric: gradeNumeric(heads.length, heads.length - 2), label: 'Class grades', capRows });
 }
 // Every subject: one column per subject carrying its overall percentage, then Average and Position.
 function gradeTableAll(model, order = 'position') {
@@ -2210,7 +2211,7 @@ async function renderSubjectDetailView(subjectId) {
   const h = el('h2', null, 'Students');
   h.style.margin = '8px 0 12px 0';
   viewEl.appendChild(h);
-  viewEl.appendChild(gradeTableSubject(model, subjectId, 'name'));
+  viewEl.appendChild(gradeTableSubject(model, subjectId, 'name', { capRows: true }));
 }
 
 // ---------------------------------------------------------------------------
@@ -2589,25 +2590,31 @@ async function renderScoresView(params = {}) {
         }
         if (my !== token) return;
         const list = el('div', 'sk-list');
-        for (const p of roster) {
-          const c = counts.get(p.id);
-          const row = el('div', 'sk-list-row');
-          const name = el('div', null, personName(p));
-          name.style.flex = '1';
-          const info = el('div', 'sk-pair-row__side', '');
-          info.style.textAlign = 'right';
-          if (c && c.days > 0) {
-            const pct = Math.round((c.present / c.days) * 1000) / 10;
-            const mark = Math.round((c.present / c.days) * type.max * 10) / 10;
-            info.appendChild(el('div', null, pct + '%'));
-            info.appendChild(el('div', 'sk-muted-line', mark + ' / ' + type.max));
-          } else {
-            info.appendChild(el('div', null, 'Not recorded'));
+        const autoFooter = el('div');
+        const autoCap = createListCap({ footer: autoFooter, repaint: () => paintAutoRows() });
+        const paintAutoRows = () => {
+          list.innerHTML = '';
+          for (const p of autoCap.apply(roster)) {
+            const c = counts.get(p.id);
+            const row = el('div', 'sk-list-row');
+            const name = el('div', null, personName(p));
+            name.style.flex = '1';
+            const info = el('div', 'sk-pair-row__side', '');
+            info.style.textAlign = 'right';
+            if (c && c.days > 0) {
+              const pct = Math.round((c.present / c.days) * 1000) / 10;
+              const mark = Math.round((c.present / c.days) * type.max * 10) / 10;
+              info.appendChild(el('div', null, pct + '%'));
+              info.appendChild(el('div', 'sk-muted-line', mark + ' / ' + type.max));
+            } else {
+              info.appendChild(el('div', null, 'Not recorded'));
+            }
+            row.append(name, info);
+            list.appendChild(row);
           }
-          row.append(name, info);
-          list.appendChild(row);
-        }
-        body.appendChild(list);
+        };
+        paintAutoRows();
+        body.append(list, autoFooter);
         return;
       }
 
@@ -2645,41 +2652,48 @@ async function renderScoresView(params = {}) {
 
       const list = el('div', 'sk-list');
       const errEls = new Map();
-      for (const p of roster) {
-        const row = el('div', 'sk-list-row');
-        row.style.cssText = 'flex-wrap:wrap;align-items:center;gap:8px;';
-        const name = el('div', null, personName(p));
-        name.style.cssText = 'flex:1 1 160px;min-width:0;';
-        const inp = el('input', 'sk-input');
-        inp.type = 'text';
-        inp.setAttribute('inputmode', 'decimal');
-        inp.style.cssText = 'width:96px;flex:none;';
-        inp.setAttribute('aria-label', 'Score for ' + personName(p));
-        inp.value = currentOf(p.id);
-        const suffix = el('span', 'sk-muted-text', '/' + type.max);
-        const err = el('div', null, '');
-        err.style.cssText = 'flex-basis:100%;text-align:right;color:var(--color-danger);font-size:.9rem;display:none;';
-        errEls.set(p.id, err);
-        const showErr = () => {
-          const m = problem(currentOf(p.id));
-          err.textContent = m;
-          err.style.display = m ? '' : 'none';
-        };
-        inp.addEventListener('input', () => {
-          const raw = inp.value;
-          const sv = savedStr(p.id);
-          const same = raw.trim() === sv || (raw.trim() !== '' && sv !== '' && Number(raw) === Number(sv));
-          if (same) delete drafts[p.id]; else drafts[p.id] = raw;
-          writeDrafts(drafts);
-          paintState();
+      const listFooter = el('div');
+      // The class shows 50 at a time; drafts, validation and Save work over every student.
+      const rowCap = createListCap({ footer: listFooter, repaint: () => paintScoreRows() });
+      const paintScoreRows = () => {
+        list.innerHTML = '';
+        for (const p of rowCap.apply(roster)) {
+          const row = el('div', 'sk-list-row');
+          row.style.cssText = 'flex-wrap:wrap;align-items:center;gap:8px;';
+          const name = el('div', null, personName(p));
+          name.style.cssText = 'flex:1 1 160px;min-width:0;';
+          const inp = el('input', 'sk-input');
+          inp.type = 'text';
+          inp.setAttribute('inputmode', 'decimal');
+          inp.style.cssText = 'width:96px;flex:none;';
+          inp.setAttribute('aria-label', 'Score for ' + personName(p));
+          inp.value = currentOf(p.id);
+          const suffix = el('span', 'sk-muted-text', '/' + type.max);
+          const err = el('div', null, '');
+          err.style.cssText = 'flex-basis:100%;text-align:right;color:var(--color-danger);font-size:.9rem;display:none;';
+          errEls.set(p.id, err);
+          const showErr = () => {
+            const m = problem(currentOf(p.id));
+            err.textContent = m;
+            err.style.display = m ? '' : 'none';
+          };
+          inp.addEventListener('input', () => {
+            const raw = inp.value;
+            const sv = savedStr(p.id);
+            const same = raw.trim() === sv || (raw.trim() !== '' && sv !== '' && Number(raw) === Number(sv));
+            if (same) delete drafts[p.id]; else drafts[p.id] = raw;
+            writeDrafts(drafts);
+            paintState();
+            showErr();
+            saveErr.style.display = 'none';
+          });
+          row.append(name, inp, suffix, err);
+          list.appendChild(row);
           showErr();
-          saveErr.style.display = 'none';
-        });
-        row.append(name, inp, suffix, err);
-        list.appendChild(row);
-        showErr();
-      }
-      body.appendChild(list);
+        }
+      };
+      paintScoreRows();
+      body.append(list, listFooter);
 
       const btnRow = el('div', 'sk-btn-row');
       btnRow.style.marginTop = '12px';
@@ -2840,7 +2854,14 @@ async function renderSummaryView() {
     table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
-    for (const row of data.rows) {
+    const summaryFooter = el('div');
+    // On screen the table shows 50 students at a time; a print repaints all of them.
+    const summaryCap = createListCap({ footer: summaryFooter, repaint: () => paintSummaryRows(), keepPrintWhole: true });
+    function paintSummaryRows() {
+      tbody.innerHTML = '';
+      for (const row of summaryCap.apply(data.rows)) tbody.appendChild(summaryRow(row));
+    }
+    function summaryRow(row) {
       const tr = document.createElement('tr');
       const nameTd = el('td', 'col-text', composePersonName(row));
       nameTd.dataset.label = 'Student';
@@ -2860,11 +2881,13 @@ async function renderSummaryView() {
       tr.appendChild(bandTd);
       tr.addEventListener('click', () => navigate('pupil', { pupilId: row.id }));
       tr.style.cursor = 'pointer';
-      tbody.appendChild(tr);
+      return tr;
     }
+    paintSummaryRows();
     table.appendChild(tbody);
     wrap.appendChild(table);
     viewEl.appendChild(wrap);
+    viewEl.appendChild(summaryFooter);
   }
 
   // ---- (b) Attendance summary ----
@@ -2891,7 +2914,7 @@ async function renderSummaryView() {
     reportHolder.innerHTML = '';
     if (!dateInput.value) return;
     reportHolder.appendChild(el('div', 'sk-skeleton-card'));
-    const el2 = await reports.renderReport(schema, 'attendanceSummary', { date: dateInput.value });
+    const el2 = await reports.renderReport(schema, 'attendanceSummary', { date: dateInput.value, capRows: true });
     reportHolder.innerHTML = '';
     reportHolder.appendChild(el2);
   }

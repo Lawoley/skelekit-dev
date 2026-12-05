@@ -18,6 +18,7 @@
  */
 
 import { formatDateDisplay } from './reports.js';
+import { createListCap } from './listcap.js';
 
 function node(tag, cls, text) {
   const n = document.createElement(tag);
@@ -102,7 +103,7 @@ export function printTable(heads, rows, { footer = null, numeric = [], caption =
  * absent figure arrives as a dash, never a zero); `numeric` lists the right-aligned
  * columns; `footer` is a list of rows, each cell a string or { text, span }.
  */
-export function gridTable(heads, rows, { footer = [], numeric = [], label = null } = {}) {
+export function gridTable(heads, rows, { footer = [], numeric = [], label = null, capRows = false } = {}) {
   const wrap = node('div', 'sk-gt-scroll');
   if (label) { wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', label); wrap.tabIndex = 0; }
   const t = node('table', 'sk-pd-table sk-gt');
@@ -116,11 +117,20 @@ export function gridTable(heads, rows, { footer = [], numeric = [], label = null
   thead.appendChild(hr);
   t.appendChild(thead);
   const tb = node('tbody');
-  for (const r of rows) {
-    const tr = node('tr');
-    r.forEach((c, i) => tr.appendChild(node('td', numeric.includes(i) ? 'sk-pd-num' : null, c)));
-    tb.appendChild(tr);
+  // capRows: the on-screen table shows 50 rows at a time with Show More
+  // (kit/listcap.js); a print repaints every row. The footer row is the
+  // caller's own figure over the full list and is never affected.
+  const capFooter = capRows ? node('div') : null;
+  const cap = capRows ? createListCap({ footer: capFooter, repaint: () => paintRows(), keepPrintWhole: true }) : null;
+  function paintRows() {
+    tb.innerHTML = '';
+    for (const r of (cap ? cap.apply(rows) : rows)) {
+      const tr = node('tr');
+      r.forEach((c, i) => tr.appendChild(node('td', numeric.includes(i) ? 'sk-pd-num' : null, c)));
+      tb.appendChild(tr);
+    }
   }
+  paintRows();
   t.appendChild(tb);
   if (footer.length) {
     const tf = node('tfoot');
@@ -140,7 +150,10 @@ export function gridTable(heads, rows, { footer = [], numeric = [], label = null
     t.appendChild(tf);
   }
   wrap.appendChild(t);
-  return wrap;
+  if (!capFooter) return wrap;
+  const outer = node('div', 'sk-gt-capped');
+  outer.append(wrap, capFooter);
+  return outer;
 }
 
 /** A totals block: a row of label/figure cells with a defined border. pairs: [label, value]. */

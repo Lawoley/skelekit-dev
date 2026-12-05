@@ -18,6 +18,7 @@
 
 import { formatMoney as moneyFormatMoney, currencySymbol } from './money.js';
 import { composePersonName } from './person.js';
+import { createListCap } from './listcap.js';
 
 function hasSplitNames(entityDef) {
   const names = ((entityDef && entityDef.fields) || []).map(f => (typeof f === 'string' ? f : f.name));
@@ -538,7 +539,9 @@ export function createReportEngine(db) {
   /**
    * @param {object} schema
    * @param {string} reportName
-   * @param {object} [params] — { date, recordId, customerId }
+   * @param {object} [params] — { date, recordId, customerId, capRows }
+   *   `capRows` shows 50 rows at a time on screen with a Show More control
+   *   (kit/listcap.js); a print repaints every row. Without it every row renders.
    * @returns {Promise<HTMLElement>} element with class "report"
    */
   async function renderReport(schema, reportName, params = {}) {
@@ -575,7 +578,7 @@ export function createReportEngine(db) {
       tr.appendChild(td);
       tbody.appendChild(tr);
     }
-    for (const row of rows) {
+    const buildRow = (row) => {
       const tr = document.createElement('tr');
       for (const col of columns) {
         const td = document.createElement('td');
@@ -585,10 +588,24 @@ export function createReportEngine(db) {
         td.dataset.label = col.label;
         tr.appendChild(td);
       }
-      tbody.appendChild(tr);
+      return tr;
+    };
+    // With params.capRows the on-screen table shows 50 rows at a time; every
+    // other caller (statements, prints) renders the whole result as before.
+    const capFooter = params.capRows ? document.createElement('div') : null;
+    const cap = capFooter ? createListCap({ footer: capFooter, repaint: () => paintRows(), keepPrintWhole: true }) : null;
+    function paintRows() {
+      for (const old of [...tbody.querySelectorAll('tr[data-row]')]) old.remove();
+      for (const row of (cap ? cap.apply(rows) : rows)) {
+        const tr = buildRow(row);
+        tr.dataset.row = '1';
+        tbody.appendChild(tr);
+      }
     }
+    paintRows();
     table.appendChild(tbody);
     el.appendChild(table);
+    if (capFooter) el.appendChild(capFooter);
 
     // Totals footer
     if (totals.length > 0) {
