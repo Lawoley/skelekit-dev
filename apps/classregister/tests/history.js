@@ -81,7 +81,9 @@ report('boots to Home', true);
 // Home → Customers → detail, via the app's own controls.
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
 await until(() => view.querySelector('.sk-list-summary'), 'pupils list');
-const row = [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Adaeze Obi'));
+const findRow = () => [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Adaeze Obi'));
+await until(findRow, 'the Adaeze Obi row');
+const row = findRow();
 row.querySelector('div').click();
 await until(() => row.querySelector('.sk-row-open'), 'row expansion');
 row.querySelector('.sk-row-open').click();

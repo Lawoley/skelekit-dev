@@ -24,6 +24,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
 import { createNav, registerDirtyCheck, DISCARD_MESSAGE } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
+import { viewHeader, headRow } from '../../kit/pagehead.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { statStrip, factList } from '../../kit/structured.js';
 import { createPreparedPrint } from '../../kit/printnow.js';
@@ -380,16 +381,6 @@ function el(tag, className, text) {
   return e;
 }
 
-function viewHeader(title, onBack, backLabel = '← Back') {
-  const box = el('div');
-  if (onBack) {
-    const back = el('button', 'btn-text back-btn', backLabel);
-    back.addEventListener('click', onBack);
-    box.appendChild(back);
-  }
-  box.appendChild(el('h1', null, title));
-  return box;
-}
 
 /** Build a .band-chip element for a grade band letter (A–F). */
 function bandChip(band) {
@@ -499,7 +490,7 @@ function termBannerLabel(ctx, { plain = false } = {}) {
 }
 function renderTermBanner({ plain = false } = {}) {
   const box = el('div');
-  box.style.marginBottom = '16px';
+  box.style.marginBottom = '8px';
   const btn = el('button', 'btn btn-block', termBannerLabel(ctxNow(), { plain }));
   btn.setAttribute('aria-expanded', 'false');
   const panel = el('div', 'sk-list');
@@ -810,7 +801,8 @@ async function renderPupilAnnualReportView(pupilId, session) {
   printBtn.type = 'button';
   printBtn.style.margin = '16px 0';
   viewEl.appendChild(printBtn);
-  const holder = el('div');
+  // The kit's report surface: below 480px its table becomes a stacked ledger, so the page never scrolls sideways.
+  const holder = el('div', 'report');
   viewEl.appendChild(holder);
   holder.appendChild(await buildAnnualPupilReport(pupil, session));
   let annualPrint = null;
@@ -1868,7 +1860,9 @@ async function renderPupilDetailView(pupilId, params = {}) {
   // --- Header: a quiet back link, then the name standing alone ---
   const backBtn = el('button', 'btn-text', '← Back');
   backBtn.addEventListener('click', () => nav.backTo('pupils'));
-  viewEl.appendChild(backBtn);
+  const topRow = el('div', 'sk-detail-top');
+  topRow.appendChild(backBtn);
+  viewEl.appendChild(topRow);
 
   // --- Header unit: disc, name, meta lines, then the figure ---
   const head = el('section', 'detail-head');
@@ -1942,13 +1936,12 @@ async function renderPupilDetailView(pupilId, params = {}) {
 
   // --- Page management: a quiet row of small text buttons ---
   const manageRow = el('div', 'detail-manage');
-  manageRow.style.marginTop = '16px';
   const editBtn = el('button', 'btn-text', 'Edit student');
   const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete student');
   manageRow.appendChild(editBtn);
   manageRow.appendChild(deleteBtn);
-  viewEl.appendChild(manageRow);
-  const formAnchor = manageRow;
+  topRow.appendChild(manageRow); // back link and page management share one row
+  const formAnchor = head;
 
   let editForm = null;
   deleteBtn.addEventListener('click', async () => {
@@ -2090,8 +2083,7 @@ async function renderSubjectsView() {
   viewEl.appendChild(viewHeader('Subjects', () => nav.backTo('home'), '← Home'));
 
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Subject');
-  addBtn.style.marginBottom = '20px';
+  const addBtn = el('button', 'btn btn-primary', 'Add Subject');
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; return; }
     addBtn.textContent = 'Close Form';
@@ -2099,10 +2091,9 @@ async function renderSubjectsView() {
       onSaved: () => navigate('subjects'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; },
     });
-    addBtn.after(formEl);
+    headControls.after(formEl);
   });
-  const addSeveralBtn = el('button', 'btn btn-block', 'Add Several Subjects');
-  addSeveralBtn.style.marginBottom = '20px';
+  const addSeveralBtn = el('button', 'btn', 'Add Several Subjects');
   let batchEl = null;
   addSeveralBtn.addEventListener('click', () => {
     if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; return; }
@@ -2112,9 +2103,10 @@ async function renderSubjectsView() {
       onSaved: () => navigate('subjects'),
       onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; },
     });
-    addSeveralBtn.after(batchEl);
+    headControls.after(batchEl);
   });
-  viewEl.append(addBtn, addSeveralBtn);
+  const headControls = headRow(addBtn, addSeveralBtn);
+  viewEl.append(headControls);
 
   function openSubjectForm(record) {
     if (formEl) { formEl.remove(); formEl = null; }
@@ -2129,8 +2121,7 @@ async function renderSubjectsView() {
       deleteLabel: 'Delete subject',
     });
     formEl = f;
-    addBtn.after(f);
-    f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
+    headControls.after(f);
   }
 
   const list = listFor('Subject', {
@@ -2159,12 +2150,12 @@ async function renderSubjectsView() {
 
 async function renderAttendanceView() {
   viewEl.appendChild(viewHeader('Attendance', () => nav.backTo('home'), '← Home'));
-  viewEl.appendChild(renderTermBanner());
+  const attTerm = renderTermBanner();
   const editable = ctxEditable();
 
   // --- Date picker, defaults to today ---
   const dateRow = el('div');
-  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;';
+  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
   const dateLabel = el('label', null, 'Date:');
   dateLabel.setAttribute('for', 'attendanceDate');
   dateLabel.className = 'sk-date-label';
@@ -2175,10 +2166,7 @@ async function renderAttendanceView() {
   dateInput.className = 'sk-input';
   dateInput.style.cssText = 'flex:1;min-width:160px;';
   dateRow.append(dateLabel, dateInput);
-  viewEl.appendChild(dateRow);
 
-  const printAttRow = el('div');
-  printAttRow.style.cssText = 'margin-bottom:16px;';
   const printAttBtn = el('button', 'btn', 'Print Attendance Summary');
   const attPrint = wirePrint(printAttBtn, async () => {
     const chosen = dateInput.value;
@@ -2219,11 +2207,9 @@ async function renderAttendanceView() {
     ]);
     return inner;
   });
-  printAttRow.appendChild(printAttBtn);
-  viewEl.appendChild(printAttRow);
+  viewEl.append(attTerm, headRow(dateRow, printAttBtn));
 
   const dayStack = el('div', 'sk-btn-stack');
-  dayStack.style.marginBottom = '16px';
   const saveBtn = el('button', 'btn btn-primary', 'Save Attendance');
   const markAllBtn = el('button', 'btn sk-mark-all-present', 'Mark All Present');
   const clearAllBtn = el('button', 'btn', 'Clear All');
@@ -2231,11 +2217,9 @@ async function renderAttendanceView() {
   if (editable) viewEl.appendChild(dayStack);
 
   const countsLine = el('div', 'sk-list-summary', '');
-  countsLine.style.marginBottom = '16px';
   viewEl.appendChild(countsLine);
 
   const savedLine = el('p', 'sk-attendance-saved sk-muted-line', '');
-  savedLine.style.marginBottom = '16px';
   viewEl.appendChild(savedLine);
 
   let rosterToken = 0;
@@ -2451,7 +2435,6 @@ async function renderScoresView(params = {}) {
   let panel = null;
   const addBtn = el('button', 'btn btn-primary btn-block', 'Add Scores');
   const addStack = el('div', 'sk-btn-stack');
-  addStack.style.marginBottom = '20px';
   const [pupils, subjects] = await Promise.all([db.Pupil.list(), subjectMap()]);
   const holder = el('div');
 
@@ -2709,7 +2692,7 @@ async function renderScoresView(params = {}) {
 
   // --- Pupil filter ---
   const filterRow = el('div');
-  filterRow.style.cssText = 'display:flex;gap:10px;margin:16px 0;flex-wrap:wrap;';
+  filterRow.style.cssText = 'display:flex;gap:10px;margin:0 0 12px;flex-wrap:wrap;';
   const label = el('label', null, 'Show:');
   label.className = 'sk-date-label';
   label.style.alignSelf = 'center';
@@ -2820,7 +2803,7 @@ async function renderSummaryView() {
   // ---- (b) Attendance summary ----
 
   const dateRow = el('div');
-  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;';
+  dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
   const dateLabel = el('label', null, 'Date:');
   dateLabel.setAttribute('for', 'summaryDate');
   dateLabel.className = 'sk-date-label';

@@ -184,8 +184,9 @@ check('the name is the header', !!nameHead && nameHead.textContent.trim() === 'E
 const backBtn = btnByText('← Back');
 check('Back is a small quiet text button', !!backBtn && backBtn.classList.contains('btn-text')
   && !backBtn.classList.contains('btn'));
-check('Back sits directly in the view, above the header unit',
-  !!backBtn && backBtn.parentElement === view);
+check('Back sits in the top row, a direct child of the view above the header unit, beside the quiet management row',
+  !!backBtn && backBtn.parentElement.classList.contains('sk-detail-top') && backBtn.parentElement.parentElement === view
+  && !!backBtn.parentElement.querySelector('.detail-manage'));
 const head = document.querySelector('.detail-head');
 check('the header is one designed unit in the view, under the Back',
   !!head && head.parentElement === view

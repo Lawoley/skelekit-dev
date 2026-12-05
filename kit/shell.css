@@ -1263,7 +1263,7 @@ p + p { margin-top: var(--space-3); }
   .sk-gt td.sk-pd-num, .sk-gt th.sk-pd-num { white-space: nowrap; }
 }
 .sk-pd-totals { display: flex; flex-wrap: wrap; margin: var(--space-3) 0; background: var(--color-accent-tint); border: 1px solid var(--color-border-strong); border-radius: 14px; overflow: hidden; }
-.sk-pd-totals__cell { flex: 1 1 160px; display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); }
+.sk-pd-totals__cell { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); }
 .sk-pd-totals__label { font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-secondary); }
 .sk-pd-totals__value { font-weight: 700; color: var(--color-text); }
 
@@ -1930,8 +1930,8 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
 /* ---- Utilities & support styles ---- */
 .sk-list-rows { display: flex; flex-direction: column; gap: var(--space-3); }
-.sk-btn-stack { display: flex; flex-direction: column; gap: 10px; }
-.sk-btn-stack > * { width: 100%; }
+.sk-btn-stack { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-3); }
+.sk-btn-stack > * { flex: 1 1 auto; width: auto; white-space: nowrap; margin: 0; }
 .sk-backup-group { margin-top: var(--space-4); }
 .sk-backup-subhead { margin: 0 0 var(--space-2); font-size: 0.95rem; font-weight: 600; color: var(--color-text-secondary); }
 .sk-btn-row > .btn { flex: 1 1 auto; }
@@ -1980,7 +1980,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    while the page scrolls (kit/slimbar.js only builds the bar).
    ========================================================================= */
 
-.app-header { overflow: visible; }
+.app-header { overflow: visible; min-height: var(--slim-h); } /* never shorter than the bar tucked beneath it, so the bar cannot peek out below the hero */
 
 @media (min-width: 601px) {
   .app-header {
@@ -2011,8 +2011,8 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    the figure blocks at the trailing end, one gap (--slim-gap) inside each cluster.
    Phone (480px and below): two rows. Row 1 is the name's own row (name centred, the
    badge at the row's end); row 2 spreads the figure blocks evenly across the full width.
-   --slim-h is the bar's real height at each width; the pull-up margin, the snap target
-   and the view's minimum height below all follow it (Part 20 resting states). */
+   --slim-h is the bar's real height at each width; the pull-up margin and the hero's
+   minimum height follow it, so the bar is tucked exactly under the hero's bottom edge. */
 :root { --slim-h: 56px; }
 @media (max-width: 480px) { :root { --slim-h: 100px; } }
 .app-slimbar {
@@ -2030,10 +2030,11 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   column-gap: var(--slim-gap);
   align-items: center;
   padding: 0 16px;
-  background: var(--hero-grad);
+  background-color: #0D2B52; /* opaque: nothing shows through the bar */
+  background-image: var(--hero-grad);
   color: #fff;
-  border-radius: 0 0 24px 24px;
-  box-shadow: 0 12px 28px -12px rgba(8,18,38,.45);
+  border-radius: 0; /* a straight edge: content passes cleanly under it, no corner ghosting */
+  box-shadow: 0 6px 12px -8px rgba(8,18,38,.55);
 }
 .app-slimbar__badge { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: var(--slim-gap); }
 .app-slimbar__name {
@@ -2097,21 +2098,12 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-slimbar .app-header__disc { width: 40px; height: 40px; }
 }
 
-/* Resting states (Part 20). The hero is taller than a short page's scroll range, so a
-   short page could only ever rest half-collapsed (hero tail over the bar), and on a
-   phone the bar then formed only while the page was held past its end and sprang back
-   on release. Two native rules fix that with no script in the scroll path:
-   1. the view is always tall enough that the page can scroll past the hero and the bar
-      (the scroll range is at least the hero's height plus the bar's height, --slim-h);
-   2. scroll snapping (proximity) draws a page released near the hero into one of two
-      resting states: the top (hero shown) or the collapse point (hero fully gone, the
-      bar pinned, the view's first line just below the bar). Mid-page scrolling is
-      untouched; snapping only acts near these two points. */
-html { scroll-snap-type: y proximity; }
-.app-header { scroll-snap-align: start; }
-.app-slimbar-snap { height: 0; scroll-snap-align: start; scroll-margin-top: calc(-1 * var(--slim-h)); }
-.view { min-height: calc(100vh + var(--slim-h)); min-height: calc(100dvh + var(--slim-h)); }
-@media print { html { scroll-snap-type: none; } .view { min-height: 0; } }
+/* Scrolling (Part 27). The page scrolls natively and nothing in the stylesheet or script
+   moves it: no scroll snapping, no forced minimum page height, no scroll-linked code. The
+   page ends shortly after its last element, the position follows the gesture in both
+   directions including at the very end, and the router returns every opened view to the top
+   (kit/nav.js). The hero scrolls away in flow and the opaque bar pins at the top. */
+@media print { .view { min-height: 0; } }
 
 /* Reduced motion: nothing in the header animates. The sticky bar is native
    browser behaviour and has no motion of its own to switch off. */
@@ -2151,8 +2143,9 @@ html { scroll-snap-type: y proximity; }
 /* FIGURES NEVER CLIP (kit/fit.js): a figure stays on one line; the script steps its type
    down through defined sizes until the whole figure fits. At the last step, a figure that
    still cannot fit may break between digit groups rather than be cut. */
-.sk-home-stat__value, .app-hero__headline-value, .app-hero__second-value,
-.sk-pd-totals__value { white-space: nowrap; min-width: 0; }
+.sk-home-stat__value, .app-hero__headline-value, .app-hero__second-value { white-space: nowrap; min-width: 0; }
+/* A totals value is a figure or a short sentence: it wraps only at spaces, so a figure (which has none) stays whole. */
+.sk-pd-totals__value { white-space: normal; overflow-wrap: normal; min-width: 0; }
 [data-fit-step="5"] { overflow-wrap: anywhere; white-space: normal; }
 
 /* =========================================================================
@@ -2226,3 +2219,25 @@ html { scroll-snap-type: y proximity; }
 .sk-pair-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .sk-pair-row__main { min-width: 0; overflow-wrap: anywhere; }
 .sk-pair-row__side { flex: none; text-align: right; font-weight: 600; }
+
+/* ---- Page head (kit/pagehead.js): back link and title on one row, controls in one wrapping row ---- */
+.sk-view-head { margin: 0 0 2px; }
+.sk-view-head__row { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
+.sk-view-head__row h1 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1.3rem; line-height: 1.2; overflow-wrap: anywhere; }
+.sk-view-head .back-btn { flex: none; white-space: nowrap; }
+.sk-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+.sk-head-row > .btn, .sk-head-row > button { flex: 1 1 auto; width: auto; white-space: nowrap; margin: 0; }
+.sk-head-row > .btn-block { display: inline-flex; }
+.sk-head-row > .sk-sort-control, .sk-head-row > .sk-no-print { margin: 0; flex: 1 1 auto; min-width: 0; }
+.sk-head-row > .sk-no-print input { width: 100%; }
+.sk-head-row > input { flex: 1 1 160px; width: auto; min-width: 0; margin: 0; }
+.sk-head-row > .btn, .sk-btn-stack > .btn { padding-left: 12px; padding-right: 12px; }
+.sk-btn-stack { gap: 6px; }
+.sk-filter-row .sk-ref-picker-button { min-height: 44px; }
+/* A detail page's back link and its quiet management actions share one row */
+.sk-detail-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 4px; margin: 0 0 2px; }
+/* The text buttons' own side padding separates Edit from Delete, so the row stays on one line on a 360px phone. */
+.sk-detail-top .detail-manage { margin: 0 0 0 auto; flex-wrap: wrap; gap: 0; }
+/* The name block in a detail head takes the space left beside the picture and wraps inside it; it never widens the page. */
+.detail-head-top > div { flex: 1 1 auto; min-width: 0; }
+.detail-head-top .detail-name, .detail-head-top .detail-meta { overflow-wrap: anywhere; }

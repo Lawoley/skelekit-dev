@@ -289,10 +289,10 @@ report('the statement total renders the ₦ in its own span too',
     /@media \(max-width: 480px\) \{\s*\.app-slimbar \{[^}]*grid-template-columns: var\(--slim-side\) minmax\(0, 1fr\) var\(--slim-side\);[^}]*grid-template-rows: 46px/.test(css)
     && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__name \{[^}]*grid-column: 2;[^}]*text-align: center;/.test(css) && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__badge \{[^}]*grid-column: 3;[^}]*justify-self: end;/.test(css)
     && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__figures \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;[^}]*grid-auto-columns: minmax\(0, 1fr\);/.test(css));
-  report('the bar height is one token, --slim-h (56px; 100px at 480px and below), and the pull-up margin, the snap target and the view minimum height all follow it (Parts 20, 23)',
+  report('the bar height is one token, --slim-h (56px; 100px at 480px and below), and the pull-up margin follows it; the page has no scroll snapping, no snap target and no forced view height (Parts 20, 23, superseded by Part 27)',
     /:root \{ --slim-h: 56px; \}/.test(css) && /@media \(max-width: 480px\) \{ :root \{ --slim-h: 100px; \} \}/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css)
-    && /\.app-slimbar-snap \{[^}]*scroll-margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css) && /\.view \{ min-height: calc\(100vh \+ var\(--slim-h\)\); min-height: calc\(100dvh \+ var\(--slim-h\)\); \}/.test(css)
-    && !/margin-top: -56px|scroll-margin-top: -56px|100dvh \+ 56px/.test(css));
+    && !/scroll-snap-(type|align)\s*:/.test(css) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
+    && !/margin-top: -56px|scroll-margin-top|100dvh \+ 56px/.test(css));
   report('the status dot and the profile picture share one badge element in the bar, and the picture is mounted into it', /badge\.append\(dot\)/.test(fs.readFileSync(new URL('slimbar.js', new URL('../../../kit/', import.meta.url)), 'utf8')) && /mountDisc\(slimParts\.bar, slimParts\.badge, true/.test(fs.readFileSync(new URL('profile.js', new URL('../../../kit/', import.meta.url)), 'utf8')));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));

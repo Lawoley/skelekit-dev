@@ -21,7 +21,19 @@ export function confirmDiscard() {
   return Boolean(globalThis.confirm(DISCARD_MESSAGE));
 }
 
-export function createNav({ render }) {
+/** Every opened view starts at the top; nothing carries a scroll position from the view before. */
+function toTop() {
+  try { if (typeof window !== 'undefined' && window.scrollTo && window.scrollY !== 0) window.scrollTo(0, 0); } catch (_) {}
+}
+
+export function createNav({ render: renderView }) {
+  const render = (view, params) => {
+    toTop();
+    const r = renderView(view, params);
+    if (r && typeof r.then === 'function') return r.then((v) => { toTop(); return v; });
+    toTop();
+    return r;
+  };
   let stack = [];
   let index = -1;
   let bypassGuard = false;

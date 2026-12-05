@@ -6,9 +6,11 @@
 // settled, and asserts from rendered geometry and hit-testing:
 //   * no frame shows the hero and the bar visible at the same time
 //   * the bar is opaque; every piece of bar text is the topmost thing at its own position
-//   * after every release the page rests either at the top (hero shown, bar hidden) or fully
-//     collapsed (hero out of view, bar pinned at the top edge): never in between
-//   * a short page can still be collapsed (its scroll range reaches the hero's height)
+//   * after every release the page keeps going the way the finger went and then stays put: a release never
+//     pulls the page back against the gesture, and the settled position does not drift
+//   * the page has no scroll snapping and no snap target, so nothing forces a resting state
+//     (SUPERSEDED by Part 27: the earlier assertions here pinned the snap resting states "at the top or fully
+//     collapsed, never between" and a forced scroll range reaching the hero's height; both mechanisms are removed)
 //   * ClassRegister's pinned bar reads "3 of 3 present" over "Today's Attendance" and "3" over "Students"
 //
 // PROOF_VW sets the width (default 360); PROOF_VH the height (default 740).
@@ -91,6 +93,7 @@ const SAMPLE = `(() => {
   return { y: Math.round(root.scrollTop * 10) / 10, range: root.scrollHeight - innerHeight, heroBottom: Math.round(hb.bottom * 10) / 10, barTop: Math.round(bb.top * 10) / 10,
     nameBroken: (() => { const n = bar.querySelector('.app-slimbar__name'); return n.scrollWidth > n.clientWidth + 1 ; })(),
     heroShown, barShown, barVisible, heroText, covered, barVis: cs.visibility,
+    snapType: getComputedStyle(document.documentElement).scrollSnapType, snapTarget: !!document.querySelector('.app-slimbar-snap'),
     bg: cs.backgroundColor, bgImg: cs.backgroundImage.slice(0, 40),
     figures: [...bar.querySelectorAll('.app-slimbar__figure')].map((f) => ({ v: f.querySelector('.app-slimbar__value').textContent.trim(), l: (f.querySelector('.app-slimbar__label') || {}).textContent })) };
 })()`;
@@ -113,9 +116,11 @@ async function drag(page, cdp, tag, total, { step = 12, release = true, shots = 
     if (shots.includes(Math.abs(moved))) await page.screenshot({ path: path.join(SHOTS, `${tag}-held-${Math.abs(moved)}.png`) });
   }
   await sleep(page, 160);
+  const heldY = (await sample(page)).y;
   if (release) {
     await touch(cdp, 'touchEnd', y); await sleep(page, 1100);
-    const s = await sample(page); s.tag = `${tag} settled`; s.state = 'settled'; frames.push(s);
+    const s = await sample(page); s.tag = `${tag} settled`; s.state = 'settled'; s.heldY = heldY; s.dir = Math.sign(total); frames.push(s);
+    await sleep(page, 700); s.later = (await sample(page)).y;
     await page.screenshot({ path: path.join(SHOTS, `${tag}-settled.png`) });
   }
 }
@@ -133,9 +138,14 @@ function judge(label, frames) {
     report(`${id}: every piece of bar text is topmost`, f.covered.length === 0, f.covered.join('; '));
     if (f.barShown) report(`${id}: the identity line is whole (nothing cut sideways; a very long name ends in its designed three-line ellipsis)`, !f.nameBroken);
     if (f.state === 'settled') {
-      const atTop = f.y <= 0.5 && f.heroShown && !f.barVisible;
-      const collapsed = !f.heroShown && f.barShown && Math.abs(f.barTop) < 0.5;
-      report(`${id}: rests at the top or fully collapsed, never between`, atTop || collapsed);
+      if (f.heldY !== undefined) {
+        const moved = f.y - f.heldY; // positive: further down the page
+        // total < 0 is a finger moving up, which scrolls the page down
+        const withGesture = f.dir < 0 ? moved >= -1 : moved <= 1;
+        report(`${id}: the release does not pull the page back against the gesture`, withGesture, `held ${f.heldY}, settled ${f.y}`);
+        report(`${id}: the settled position does not drift`, Math.abs(f.later - f.y) <= 1, `${f.y} then ${f.later}`);
+      }
+      report(`${id}: the page has no scroll snapping and no snap target`, f.snapType === 'none' && !f.snapTarget, `${f.snapType} ${f.snapTarget}`);
     }
   }
 }
@@ -147,7 +157,6 @@ async function run(app, seedFile, label) {
   const first = await sample(page);
   report(`${label}: opaque bar paint`, /^rgb\(/.test(first.bg) || /gradient/.test(first.bgImg), `${first.bg} ${first.bgImg}`);
   report(`${label}: at rest the hero is shown and the bar is not`, first.heroShown && !first.barVisible);
-  report(`${label}: the page's scroll range reaches the hero's collapse (range ${first.range}, hero ${first.heroBottom})`, first.range >= first.heroBottom - 0.5);
   fs.writeFileSync(path.join(SHOTS, `${label}-start.json`), JSON.stringify(first));
   await page.screenshot({ path: path.join(SHOTS, `${label}-0-rest.png`) });
 

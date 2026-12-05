@@ -23,6 +23,7 @@ import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js'
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
+import { viewHeader, headRow } from '../../kit/pagehead.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { printWithState, createPreparedPrint } from '../../kit/printnow.js';
 import { statStrip, factList } from '../../kit/structured.js';
@@ -123,17 +124,6 @@ function el(tag, className, text) {
   return e;
 }
 
-/** A quiet Back text button on its own line, then the title alone, full width. */
-function viewHeader(title, onBack, backLabel = '← Back') {
-  const box = el('div');
-  if (onBack) {
-    const back = el('button', 'btn-text back-btn', backLabel);
-    back.addEventListener('click', onBack);
-    box.appendChild(back);
-  }
-  box.appendChild(el('h1', null, title));
-  return box;
-}
 
 // ---------------------------------------------------------------------------
 // Offline indicator — always visible, never scary
@@ -346,8 +336,7 @@ async function renderCustomersView() {
 
   // --- Add customer form (toggle) ---
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Customer');
-  addBtn.style.marginBottom = '20px';
+  const addBtn = el('button', 'btn btn-primary', 'Add Customer');
 
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; return; }
@@ -359,10 +348,9 @@ async function renderCustomersView() {
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; },
     });
     addPic = attachFormPicture(formEl, 'New Customer', null);
-    addBtn.after(formEl);
+    headControls.after(formEl);
   });
-  const addSeveralBtn = el('button', 'btn btn-block', 'Add Several Customers');
-  addSeveralBtn.style.marginBottom = '20px';
+  const addSeveralBtn = el('button', 'btn', 'Add Several Customers');
   let batchEl = null;
   addSeveralBtn.addEventListener('click', () => {
     if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; return; }
@@ -372,9 +360,10 @@ async function renderCustomersView() {
       onSaved: () => navigate('customers'),
       onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; },
     });
-    addSeveralBtn.after(batchEl);
+    headControls.after(batchEl);
   });
-  viewEl.append(addBtn, addSeveralBtn);
+  const headControls = headRow(addBtn, addSeveralBtn);
+  viewEl.append(headControls);
 
   // --- Customer list with computed balances ---
   const entryTotals = new Map();
@@ -430,7 +419,9 @@ async function renderCustomerDetailView(customerId, params = {}) {
   // --- Header: a quiet back link, then the name standing alone ---
   const backBtn = el('button', 'btn-text', '← Back');
   backBtn.addEventListener('click', () => nav.backTo('customers'));
-  viewEl.appendChild(backBtn);
+  const topRow = el('div', 'sk-detail-top');
+  topRow.appendChild(backBtn);
+  viewEl.appendChild(topRow);
   const balN = Number(enriched.balance) || 0;
   let initials = ((customer.firstName || '')[0] || '') + ((customer.lastName || '')[0] || '');
   if (!initials) { const words = personName(customer).trim().split(/\s+/).filter(Boolean); initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : ''); }
@@ -480,10 +471,10 @@ async function renderCustomerDetailView(customerId, params = {}) {
   const editCustomerBtn = el('button', 'btn-text', 'Edit customer');
   const deleteCustomerBtn = el('button', 'btn-text btn-text-danger', 'Delete customer');
   manageRow.append(editCustomerBtn, deleteCustomerBtn);
-  viewEl.appendChild(manageRow);
+  topRow.appendChild(manageRow); // back link and page management share one row
 
   // Forms open below the header block, above the entries list.
-  const formAnchor = manageRow;
+  const formAnchor = actionsRow;
 
   // --- Statement report (document presentation) ---
   statementBtn.addEventListener('click', async () => {
@@ -731,17 +722,16 @@ async function renderEntriesView(params = {}) {
   viewEl.appendChild(viewHeader('Entries', () => nav.backTo('home'), '← Home'));
 
   // --- Actions sit above the list: each opens its own screen ---
-  const entryActions = el('div', 'detail-actions');
   const addBtn = el('button', 'btn btn-primary', 'Add Entries');
   const payBtn = el('button', 'btn', 'Record Payment');
   addBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries' }));
   payBtn.addEventListener('click', () => navigate('recordPayment', { from: 'entries' }));
-  entryActions.append(addBtn, payBtn);
-  viewEl.appendChild(entryActions);
+  viewEl.appendChild(headRow(addBtn, payBtn));
 
   // --- Customer filter select ---
   const selectRow = el('div');
-  selectRow.style.cssText = 'display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;';
+  selectRow.className = 'sk-filter-row';
+  selectRow.style.cssText = 'display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap;';
 
   const label = el('label', null, 'Show:');
   label.style.cssText = 'font-weight:600;align-self:center;';
@@ -861,7 +851,6 @@ async function renderAddEntriesView(params = {}) {
   const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
   if (customer) viewEl.appendChild(el('p', 'detail-meta', 'Customer: ' + personName(customer)));
   viewEl.appendChild(form);
-  window.scrollTo(0, 0);
 }
 
 async function renderRecordPaymentView(params = {}) {
@@ -878,7 +867,6 @@ async function renderRecordPaymentView(params = {}) {
   // The screen's own heading names the job; the form's duplicate heading is dropped.
   const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
   viewEl.appendChild(form);
-  window.scrollTo(0, 0);
 }
 
 /** Display text for an entry's item: '3 × Bags of Rice @ 50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
@@ -1665,12 +1653,12 @@ async function renderOwingView() {
   let advanceSort = 'biggest';
   const advanceWrap = makeSortControl(() => advanceSort, (k) => { advanceSort = k; }, () => paintAdvance());
 
-  viewEl.appendChild(searchInput);
+  wrap.style.marginBottom = '0';
+  viewEl.appendChild(headRow(searchInput, wrap));
 
   // --- Section 1 of 2: Who Owes Me — the debts, in red, with their total ---
   const owingTotal = el('div', 'sk-section-total sk-muted-line');
   viewEl.appendChild(owingTotal);
-  viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
   const owingFooter = el('div');
   viewEl.appendChild(owingFooter);
@@ -1928,12 +1916,12 @@ async function renderHistoryView() {
   periodList.append(periodBtn, periodMenu);
   periodList.setCurrent(period);
   const btnRow = periodList;
-  const rangeLine = el('div', 'sk-list-summary');
+  // The period, its totals and nothing else: one strip.
   const totalsLine = el('div', 'sk-list-summary');
   const listEl = el('div');
   const printBtn = el('button', 'btn', 'Print History');
   printBtn.type = 'button';
-  viewEl.append(dateRow, btnRow, rangeLine, totalsLine, printBtn, listEl);
+  viewEl.append(headRow(dateRow, btnRow, printBtn), totalsLine, listEl);
 
   let current = null; // the last painted { title, rows, credit, paid }
   let prepareHistoryPrint = async () => {};
@@ -1946,10 +1934,8 @@ async function renderHistoryView() {
     const { rows, credit, paid } = await historyRows(from, to);
     current = { title, rows, credit, paid };
     await prepareHistoryPrint();
-    rangeLine.textContent = '';
-    rangeLine.appendChild(statStrip([{ label: 'Period', value: title }]));
     totalsLine.textContent = '';
-    totalsLine.appendChild(statStrip([{ label: 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) }]));
+    totalsLine.appendChild(statStrip([{ label: 'Period', value: title }, { label: 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) }]));
     listEl.innerHTML = '';
     printBtn.style.display = rows.length ? '' : 'none';
     if (rows.length === 0) { listEl.appendChild(el('div', 'sk-list-empty', 'Nothing recorded in this period.')); return; }
@@ -2199,7 +2185,9 @@ async function renderReportsView() {
   paint();
 
   statementSection.append(statementHead, pickerRow, holder);
-  viewEl.append(periodWrap, dateRow, summaryPrintBtn, summarySection, statementSection);
+  const reportControls = headRow(periodWrap, dateRow, summaryPrintBtn);
+  reportControls.classList.add('sk-no-print');
+  viewEl.append(reportControls, summarySection, statementSection);
   await paintSummary();
 }
 

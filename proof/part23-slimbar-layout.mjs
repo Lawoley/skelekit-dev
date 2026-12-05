@@ -14,8 +14,12 @@
 //     width (first at the left padding, last at the right padding, equal tracks, one gap).
 //   * at 1280px: one row; identity cluster (dot, picture, name) at the leading end, figures at the
 //     trailing end, the free space between them, one gap inside each cluster
-//   * the bar's real height follows --slim-h, and the Part 20 couplings (pull-up margin, snap
+//   * the bar's real height follows --slim-h, and the pull-up margin follows it (the snap scroll-margin and the view
+//     minimum height of Part 20 are gone in Part 27: the page has no snap target and no forced height, asserted below)
 //     scroll-margin, view minimum height) follow it
+// Part 27 change to the method (not to any assertion): the page no longer has a forced minimum height, so Home ends at
+// its content and may fit the screen. The bar is pinned on Home by shortening the viewport in steps (740 or 800, then 640,
+// 560, 480, 420) until Home's own content can scroll the hero away; the height used is printed with the pin check.
 // Supersedes the single-row equal-gap assertions of proof/part19-slimbar-gaps.mjs; the checks that
 // remain valid there (shared edge, centring within a row, no overflow) are folded in here.
 //
@@ -68,7 +72,7 @@ const MEASURE = `(() => {
   return {
     gap: parseFloat(cs.getPropertyValue('--slim-gap')), slimH: cs.getPropertyValue('--slim-h') || getComputedStyle(document.documentElement).getPropertyValue('--slim-h'),
     padL: parseFloat(cs.paddingLeft), padR: parseFloat(cs.paddingRight), marginTop: parseFloat(cs.marginTop),
-    snapMargin: parseFloat(getComputedStyle(snap).scrollMarginTop), viewMin: parseFloat(getComputedStyle(view).minHeight),
+    snapEl: !!snap, snapType: getComputedStyle(document.documentElement).scrollSnapType, viewMin: parseFloat(getComputedStyle(view).minHeight) || 0,
     vh: window.innerHeight,
     bar: { l: bb.left, r: bb.right, t: bb.top, b: bb.bottom, w: bb.width, h: bb.height }, sw: bar.scrollWidth, cw: bar.clientWidth, sh: bar.scrollHeight, ch: bar.clientHeight,
     name: R(name), figs: figs.map(R), dot: R(dot), disc: R(disc), edges,
@@ -94,9 +98,19 @@ for (const vw of [360, 320, 1280]) for (const [app, seed] of apps) for (const th
   await page.locator('input[type="file"]').first().setInputFiles(seed); await page.waitForTimeout(app === 'classregister' ? 4000 : 2000);
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForSelector('.sk-home-pivot'); await page.waitForTimeout(900);
   const t = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-  await page.evaluate(() => window.scrollTo(0, document.querySelector('.app-header').offsetHeight + 120));
-  await page.waitForTimeout(900);
+  // Home now ends at its own content (no forced view height), so a Home that fits the screen cannot scroll the
+  // hero away. The viewport is shortened in steps until Home's content can pin the bar; the height used is reported.
+  const W = vw, H0 = phone ? 740 : 800;
+  let usedH = H0;
+  for (const h of [H0, 640, 560, 480, 420]) {
+    await page.setViewportSize({ width: W, height: h }); await page.waitForTimeout(300);
+    await page.evaluate(() => window.scrollTo(0, document.querySelector('.app-header').offsetHeight + 120));
+    await page.waitForTimeout(900);
+    usedH = h;
+    if (await page.evaluate(() => Math.abs(document.querySelector('.app-slimbar').getBoundingClientRect().top) < 1)) break;
+  }
   const m = await page.evaluate(MEASURE);
+  m.usedH = usedH;
   const tag = `${app} ${vw}px ${theme}`;
   const g = m.gap, near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
   const els = [['name', m.name], ...m.figs.map((f, i) => ['figure' + (i + 1), f]), ['dot', m.dot], ['disc', m.disc]];
@@ -109,10 +123,12 @@ for (const vw of [360, 320, 1280]) for (const [app, seed] of apps) for (const th
   const expectH = phone ? 100 : 56;
 
   report(tag, 'theme applied', theme === 'light' ? t !== 'dark' : t === 'dark', `data-theme=${t}`);
-  report(tag, 'bar pinned at the top after release', near(m.bar.t, 0), `top=${m.bar.t}`);
-  report(tag, `bar height follows --slim-h (${expectH}px) and the Part 20 couplings follow it`,
-    near(m.bar.h, expectH) && near(m.marginTop, -expectH) && near(m.snapMargin, -expectH) && near(m.viewMin, m.vh + expectH, 1.5),
-    `h=${m.bar.h} margin-top=${m.marginTop} snap=${m.snapMargin} view-min=${m.viewMin} (vh ${m.vh})`);
+  report(tag, 'bar pinned at the top after release', near(m.bar.t, 0), `top=${m.bar.t} (viewport height ${m.usedH}px)`);
+  report(tag, `bar height follows --slim-h (${expectH}px) and the pull-up margin follows it`,
+    near(m.bar.h, expectH) && near(m.marginTop, -expectH),
+    `h=${m.bar.h} margin-top=${m.marginTop}`);
+  report(tag, 'no scroll snapping, no snap target and no forced view height (Part 27)',
+    m.snapType === 'none' && !m.snapEl && m.viewMin < m.vh, `snap-type=${m.snapType} snap element=${m.snapEl} view-min=${m.viewMin} (vh ${m.vh})`);
   report(tag, 'no two bar elements overlap', overlaps.length === 0, overlaps.join(', ') || 'none');
   report(tag, 'nothing overflows the bar', within && m.sw <= m.cw + 1 && !m.nameClip, `scrollWidth ${m.sw} / clientWidth ${m.cw}`);
   report(tag, 'bar stays aria-hidden and the disc out of the tab order', m.ariaHidden === 'true' && m.discTab === -1);
