@@ -176,3 +176,5 @@ Script: `proof/part29-attendance-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the o
 **Regeneration check.** Scratch copy: `apps/classregister/generated/` deleted and `schema.js` rebuilt from the schema's YAML block with `parseSchema` (semantically identical to the committed file), `db.js` and `forms.js` unchanged. The suite passes 14 of 14 and the browser proof 15 of 15 there; `kit/db.js` is byte-identical to the live tree, so the fix survives Reanimate.
 
 **Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, run sequentially with node; 74 before plus the new suite).
+
+**Live.** Measured re-run (run 23, 6 Dec 2026): the same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in real Chromium through the forwarder: 15 passed, 0 failed, identical checks to the local run (adds: one fulfilled, one rejected with the uniqueness message, 1 row stored; updates: one winner, one rejected, the loser left on its own date; the five sequential controls pass; driving the real Save Attendance button twice settles at exactly 170 rows, counts 170 present, 0 absent, 0 unmarked, "All marks saved.", settled in about 2.96 s).
