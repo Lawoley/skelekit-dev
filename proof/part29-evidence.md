@@ -442,3 +442,23 @@ Checks per app: (a) off by default at 18:00; (b) on and due with an empty book: 
 **Regeneration check.** Both apps' `generated/` rebuilt from the schemas in a scratch copy: `schema.js` deep-equal to the committed files, `db.js` and `forms.js` identical, proof passes (12 of 12).
 
 **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+
+## F23: the light Secondary button fill stands off the page (kit level; both apps)
+
+Fix for audit finding F23 (live check, 6 Dec 2026). The standard in rule 47 is a Secondary fill of at least 1.35:1 against the page and a border of at least 2:1, both themes. In the light theme `--color-btn2-bg` (#C7D5E1) measured 1.318:1 against `--color-bg` (#EDF1F5). The token is now #B9CCDC (1.453:1) and `--color-btn2-bg-hover` is now #A9BECF, in the light `:root` block and in the print light reset of `kit/shell.css`. Dark tokens, the border token, button sizes and every other colour are unchanged.
+
+Script: `proof/part29-secondary-fill.mjs` (AUDIT_RIG as in the other Part 29 proofs; AUDIT_REPO serves a chosen tree, PROOF_LIVE targets a published origin through the forwarder at 127.0.0.1:18080). Real headless Chromium, fresh profile per cell, 360px, both apps, light and dark. Each cell measures every visible secondary button (every `.btn` that is not primary, danger or quiet, plus the sort control) on the first-run setup, the first list, Profile and Settings. Only Settings carried secondary buttons on an empty book: 5 in GbeseBook, 10 in ClassRegister, per theme. The other views measured none, so the sort control is covered by the shared token, not by a measured instance.
+
+| Tree | Fill / page, light | Border / page, light | Label / fill, light | Fill / page, dark | Result |
+|---|---|---|---|---|---|
+| Previous commit (scratch copy at 70f80f1) | 1.318 (both apps) | 2.353 | 11.784 | 1.585 | 18 passed, 2 failed (check a, light, both apps) |
+| Fixed tree (local serve) | 1.453 (both apps) | 2.353 | 10.692 | 1.585 | 20 passed, 0 failed |
+| Fixed tree, apps regenerated from schema in a scratch copy | 1.453 (both apps) | 2.353 | 10.692 | 1.585 | 20 passed, 0 failed |
+
+Dark border / page 2.797 and dark label / fill 10.927 in every run. The hover step is from #B9CCDC to #A9BECF (1.163:1 between them, against 1.134:1 for the old pair), with the label at 9.2:1 on the hover fill.
+
+**Suite.** One assertion trio added to each app's `build40.js`, computed from the token values in `kit/shell.css`: light fill, border and label against the standard, hover darker than rest with its label at 4.5:1, and the dark fill against the same standard. With the previous stylesheet restored the first assertion fails (fill/page 1.318).
+
+**Regeneration check.** Both apps' `generated/` rebuilt from the schemas in a scratch copy with the kit's parser; the regeneration builder reported 6 of 6 files equal, and the proof passes there (20 of 20).
+
+**Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.

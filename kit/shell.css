@@ -21,8 +21,8 @@
   --color-border:          #DFE4E9;   /* cool grey rule                       */
   --color-border-subtle:   #E9EDF1;   /* very faint divider                   */
   --color-border-strong:   #8CA1B3;   /* defined edge — cards, inputs, buttons */
-  --color-btn2-bg:         #C7D5E1;   /* Secondary button fill                */
-  --color-btn2-bg-hover:   #B7C9D9;
+  --color-btn2-bg:         #B9CCDC;   /* Secondary button fill                */
+  --color-btn2-bg-hover:   #A9BECF;
   --color-btn-primary-border: #12181F;
 
   /* ------------------------------------------------------------------ */
@@ -1284,7 +1284,7 @@ p + p { margin-top: var(--space-3); }
     --color-offline: #9A5700; --color-offline-bg: #FFF3E0; --color-offline-border: #F5C07A;
     --color-warn: #A05000; --color-warn-bg: #FFF3E0; --color-warn-border: #F5C07A;
     --color-danger: #C0392B; --color-danger-dark: #922B21; --color-danger-bg: #FDECEA; --color-danger-border: #E8A39E;
-    --color-btn2-bg: #C7D5E1; --color-btn2-bg-hover: #B7C9D9; --color-btn-primary-border: #12181F;
+    --color-btn2-bg: #B9CCDC; --color-btn2-bg-hover: #A9BECF; --color-btn-primary-border: #12181F;
     --color-ink-btn: #12181F; --color-ink-btn-2: #1E2732;
   }
 

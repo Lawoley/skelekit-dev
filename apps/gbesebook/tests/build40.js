@@ -191,6 +191,28 @@ const payloadV2 = { app: 'gbesebook', version: 3, data: { Customer: [{ firstName
   report('the strong border token is defined for base, dark and system-dark themes', themeBlocks >= 3, String(themeBlocks));
   report('the picture pencil sets its own theme-aware colour (its icon draws with currentColor)',
     /\.sk-picture-edit\s*\{[^}]*\bcolor:\s*var\(--color-text\)/.test(css));
+  {
+    // Secondary fill standard (rule 47): fill at least 1.35:1 against the page, border at least 2:1, label at least 4.5:1,
+    // computed from the token values in kit/shell.css, light and dark.
+    const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const tok = (block, name) => (block.match(new RegExp(name + ':\\s*(#[0-9A-Fa-f]{6})')) || [])[1];
+    const lightBlock = css.slice(css.indexOf(':root'), css.indexOf('[data-theme="dark"]') > 0 ? css.indexOf('[data-theme="dark"]') : undefined);
+    const darkBlock = css.slice(css.indexOf('[data-theme="dark"]'));
+    const L = { fill: tok(lightBlock, '--color-btn2-bg'), hover: tok(lightBlock, '--color-btn2-bg-hover'), page: tok(lightBlock, '--color-bg'),
+      border: tok(lightBlock, '--color-border-strong'), text: tok(lightBlock, '--color-text') };
+    const D = { fill: tok(darkBlock, '--color-btn2-bg'), page: tok(darkBlock, '--color-bg'),
+      border: tok(darkBlock, '--color-border-strong'), text: tok(darkBlock, '--color-text') };
+    report('the light Secondary fill stands off the page at 1.35:1 or better, with a 2:1 border and a 4.5:1 label',
+      cr(L.fill, L.page) >= 1.35 && cr(L.border, L.page) >= 2 && cr(L.text, L.fill) >= 4.5,
+      `fill/page ${cr(L.fill, L.page).toFixed(3)} border/page ${cr(L.border, L.page).toFixed(2)} text/fill ${cr(L.text, L.fill).toFixed(2)}`);
+    report('the light hover fill is darker than the resting fill and its label stays at 4.5:1',
+      lum(L.hover) < lum(L.fill) && cr(L.text, L.hover) >= 4.5, `${L.fill} -> ${L.hover}`);
+    report('the dark Secondary fill meets the same standard',
+      cr(D.fill, D.page) >= 1.35 && cr(D.border, D.page) >= 2 && cr(D.text, D.fill) >= 4.5,
+      `fill/page ${cr(D.fill, D.page).toFixed(3)}`);
+  }
   report('the section switch narrows its labels below 360px so the bold current label stays whole',
     /@media \(max-width: 359px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.75rem/.test(css) &&
     /@media \(max-width: 400px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.85rem/.test(css));

@@ -120,6 +120,7 @@ build date. A contents list follows.
 - [The section switch keeps its labels whole on a narrow phone (kit level; both apps) — 6 Dec 2026](#the-section-switch-keeps-its-labels-whole-on-a-narrow-phone-kit-level-both-apps--6-dec-2026)
 - [Print returns to light on a dark device too (kit level; both apps) — 6 Dec 2026](#print-returns-to-light-on-a-dark-device-too-kit-level-both-apps--6-dec-2026)
 - [The automatic backup never opens a window (kit level; both apps) — 6 Dec 2026](#the-automatic-backup-never-opens-a-window-kit-level-both-apps--6-dec-2026)
+- [Secondary buttons stand off the page in the light theme (kit level; both apps) — 6 Dec 2026](#secondary-buttons-stand-off-the-page-in-the-light-theme-kit-level-both-apps--6-dec-2026)
 
 Addendum 2 Dec 2026: the two items deferred by the 29 Nov credit stop (below)
 were completed in Kiro sessions once the credits landed (50 December plan
@@ -1979,3 +1980,16 @@ Backup behaviour only. No stored record, computed figure, schema, generated file
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 - **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served kit/drive.js and kit/autobackup.js carrying the fix, fresh profiles, both apps): 12 passed, 0 failed, with zero windows opened in either app.
 - **Verdict.** Pass.
+
+## Secondary buttons stand off the page in the light theme (kit level; both apps) — 6 Dec 2026
+
+Colour tokens only. No stored record, computed figure, schema, generated file, button size, padding, type size or layout changed, and the footer still reads "v2.0 · 3 Dec 2026". The rule 47 standard (Secondary fill at least 1.35:1 against the page, border at least 2:1, both themes) stands as written; this fix brings the light theme up to it.
+
+- **The gap as found.** A live check of the hosted build on 6 Dec 2026 (360px, light theme, both apps) measured every Secondary button's computed fill against the page background at 1.32:1, below the 1.35:1 floor. The dark theme measured 1.58:1 and the border passed in both themes (2.35:1 light, 2.80:1 dark). The token values agree: `--color-btn2-bg` #C7D5E1 against `--color-bg` #EDF1F5 is 1.318:1.
+- **Cause, from source.** `kit/shell.css` set `--color-btn2-bg` to #C7D5E1 and `--color-btn2-bg-hover` to #B7C9D9 in the light `:root` block and repeated both in the print light reset. `.btn` and `.sk-sort-button` paint their fill from the token, so every Secondary button in both apps inherited the shortfall.
+- **The fix (`kit/shell.css`).** `--color-btn2-bg` is now #B9CCDC, 1.453:1 against the page, in the same blue-grey family, and `--color-btn2-bg-hover` is now #A9BECF, a matching step deeper, so hover stays visibly darker than rest (1.163:1 between them). The same pair is applied in the print light reset so the tokens stay in step. The label on the new fill measures 10.69:1 (9.2:1 on hover). The dark tokens, the border token and every other colour are unchanged.
+- **Regeneration check.** The fix is in the kit, not in generated output. A scratch copy of the fixed tree had both apps' `generated/` folders rebuilt from the schema files with the kit's parser (6 of 6 files equal to the committed ones), and the browser proof passes there.
+- **Rig evidence (`proof/part29-secondary-fill.mjs`; real headless Chromium, fresh profile per cell, 360px, both apps, light and dark).** Every visible Secondary button is measured from computed styles (5 in GbeseBook and 10 in ClassRegister, on Settings; the other views carry none on an empty book): fill against the page, border against the page, label against the fill, and page errors. On the previous commit (scratch copy at 70f80f1) the proof ran 18 passed, 2 failed: the light fill measured 1.318:1 in both apps. On the fixed tree it ran 20 passed, 0 failed: light fill 1.453:1, border 2.353:1, label 10.69:1; dark fill 1.585:1, border 2.797:1, label 10.93:1. The same 20 of 20 passed on the regenerated scratch copy.
+- **Suite.** An assertion trio added to each app's `build40.js`, computed from the token values in `kit/shell.css`: the light fill, border and label meet the standard, the hover fill is darker than rest with its label at 4.5:1, and the dark fill meets the same standard. With the previous stylesheet restored the first assertion fails at 1.318:1. No existing assertion pinned the old hex values.
+- **Documents.** Both apps' CHANGELOG.md record the fix. `proof/part29-evidence.md` carries the measured readings. The design spec does not describe the token values and is unchanged.
+- **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
