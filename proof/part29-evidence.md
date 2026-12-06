@@ -178,3 +178,19 @@ Script: `proof/part29-attendance-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the o
 **Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, run sequentially with node; 74 before plus the new suite).
 
 **Live.** Measured re-run (run 23, 6 Dec 2026): the same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in real Chromium through the forwarder: 15 passed, 0 failed, identical checks to the local run (adds: one fulfilled, one rejected with the uniqueness message, 1 row stored; updates: one winner, one rejected, the loser left on its own date; the five sequential controls pass; driving the real Save Attendance button twice settles at exactly 170 rows, counts 170 present, 0 absent, 0 unmarked, "All marks saved.", settled in about 2.96 s).
+
+## A2 — Reanimate isolation re-proved in both directions (6 Dec 2026)
+
+Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact askAgent prompt from `.kiro/hooks/reanimate.json` was executed. The automatic save trigger is an IDE behaviour and is claimed only as such. Start state: clean tree, HEAD 622b478.
+
+**GbeseBook direction.** Added `nickname` (text) to Customer after `notes`. `git status --porcelain` showed only `schemas/gbesebook.schema.md`, `apps/gbesebook/generated/schema.js` and `apps/gbesebook/CHANGELOG.md` modified. `apps/classregister/` and all hand-written files were untouched. `generated/db.js` and `generated/forms.js` only bind the schema, so they did not change. The field was then removed and the prompt re-run. `git diff --stat -- schemas apps/gbesebook/generated apps/classregister/generated` was empty (byte-identical); only `apps/gbesebook/CHANGELOG.md` remained modified, with two dated 2026-12-06 entries.
+
+**ClassRegister direction.** `guardianPhone` already exists as a permanent Student field (`schemas/classregister.schema.md`), so adding it again would have duplicated it. A temporary `nickname` (text) field was added after `notes` instead. `git status --porcelain` showed only `schemas/classregister.schema.md`, `apps/classregister/generated/schema.js`, `apps/classregister/CHANGELOG.md` (plus the earlier GbeseBook changelog). `apps/gbesebook/generated/` and every hand-written file were untouched. After removal and a second prompt run, the same `git diff --stat` was empty. Two dated 2026-12-06 entries remain in `apps/classregister/CHANGELOG.md`.
+
+**Rebuilder check** (hidden_files/part29-regen-build.mjs, check mode, after each round trip): 6 of 6 pass. `db.js` and `forms.js` are byte-identical to the canonical emission for both apps; each `schema.js` is deep-equal to its parsed schema.
+
+**Key-order note.** The agent-written `generated/schema.js` lists top-level `reports` before `profile`; the YAML lists `profile` first. The apps read sections by name, so the order is inert and was deliberately not changed.
+
+**Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, sequentially).
+
+**Live.** `curl` of `https://lawoley.github.io/skelekit-dev/apps/gbesebook/generated/schema.js` and `.../apps/classregister/generated/schema.js` is byte-identical (`cmp`) to the local files.

@@ -243,6 +243,23 @@ the delete experience section below.
   apps' `generated/` folders is **empty** (byte-identical), with both dated
   changelog entries remaining as the record. Isolation is now git-verified in
   both directions.
+- Re-proof — **run again 6 Dec 2026**, both directions, from a clean tree at
+  the v2.0 build. GbeseBook: a temporary `nickname` (text) field was added to
+  Customer; after the hook's prompt, only `schemas/gbesebook.schema.md`,
+  `apps/gbesebook/generated/schema.js` and `apps/gbesebook/CHANGELOG.md`
+  changed, and `apps/classregister/` and every hand-written file were
+  untouched. ClassRegister: `guardianPhone` is now a permanent Student field, so
+  a temporary `nickname` (text) field was used instead, with the same result
+  and `apps/gbesebook/` untouched. After each field was removed and the prompt
+  re-run, `git diff` on `schemas/` and both apps' `generated/` folders was
+  **empty** (byte-identical), leaving four dated changelog entries as the
+  record. Both `generated/db.js` and `generated/forms.js` are byte-identical to
+  the canonical output, and each `generated/schema.js` is deep-equal to its
+  parsed schema (the agent-written file lists `reports` before `profile`, the
+  YAML the reverse; the apps read sections by name, so the order is inert).
+  All 75 suite files exit 0, and the served `generated/schema.js` of both apps
+  on the live build is byte-identical to the local file. Evidence:
+  `proof/part29-evidence.md`.
 
 ## Headline claim 3 — both apps work fully offline
 
