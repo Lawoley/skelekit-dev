@@ -1912,3 +1912,5 @@ Picture control stylesheet only. No stored record, computed figure, schema, gene
 - **Suite.** One assertion added to each app's `build40.js`, which already asserts the picture styles exist: the stylesheet rule for `.sk-picture-edit` sets `color: var(--color-text)`. A computed-colour check cannot run in the jsdom suite, so the real-browser proof carries the contrast claim and this assertion guards the rule. Both fail without the fix and pass with it (35 of 35 and 22 of 22).
 - **Documents.** Both apps' CHANGELOG.md record the fix. The design spec does not describe the picture control's colours and is unchanged. `proof/part29-evidence.md` carries the measured readings.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+- **Live.** After GitHub Pages served the new `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profiles, real Chromium at 360px): 39 passed, 0 failed, with the same readings (15.5:1 in dark and 17.63:1 in light, in both apps, on the setup screen and on a record page).
+- **Verdict.** Pass.

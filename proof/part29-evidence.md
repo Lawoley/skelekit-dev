@@ -343,3 +343,5 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Regeneration check.** Scratch copy of the fixed tree with both apps' `generated/schema.js` deleted and rebuilt from the schema files with `parseSchema` (equal to the committed files apart from the order of two top-level keys); `db.js` and `forms.js` unchanged. The proof against it: 39 passed, 0 failed.
 
 **Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+
+**Live.** After GitHub Pages served the new `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 39 passed, 0 failed; dark 15.5:1 and light 17.63:1 in both apps on both surfaces.
