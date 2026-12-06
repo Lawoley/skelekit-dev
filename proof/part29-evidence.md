@@ -419,3 +419,5 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Regeneration check.** Scratch copy of the fixed tree with both apps' `generated/schema.js` deleted and rebuilt from the schema files with `parseSchema` (equal to the committed files, ignoring key order); the proof against it: 41 passed, 0 failed.
 
 **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+
+**Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new rule, fresh profiles): 41 passed, 0 failed.

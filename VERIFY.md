@@ -1961,5 +1961,5 @@ Print stylesheet only. No stored record, computed figure, schema, generated file
 - **Suite.** One stylesheet-rule assertion added to each app's `build40.js`: the print reset uses the `:root:root` selector and carries the light totals band and strong border. A computed cascade cannot be read in jsdom, so the browser proof carries the behaviour and this assertion guards the rule. It fails without the fix and passes with it (37 of 37 and 24 of 24).
 - **Documents.** Both apps' CHANGELOG.md record the fix. `proof/part29-evidence.md` carries the measured readings. The design spec does not describe the print reset and is unchanged.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
-- **Live.** LIVE
-- **Verdict.** VERDICT
+- **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new rule, fresh profiles, both apps, all six theme and device combinations): 41 passed, 0 failed.
+- **Verdict.** Pass.
