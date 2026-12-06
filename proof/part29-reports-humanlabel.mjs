@@ -61,9 +61,9 @@ const viewHeadings = (page) => page.evaluate(() => [...document.querySelectorAll
 
 // Render every report of the app through the shipped engine (the same module instances the app uses) and read it back.
 const enumerateReports = (page, app) => page.evaluate(async (a) => {
-  const { schema } = await import(`/apps/${a}/generated/schema.js`);
-  const { db } = await import(`/apps/${a}/generated/db.js`);
-  const { createReportEngine } = await import('/kit/reports.js');
+  const { schema } = await import(new URL('generated/schema.js', location.href).href);
+  const { db } = await import(new URL('generated/db.js', location.href).href);
+  const { createReportEngine } = await import(new URL('../../kit/reports.js', location.href).href);
   const engine = createReportEngine(db);
   const out = {};
   const customers = a === 'gbesebook' ? await db.Customer.list() : [];

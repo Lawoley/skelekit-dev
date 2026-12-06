@@ -134,3 +134,5 @@ Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in th
 **Tests.** `apps/classregister/tests/add-several.js` gains two report-heading assertions (the Class summary header for `dateOfBirth` is exactly "Date of Birth", failing on the tree before the fix; the other headers keep their names). 20 of 20 pass. No assertion was weakened or removed.
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node).
+
+**Live.** After the push, the served `kit/labels.js` and `kit/reports.js` carried the shared rule. The same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in headless Chromium: 9 passed, 0 failed; the Class summary header reads "Date of Birth" and the four differing points against the before-fix enumeration are the same four as locally. GbeseBook headings are unchanged. (The script imports the app and kit modules relative to the page address, so it runs on both the local server and the Pages sub-path.)
