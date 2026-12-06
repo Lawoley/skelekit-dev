@@ -100,3 +100,19 @@ Script: `proof/part29-save-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the other P
 **Tests.** `apps/classregister/tests/mark-all-present.js` gains a re-entry case (section 5): a gated `db.Attendance.add` holds the first save open, a staging action mid-save leaves Save disabled, a second Save tap starts no second write loop (exactly one add call), the day settles at one row per student, no alert is surfaced, and Save is idle again once settled. No assertion was weakened or removed. The suite passes 20 of 20 assertions on the final tree.
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree.
+
+## F10 — the student form says "Date of Birth"
+
+Script: `proof/part29-date-of-birth.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the GbeseBook rich seed). Screenshots: `proof/part29-shots/p29-f10-*`.
+
+**What changed.** `kit/forms.js`, `humanLabel` only: small words (of, and, the, for, to, in, on, at, by, with, from, per, a, an) stay lowercase unless they are the first word. `dateOfBirth` renders "Date of Birth". Schemas, `generated/` output and the hand-written "Date of Birth: …" lines are untouched.
+
+**Before.** The Add Student form, the Edit Student form and every Add Several Students row read "Date Of Birth" (proof checks (a) and (b) fail on this label alone on the pre-fix tree). Enumerating every `humanLabel` output over both schemas (50 names: fields, enum values and computed names) showed `dateOfBirth` is the only name containing a small word.
+
+**After.** 7 passed, 0 failed (360px, light, local build): (a) Add Student labels read First Name, Last Name, Gender, Admission No, Email, Date of Birth, Guardian Name, Guardian Phone, Notes, with no asterisk and no "(optional)"; (b) an Add Several Students row carries "Date of Birth"; (c) the student page reads "Date of Birth: 15 Jun 2015" and "Age: 11" on separate lines; (d) of 142 label points compared with the dump taken before the fix, exactly four differ, all "Date Of Birth" to "Date of Birth" (Add Student form, Add Several Students form, its first row, and the `dateOfBirth` output of `humanLabel`); GbeseBook's labels are identical. A synthetic leading small word (`ofTheMonth`) renders "Of the Month".
+
+**Regeneration check.** Scratch copy at `/tmp/f10/scratch`: `apps/classregister/generated/` deleted and `schema.js` rebuilt from the YAML block of the schema with `parseSchema`; `db.js` and `forms.js` copied unchanged. The rebuilt `schema.js` is deeply equal to the committed one (key order aside); `app.js` is byte-identical. The proof against the scratch copy: 6 passed, 0 failed, the Add Student form reads "Date of Birth".
+
+**Tests.** `apps/classregister/tests/add-several.js` gains a label case: the rendered Add Student label for `dateOfBirth` is exactly "Date of Birth" (fails on the tree before the fix), the other labels keep their names, and a missing First Name still refuses with `"First Name" is required`. 18 of 18 pass. No existing assertion needed changing; none hardcoded the old casing.
+
+**Battery.** 74 of 74 suite files exit 0 on the final tree.

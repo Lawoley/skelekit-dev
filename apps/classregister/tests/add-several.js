@@ -147,5 +147,20 @@ sform().querySelector('button[type="submit"]').click();
 await until(async () => (await db.Pupil.list()).length === 4, 'three students saved');
 report('one Save commits the three rows as three records (1 + 3 = 4)', (await db.Pupil.list()).length === 4);
 
+// ---- Label casing: small words stay lowercase (kit humanLabel), so dateOfBirth reads "Date of Birth" ----
+{
+  await openPivot('Students', 'Add Student');
+  const addBtn = btn('Add Student');
+  addBtn.click();
+  await until(() => view().querySelector('form [data-field="dateOfBirth"]'), 'Add Student form');
+  const labelOf = (name) => { const w = view().querySelector(`form [data-field="${name}"]`); const l = w && w.querySelector('label'); return l ? l.textContent.trim() : null; };
+  report('the Add Student label for dateOfBirth is exactly "Date of Birth"', labelOf('dateOfBirth') === 'Date of Birth', JSON.stringify(labelOf('dateOfBirth')));
+  report('the other Add Student labels keep their plain Title Case names',
+    ['firstName', 'lastName', 'admissionNo', 'guardianName', 'guardianPhone'].map(labelOf).join('|') === 'First Name|Last Name|Admission No|Guardian Name|Guardian Phone', ['firstName', 'lastName', 'admissionNo', 'guardianName', 'guardianPhone'].map(labelOf).join('|'));
+  view().querySelector('form').requestSubmit ? view().querySelector('form').requestSubmit() : view().querySelector('form button[type="submit"]').click();
+  await until(() => view().querySelector('form .sk-field-error'), 'required-field message');
+  report('a missing required field still refuses with its Title Case name', /First Name/.test(view().querySelector('form').textContent) && /required|enter/i.test(view().querySelector('form .sk-field-error').textContent), view().querySelector('form .sk-field-error').textContent);
+}
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
