@@ -154,3 +154,25 @@ Script: `proof/part29-score-row-edit.mjs` (AUDIT_RIG and AUDIT_REPO as in the ot
 **Tests.** `edit-paths.js`: 27 of 27 pass. No assertion was weakened or removed.
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node). `delete-paths.js` asserted the inline Delete and was re-pointed to the row menu with the same confirm and store assertions.
+
+**Live.** Measured re-run (run 22, 6 Dec 2026): the same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in real Chromium through the forwarder: 25 passed, 0 failed, identical checks to the local run (target Ngozika Nzeribe, Exam 34/60; edit 34 → 31 same id, count 942; average 63.9% → 64.4% on restore; menu Delete decline keeps 942, accept 942 → 941; roster panel 7 → 6 same id; subject path unchanged).
+
+## F13 — the uniqueness check is atomic
+
+Script: `proof/part29-attendance-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; seed `classregister-170.json`, 170 students, 360px, light, real headless Chromium). Screenshots: `proof/part29-shots/p29-f13-*`. Suite: `apps/classregister/tests/uniqueness-race.js`.
+
+**What changed.** `kit/db.js` only. For every entity that declares a unique set, `add` and `update` run the uniqueness check and the write in one read-write Dexie transaction on that entity's table (`atomicUniqueWrite`). No schema, generated file or app flow changed, and nothing is specific to Attendance.
+
+**Shape chosen: one transaction (b), not a per-entity promise chain (a).** IndexedDB itself runs overlapping read-write transactions on a store one after another, so the guarantee holds across tabs as well as inside one page. A chain would serialise only calls within one page and would leave the second-tab case open; it would also add queue state to maintain. The check is unchanged and still reads the table; `update` rereads its record inside the transaction. The loser is rejected with the same plain-words array a sequential duplicate gets, byte for byte.
+
+**Before (previous commit c5d5a8a, same proof).** Two same-tick adds: fulfilled/fulfilled, 2 rows stored, no rejection. Two same-tick colliding updates: fulfilled/fulfilled, 2 rows on the target date. The new suite fails 9 of 14 assertions there; the sequential controls pass.
+
+**After.** 15 passed, 0 failed. Adds: one fulfilled, one rejected with `"Attendance" must be unique on (pupil, date): a record with pupil = 1, date = 2027-02-01 already exists`; 1 row stored. Updates: one winner, one rejection with the same message form, 1 row on the target date, the loser left on its own date. Suite: 14 of 14 (adds, updates, a 12-student burst of doubled adds giving 12 rows, and the controls).
+
+**Sequential controls.** Duplicate add rejected with the same message, colliding update rejected, self-update allowed, delete then re-add allowed, the same date for another student allowed.
+
+**Double-Save.** The real Save Attendance button driven twice (Mark All Present, Save, Mark All Present, Save): no alert, exactly 170 rows one per student, counts 170/0/0, "All marks saved." (settled in about 3.0 s). The Save Attendance guard is unchanged.
+
+**Regeneration check.** Scratch copy: `apps/classregister/generated/` deleted and `schema.js` rebuilt from the schema's YAML block with `parseSchema` (semantically identical to the committed file), `db.js` and `forms.js` unchanged. The suite passes 14 of 14 and the browser proof 15 of 15 there; `kit/db.js` is byte-identical to the live tree, so the fix survives Reanimate.
+
+**Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, run sequentially with node; 74 before plus the new suite).

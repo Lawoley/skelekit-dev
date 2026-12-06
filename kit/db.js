@@ -569,21 +569,51 @@ export function createDb(schema) {
       return { ...clean, ...computed };
     }
 
+    // ---- atomic check-and-write ---------------------------------------------
+    // Runs `check` and then `write` inside one read-write transaction on the
+    // table. IndexedDB runs overlapping read-write transactions on a store one
+    // after another, so a second call's check sees the first call's row. The
+    // loser is rejected with the same plain-words failure array a sequential
+    // duplicate gets.
+    async function atomicUniqueWrite(_table, check, write) {
+      let refused = null;
+      try {
+        return await db.transaction('rw', _table, async () => {
+          const found = await check();
+          if (found) { refused = found; return undefined; }
+          return write();
+        }).then(r => { if (refused) throw refused; return r; });
+      } catch (err) {
+        if (refused && err === refused) return Promise.reject(refused);
+        throw err;
+      }
+    }
+
     // ---- add ----------------------------------------------------------------
     async function add(record, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules, _uniqueSets = uniqueSets) {
       const failures = validateRecord(_fields, record, false, _validationRules, null, computedDefs.map(c => c.name));
       // Ref existence (async stage), combined with the sync failures
       failures.push(...await checkRefsExist(_fields, record, tables));
-      failures.push(...await checkUnique(_uniqueSets, _entityName, record, _table, null));
-      if (failures.length > 0) {
-        return Promise.reject(failures);
+      const hasUnique = Array.isArray(_uniqueSets) && _uniqueSets.length > 0;
+      // Other failures already refuse the call: report the uniqueness failure
+      // alongside them, as before, and write nothing.
+      if (failures.length > 0 || !hasUnique) {
+        failures.push(...await checkUnique(_uniqueSets, _entityName, record, _table, null));
+        if (failures.length > 0) {
+          return Promise.reject(failures);
+        }
       }
       const now = new Date().toISOString();
       const toStore = { ...record, createdAt: now, updatedAt: now };
       // Strip any computed or internal keys callers might accidentally pass
       delete toStore._entityName;
-      const id = await _table.add(toStore);
-      return id;
+      if (!hasUnique) return await _table.add(toStore);
+      // The uniqueness check and the write share one read-write transaction,
+      // so no other add or update (in this tab or another) can land between them.
+      return atomicUniqueWrite(_table, async () => {
+        const found = await checkUnique(_uniqueSets, _entityName, record, _table, null);
+        return found.length > 0 ? found : null;
+      }, () => _table.add(toStore));
     }
 
     // ---- update -------------------------------------------------------------
@@ -597,16 +627,27 @@ export function createDb(schema) {
       const failures = validateRecord(_fields, patch, true, _validationRules, existing, computedDefs.map(c => c.name));
       // Ref existence (async stage), combined with the sync failures
       failures.push(...await checkRefsExist(_fields, patch, tables));
-      failures.push(...await checkUnique(_uniqueSets, _entityName, { ...existing, ...patch }, _table, id));
-      if (failures.length > 0) {
-        return Promise.reject(failures);
+      const hasUnique = Array.isArray(_uniqueSets) && _uniqueSets.length > 0;
+      if (failures.length > 0 || !hasUnique) {
+        failures.push(...await checkUnique(_uniqueSets, _entityName, { ...existing, ...patch }, _table, id));
+        if (failures.length > 0) {
+          return Promise.reject(failures);
+        }
       }
       const now = new Date().toISOString();
       const toPatch = { ...patch, updatedAt: now };
       delete toPatch._entityName;
       delete toPatch.createdAt; // callers must not overwrite createdAt
-      await _table.update(id, toPatch);
-      return id;
+      if (!hasUnique) { await _table.update(id, toPatch); return id; }
+      // Check and write share one read-write transaction. The candidate is
+      // rebuilt inside it from the freshly read row, so a concurrent update
+      // to this row cannot be judged against stale values.
+      return atomicUniqueWrite(_table, async () => {
+        const fresh = await _table.get(id);
+        if (!fresh) return [`Cannot update ${_entityName} ${id}: no such record exists.`];
+        const found = await checkUnique(_uniqueSets, _entityName, { ...fresh, ...patch }, _table, id);
+        return found.length > 0 ? found : null;
+      }, async () => { await _table.update(id, toPatch); return id; });
     }
 
     // ---- remove -------------------------------------------------------------
