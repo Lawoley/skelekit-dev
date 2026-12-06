@@ -288,3 +288,5 @@ Previous commit: 8 passed, 4 failed (the four strip readings). Fixed tree: 12 pa
 **Regeneration check.** `apps/classregister/generated/` was rebuilt from `schemas/classregister.schema.md` in a scratch copy; the rebuilt files are deep-equal to the committed ones (6 of 6 checks). In that copy the suite passes 7 of 7 and the browser proof 12 of 12.
 
 **Battery.** 78 of 78 suite files (77 earlier files and the new one) exit 0 on the final tree, run sequentially with node.
+
+**Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 12 passed, 0 failed. Readings: "942 scores" with 50 rows, "23 of 942 scores" with 23 rows, "942 scores" with 50 rows after clearing, and "23 scores" on Johnson Abioye's page.
