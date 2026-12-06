@@ -728,10 +728,10 @@ async function buildAnnualPupilReport(pupil, session) {
   const ov = table.overall.get(pupil.id) || null;
   if (ov) {
     const opos = table.overallPositions.get(pupil.id);
-    let line = `Annual Average: ${round1(ov.average)}%`;
-    if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
-    if (opos) line += ` · ${ordinal(opos)} in class`;
-    totalsCells.push(['', line]);
+    // One cell per figure: the average, the grade with its remark, and the class position.
+    totalsCells.push(['', `Annual Average: ${round1(ov.average)}%`]);
+    if (ov.band) totalsCells.push(['', `${ov.band.grade} — ${ov.remark}`]);
+    if (opos) totalsCells.push(['', `${ordinal(opos)} in class`]);
   }
   const att = await cumulativeAttendance(pupil.id, session);
   totalsCells.push(['', att.days === 0

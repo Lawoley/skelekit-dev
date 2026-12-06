@@ -290,3 +290,28 @@ Previous commit: 8 passed, 4 failed (the four strip readings). Fixed tree: 12 pa
 **Battery.** 78 of 78 suite files (77 earlier files and the new one) exit 0 on the final tree, run sequentially with node.
 
 **Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 12 passed, 0 failed. Readings: "942 scores" with 50 rows, "23 of 942 scores" with 23 rows, "942 scores" with 50 rows after clearing, and "23 scores" on Johnson Abioye's page.
+
+## F17 — the annual report totals give each figure its own cell
+
+**Mechanism checked in source.** `buildAnnualPupilReport` (`apps/classregister/app.js`) built one string, "Annual Average: X% · grade — remark · Nth in class", and passed it as a single `printTotals` pair; `kit/printdoc.js` `printTotals` draws each pair's value in one `.sk-pd-totals__value` element. The attendance and promotion pairs were already single figures. Sibling callers pass one figure per cell: GbeseBook Credit given and Payments received, Total outstanding, and the ClassRegister attendance line. No suite or document asserted the joined line (a search for "Annual Average" found only the code and the new assertions).
+
+**Fix.** Three pairs instead of one: "Annual Average: 60.7%", "B — Very Good", "39th in class". Same values; the attendance and promotion cells and the print footer are untouched.
+
+**Proof, `proof/part29-annual-totals.mjs`.** Real Chromium at 360px, fresh profile, seed restore polled until 170 students, 6 subjects, 360 attendance rows and 942 scores were stored. Expected average and position are recomputed from the stored scores. Screenshot: `proof/part29-shots/p29-f17-annual-totals-360.png`.
+
+| Reading | Previous commit (d8b4946, scratch copy) | Fixed tree |
+|---|---|---|
+| Totals cells (screen copy) | 3: "Annual Average: 60.7% · B — Very Good · 39th in class", attendance, promotion | 5: "Annual Average: 60.7%", "B — Very Good", "39th in class", attendance, promotion |
+| Totals values containing " · " | 2 (screen and print copies) | 0 |
+| Cells inside the 360px viewport, nothing clipped | yes | yes |
+| Print media (794px): cells in one row | 3 cells, 264px each, the first holding the joined line | 5 cells, 157 to 158px each, none overflowing |
+| Page errors | none | none |
+
+Previous commit: 10 passed, 8 failed (the print copy there has three cells of 264px, the first holding the joined line). Fixed tree: 18 passed, 0 failed.
+
+**Suite.** Two assertions added to `apps/classregister/tests/build41.js` (extended, not a new file, because the file already opens and prints the annual report): fail on the previous commit, pass on the fixed tree (74 of 74).
+
+**Regeneration check.** `apps/classregister/generated/` deleted in a scratch copy and `schema.js` rebuilt from `schemas/classregister.schema.md` with `parseSchema` (deeply equal to the committed file); `db.js` and `forms.js` unchanged; `app.js` byte-identical. The proof against it: 18 passed, 0 failed.
+
+**Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+

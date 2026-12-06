@@ -617,6 +617,15 @@ await enterScores('Maths', 'Exam', { [bola]: 30 });
   report('the annual report meets the print standard: details block, standard table, totals block, footer',
     !!doc && doc.querySelectorAll('.sk-pd-details dt').length === 4 && !!doc.querySelector('table.sk-pd-table')
     && (doc.querySelector('.sk-pd-totals')?.textContent || '').includes('Promotion: Promoted') && !!doc.querySelector('.sk-pd-foot'));
+  // The totals read one figure per cell: the average, the grade with its remark and the position are never joined in one element.
+  const totalValues = doc ? [...doc.querySelectorAll('.sk-pd-totals__cell .sk-pd-totals__value')].map(v => v.textContent.trim()) : [];
+  const avgAt = totalValues.findIndex(v => /^Annual Average: [\d.]+%$/.test(v));
+  const gradeAt = totalValues.findIndex(v => /^[A-F] — \S/.test(v));
+  const posAt = totalValues.findIndex(v => /^\d+(st|nd|rd|th) in class$/.test(v));
+  report('the annual report totals are separate cells: average, grade, position, attendance, promotion',
+    avgAt === 0 && gradeAt === 1 && posAt === 2 && totalValues.length === 5, JSON.stringify(totalValues));
+  report('no annual report totals value joins figures with a middle dot',
+    totalValues.length > 0 && totalValues.every(v => !v.includes(' · ')), JSON.stringify(totalValues));
 }
 // Start New Session: carry-over + the old session closes view-only.
 await gotoSettings();
