@@ -1936,6 +1936,10 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    the hero's bottom edge, so the two together take exactly the hero's height
    and the bar is covered by the hero until the hero leaves. No script runs
    while the page scrolls (kit/slimbar.js only builds the bar).
+   The hero covers the bar until it has left the screen, so the bar engages only on a
+   page that can scroll as far as the hero is tall; on a shorter page kit/slimbar.js
+   marks it app-slimbar--off (display: none, no room taken) when the page or hero
+   changes size, never on scroll, and the hero simply scrolls away.
    ========================================================================= */
 
 .app-header { overflow: visible; min-height: var(--slim-h); } /* never shorter than the bar tucked beneath it, so the bar cannot peek out below the hero */
@@ -1988,6 +1992,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   border-radius: 0; /* a straight edge: content passes cleanly under it, no corner ghosting */
   box-shadow: 0 6px 12px -8px rgba(8,18,38,.55);
 }
+.app-slimbar.app-slimbar--off { display: none; } /* kit/slimbar.js: the page is too short for the hero to clear the bar */
 .app-slimbar__name {
   flex: 1 1 auto; min-width: 0;
   font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; text-align: left;

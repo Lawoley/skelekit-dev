@@ -228,3 +228,39 @@ Fixed tree: 14 of 14. Screenshots: `proof/part29-shots/p29-f14-*`.
 **Observation.** In the offline screenshots the header indicator still reads "Online". Playwright's offline emulation blocks requests (check c fails on the old tree), but it does not change the indicator's reading in this headless build. The indicator is outside this change.
 
 **Live.** After GitHub Pages served the new build (`sw.js` of both apps showing the `-v3` cache name and `importScripts('../../kit/sw-shell.js')`; `kit/sw-shell.js` returning 200), the same proof ran against https://lawoley.github.io/skelekit-dev/ at 360px in real Chromium through the forwarder: 14 passed, 0 failed. Both apps cached 36 entries after the first load with 0 of 31 graph files missing, and check c (HTTP cache cleared, offline) booted with 0 errors. The screenshots in `proof/part29-shots/p29-f14-*` are from this live run.
+
+
+## F15 — the collapsing hero completes its travel under the slim bar, or the bar stays out
+
+Kit-level fix (`kit/slimbar.js`, `kit/shell.css`), both apps. No steering rule was amended: rules 64 and 69 both hold.
+
+**Mechanism chosen.** The bar engages only where the page can scroll at least as far as the hero is tall. The hero (z-index 101) covers the bar (z-index 100) until it has left the screen, so the bar is fully revealed only at a scroll of the hero's own height. `updateSlimEngagement` compares the page's scroll range (`scrollHeight - clientHeight`) with the hero's height and toggles `app-slimbar--off` (`display: none`; the bar is pulled up by its own height, so removing it moves nothing). It runs from a `ResizeObserver` (page, body, hero) and the window `resize`, never on scroll. Why this one: (1) a forced scroll room or minimum view height is what rule 69 forbids and it leaves an empty tail on Home; (2) trimming the hero cannot help a page that is shorter than any hero (ClassRegister Home has no scroll at all); (3) this keeps rule 64 (native sticky, no scroll listener, no scroll-linked style) and rule 69 (no forced height, no snapping, nothing moves the page, footer directly after the last element). On a short page the hero scrolls like any block and nothing covers it.
+
+**Measured travel, Home, before and after** (real Chromium, rich seeds `gbesebook-138` and `classregister-170`, fresh profile each; bar top in px at scrollY 0 / mid-scroll / maximum scroll; before = tree at fc63d4a, after = this tree).
+
+| App, width | Scroll needed (hero height) | Maximum scroll | Before: bar top rest / mid / bottom | After |
+|---|---|---|---|---|
+| GbeseBook 360 light | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged; hero scrolls, nothing over it |
+| GbeseBook 320 light | 356 | 301 | 299.2 / 148.2 / 0 (hero still 54px on screen over it) | bar not engaged |
+| GbeseBook 1280 light | 155 | 42 | 98.3 / 77.3 / 56.3 | bar not engaged |
+| GbeseBook 360 dark | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged |
+| ClassRegister 360 light | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
+| ClassRegister 320 light | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
+| ClassRegister 1280 light | 155 | 0 | 98.3 / 98.3 / 98.3 | bar not engaged |
+| ClassRegister 360 dark | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
+
+On every view long enough, the bar stays engaged and, at maximum scroll, sits at top 0, 56px, opaque, square, with the hero fully off screen (check c). At 360px light these are GbeseBook Customers (maximum scroll 6271), Add Entries (176), Entries (7441) and Who Owes Me (9352), and ClassRegister Profile (197), Students (5321), Subjects (179), Attendance (21129) and Summary (4124); Record Payment, Reports and History (GbeseBook, range 0 to 64) and Scores (ClassRegister, range 0 with this seed) are short and leave the bar out. The values in the brief (GbeseBook needs 278 and has 240; bar top 38 at the bottom) match the 360px light measurement above.
+
+**Proof, `proof/part29-hero-travel.mjs`.** 8 cases (both apps at 360, 320, 1280 light and 360 dark), each on Home and on every other view reached from Home, five checks per view: (a) hero whole at scrollY 0 and no hero text under the bar (topmost element at each text rect's centre is inside the hero), (b) the same at mid-scroll, (travel) bar not engaged or range at least the hero's height, (c) at maximum scroll bar top 0, 56px, opaque, square and hero fully clear, or bar not engaged and hero uncovered, (d) back at 0 the layout equals the original. A page that cannot reach its pin point fails; nothing is skipped.
+- Pre-fix tree (scratch copy of fc63d4a): 256 passed, 44 failed. Every failure is a travel or maximum-scroll check, on all eight Home views and on short views (Record Payment, Reports, History at 360, 320 and dark; Add Entries and Record Payment at 1280; Scores at 320 in ClassRegister).
+- Fixed tree: 300 passed, 0 failed.
+- Screenshots: `proof/part29-shots/p29-f15-*` (rest, mid-scroll, full per app and width).
+- `proof/part27-c-scroll-heads-height.mjs` was tightened in place: where the page cannot reach the pin point (bottom not pinned, pin point beyond range, page fits the screen) it now asserts the bar is out of the page instead of skipping.
+
+**Regeneration check.** Scratch copy in /tmp with `apps/classregister/generated/schema.js` deleted and rebuilt from `schemas/classregister.schema.md` by the kit's `parseSchema` (deep-equal to the committed file). The proof against it, ClassRegister only: 140 passed, 0 failed (Home bar not engaged at 360, 320, 1280 and dark; long views pinned). The live tree was not touched.
+
+**Suites.** Seven new assertions in each `home-design.js` (GbeseBook 68 passed, ClassRegister 62 passed): short page and fits-the-screen page leave the bar out, a page that scrolls as far as the hero is tall engages it, it leaves again when the page shrinks, no layout engine leaves it as it was, the CSS rule, no scroll listener.
+
+**Strengthened earlier proof, run.** `proof/part27-c-scroll-heads-height.mjs` at 360px on the fixed tree: 415 passed, 2 failed. Both failures are the ClassRegister `pupil-annual-report` view, which the script cannot reach with this rig's seed ("navigation step failed"); the same two fail identically on the tree at fc63d4a, so they are not caused by this change. The new bar-out assertions passed on every view they apply to.
+
+**Battery.** 77 of 77 suite files exit 0 on the final tree, run sequentially with node.

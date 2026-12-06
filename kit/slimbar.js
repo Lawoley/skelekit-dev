@@ -55,6 +55,38 @@ function scheduleFit() {
   raf(() => { fitQueued = false; try { fitSlimName(); } catch (e) { /* no layout engine */ } });
 }
 
+/**
+ * The bar engages only where the page can scroll far enough for the hero to clear it.
+ * The hero covers the bar until it has left the screen, so the bar's pin is only
+ * complete when the page's scroll range (scrollHeight less the viewport) reaches the
+ * hero's own height. On a page shorter than that the hero could only half-collapse and
+ * the bar would rest part-way down under it, so the bar stays out of the page there
+ * (class app-slimbar--off, display: none; it takes no room, so nothing else moves) and
+ * the hero scrolls like any other block. No scroll listener: the check runs when the page
+ * or the hero changes size (ResizeObserver, resize), never while the reader scrolls.
+ */
+export function updateSlimEngagement() {
+  const header = document.querySelector('.app-header');
+  const p = header && BOUND.get(header);
+  if (!p) return;
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - doc.clientHeight;
+  const hero = header.offsetHeight;
+  if (!hero || !doc.clientHeight) return; // no layout engine: leave the bar as built
+  const off = range < hero - 1;
+  if (p.bar.classList.contains('app-slimbar--off') === off) return;
+  p.bar.classList.toggle('app-slimbar--off', off);
+  if (!off) scheduleFit();
+}
+
+let engageQueued = false;
+function scheduleEngage() {
+  if (engageQueued || typeof document === 'undefined') return;
+  engageQueued = true;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
+  raf(() => { engageQueued = false; try { updateSlimEngagement(); } catch (e) { /* no layout engine */ } });
+}
+
 function mk(tag, cls) {
   const n = document.createElement(tag);
   n.className = cls;
@@ -93,6 +125,14 @@ export function ensureSlimBar() {
 
   const parts = { header, bar, name, figures, dot };
   BOUND.set(header, parts);
+  if (typeof window !== 'undefined') window.addEventListener('resize', scheduleEngage);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(scheduleEngage);
+    ro.observe(document.documentElement);
+    ro.observe(header);
+    if (document.body) ro.observe(document.body);
+  }
+  scheduleEngage();
   return parts;
 }
 

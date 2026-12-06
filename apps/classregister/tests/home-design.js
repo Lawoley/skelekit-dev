@@ -236,6 +236,31 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
   const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
+  // The collapse needs the hero to clear the bar: the bar engages only where the page can scroll as far as the hero is tall.
+  // jsdom has no layout, so the page and hero sizes are stubbed; the decision itself is the kit's.
+  {
+    const { updateSlimEngagement } = await import('../../../kit/slimbar.js');
+    const doc = document.documentElement;
+    const setSizes = (heroH, scrollH, clientH) => {
+      Object.defineProperty(hdr, 'offsetHeight', { configurable: true, value: heroH });
+      Object.defineProperty(doc, 'scrollHeight', { configurable: true, value: scrollH });
+      Object.defineProperty(doc, 'clientHeight', { configurable: true, value: clientH });
+    };
+    const off = () => bar.classList.contains('app-slimbar--off');
+    setSizes(334, 1084, 844); updateSlimEngagement(); // range 240 < hero 334: a short page
+    report('a page too short for the hero to clear the bar leaves the bar out (it would rest half-way under the hero)', off());
+    setSizes(178, 844, 844); updateSlimEngagement(); // range 0: the page fits the screen
+    report('a page that fits the screen leaves the bar out', off());
+    setSizes(334, 1178, 844); updateSlimEngagement(); // range 334 = hero 334: the travel completes
+    report('a page that scrolls at least as far as the hero is tall engages the bar', !off());
+    setSizes(334, 1000, 844); updateSlimEngagement();
+    report('the bar leaves again when the page shrinks below the hero travel', off());
+    setSizes(0, 0, 0); updateSlimEngagement();
+    report('with no layout engine the decision is left as it was', off());
+    report('the stylesheet takes the left-out bar out of the page without taking up room', /\.app-slimbar\.app-slimbar--off \{ display: none; \}/.test(css));
+    report('the engagement check is driven by size changes, not by scrolling', /ResizeObserver/.test(slimSrc) && !/addEventListener\(\s*['"]scroll['"]/.test(slimSrc));
+    setSizes(334, 1084, 844); updateSlimEngagement(); setSizes(0, 0, 0); // leave neutral stubs
+  }
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
   // Part 19: the bar's sections are direct flex items (the figures wrapper is display: contents) separated by the one --slim-gap; the name sizes to its text and shrinks, the figure blocks keep their whole width.
   // The slim bar is one row at every width, scale the only change: name at the left, bordered figure blocks side by side, dot and picture at the right end.

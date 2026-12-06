@@ -260,6 +260,10 @@ for (const vw of WIDTHS) for (const [key, app, seed] of DATASETS) for (const the
         report(vtag, '(b) the bar is pinned at the top, opaque and square-edged', bar.top === 0 && bar.alpha === 1 && /^(0px|0)$/.test(bar.radius) && bar.bg !== 'rgba(0, 0, 0, 0)', `top ${bar.top} bg ${bar.bg} radius ${bar.radius}`);
         report(vtag, '(b) nothing shows through or over the bar (bar topmost across its whole box)', bar.covered === bar.total, `${bar.covered}/${bar.total} ${bar.bad}`);
         if (['customers', 'entries', 'pupils', 'scores', 'owing', 'history'].includes(view) || view === 'home') await shot(`${view}-bottom`);
+      } else {
+        // A page that cannot carry the hero all the way off is no longer a silent pass: the bar must then be out of the page.
+        const engaged = await page.evaluate(() => getComputedStyle(document.querySelector('.app-slimbar')).display !== 'none');
+        report(vtag, '(b) a page too short for the hero to clear the bar leaves the bar out, never resting half-way under the hero', !engaged, `bottom ${b2}, hero bottom ${m.heroBottom}, bar engaged ${engaged}`);
       }
       // wheel up in steps
       let prev = b2, follows = true; const trace = [b2];
@@ -281,6 +285,8 @@ for (const vw of WIDTHS) for (const [key, app, seed] of DATASETS) for (const the
       await page.evaluate(() => window.scrollTo(0, 0)); await sleep(250);
     } else {
       report(vtag, '(a) the page fits the screen: nothing to scroll, no forced movement', range <= 40, `range ${range}px`);
+      const engagedFit = await page.evaluate(() => getComputedStyle(document.querySelector('.app-slimbar')).display !== 'none');
+      report(vtag, '(b) a page that fits the screen leaves the bar out (its pin point is out of reach)', !engagedFit || range >= m.heroBottom, `range ${range}px, hero bottom ${m.heroBottom}, bar engaged ${engagedFit}`);
     }
     // (b) at the pin point the first element clears the bar
     if (!HEADS_ONLY) {
@@ -294,6 +300,9 @@ for (const vw of WIDTHS) for (const [key, app, seed] of DATASETS) for (const the
         });
         if (r.firstTop !== null) report(vtag, '(b) at the pin point the page head sits clear of the bar', r.firstTop >= r.barBottom - 1, `head top ${Math.round(r.firstTop)} / bar bottom ${Math.round(r.barBottom)}`);
         await page.evaluate(() => window.scrollTo(0, 0)); await sleep(200);
+      } else {
+        const engaged = await page.evaluate(() => getComputedStyle(document.querySelector('.app-slimbar')).display !== 'none');
+        report(vtag, '(b) the pin point is out of reach, so the bar must be out of the page', !engaged, `pin point ${pinY}, range ${range}, bar engaged ${engaged}`);
       }
     }
     if (['home', 'history', 'entries', 'customers', 'pupils', 'attendance', 'scores', 'owing', 'reports', 'pupil', 'customer', 'class-report', 'session-report'].includes(view)) await shot(`${view}-top`);
