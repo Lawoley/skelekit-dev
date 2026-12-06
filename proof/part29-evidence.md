@@ -315,3 +315,5 @@ Previous commit: 10 passed, 8 failed (the print copy there has three cells of 26
 
 **Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 
+
+**Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 18 passed, 0 failed. Readings: "Annual Average: 60.7%", "B — Very Good", "39th in class", then the attendance and promotion cells; no totals value contains " · "; print media shows five cells of 157 to 158px in one row.
