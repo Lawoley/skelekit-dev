@@ -139,5 +139,26 @@ const r = await drv.backupToDrive({}, { silent: true });
 report('drive silent backup with no grant returns needs-signin and uploads nothing',
   r.status === 'needs-signin' && calls.length === 0);
 
+// Drive: the real silent path never asks Google, because Google opens a window for any request
+{
+  let asked = 0, cb = null;
+  globalThis.google = { accounts: { oauth2: { initTokenClient: (cfg) => { cb = cfg.callback; return { requestAccessToken: () => { asked++; } }; } } } };
+  const fetched = [];
+  const real = createDrive({ clientId: 'x', fileName: 'F.json', fetchFn: async (u) => { fetched.push(u); return { ok: true, json: async () => ({ files: [] }) }; } });
+  await real.prepare();
+  const none = await real.silentToken();
+  const rs = await real.backupToDrive({}, { silent: true });
+  report('silent route with no held token asks Google for nothing and returns needs-signin',
+    none === null && rs.status === 'needs-signin' && asked === 0 && fetched.length === 0);
+  const pendingTok = real.token();
+  await new Promise((r) => setTimeout(r, 0));
+  cb({ access_token: 'held', expires_in: 3600 });
+  await pendingTok;
+  asked = 0;
+  report('silent route reuses a still-valid token held from this session, still without asking Google',
+    (await real.silentToken()) === 'held' && asked === 0);
+  delete globalThis.google;
+}
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

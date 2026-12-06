@@ -28,7 +28,7 @@ export const DEFAULT_TIME = '18:00'; // close of day
 
 export const AUTO_BACKUP_COPY = 'Automatic backup runs only while this app is open. '
   + 'If the app is open at the set time, or the next time you open it after that, it backs up to your Google Drive once for the day. '
-  + 'If Google needs you to sign in, a Back up now button appears on Home instead. '
+  + 'It never opens a sign-in window by itself: unless you have already signed in to Google since opening the app, a Back up now button appears on Home instead. '
   + 'A closed app cannot back up by itself.';
 
 function key(schema) { return `skelekit-${schema.app}-auto-backup`; }

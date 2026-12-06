@@ -421,3 +421,24 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 
 **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new rule, fresh profiles): 41 passed, 0 failed.
+
+## F22: the automatic backup's silent route opens no window (kit level; both apps)
+
+Fix for audit finding F22 (live check, 6 Dec 2026). `silentToken()` in `kit/drive.js` called `requestAccessToken({ prompt: 'none' })`, and Google Identity Services opens a window for that call. The silent route now uses only a still-valid token already held this session and otherwise returns null without asking Google.
+
+Script: `proof/part29-silent-drive-window.mjs` (AUDIT_RIG as in the other Part 29 proofs; PROOF_REPO serves a chosen tree, PROOF_BASE targets a published origin; Chromium through the forwarder at 127.0.0.1:18080, fresh profile per app, 360px).
+
+| Tree | Result | Windows opened on reload with a backup due (check c) |
+|---|---|---|
+| Previous commit (scratch copy at 136190f) | 10 passed, 2 failed | GbeseBook 2, ClassRegister 2, all to accounts.google.com, carrying each app's own client ID |
+| Fixed tree (local serve) | 12 passed, 0 failed | 0 and 0 |
+| Fixed tree, apps regenerated from schema in a scratch copy | 12 passed, 0 failed | 0 and 0 |
+LIVE_ROW
+
+Checks per app: (a) off by default at 18:00; (b) on and due with an empty book: no window, no stamp, no prompt; (c) on and due with one record, reload: zero windows, "Back up now" prompt reading "Today’s backup has not run. Google needs you to sign in.", no stamp; (d) no page errors.
+
+**Suite.** Two assertions added to each app's `autobackup.js` (23 each, all passing). The first fails on the previous `kit/drive.js` (it made a request to Google).
+
+**Regeneration check.** Both apps' `generated/` rebuilt from the schemas in a scratch copy: `schema.js` deep-equal to the committed files, `db.js` and `forms.js` identical, proof passes (12 of 12).
+
+**Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.

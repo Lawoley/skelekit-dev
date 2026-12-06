@@ -3,9 +3,13 @@
  *
  * export: createDrive({ clientId, fileName, fetchFn, requestToken })
  *         → { configured, prepare, backupToDrive, restoreFromDrive, token, silentToken }
- * backupToDrive(payload, { silent: true }) never opens a sign-in window: when
- * Google cannot hand over a token without the owner it returns
- * { status: 'needs-signin' } and nothing is uploaded.
+ * backupToDrive(payload, { silent: true }) never opens a window. It uses only a
+ * token this session already holds and that is still valid. Google Identity
+ * Services cannot hand over a new token without a window (even a request with
+ * prompt 'none' opens one), so with no such token the silent route does not ask
+ * Google at all: it returns { status: 'needs-signin' } at once and uploads
+ * nothing. The owner then signs in from the Back up now prompt on Home, which
+ * uses the interactive route.
  * Nothing browser-specific runs at import time; Google Identity Services is
  * loaded lazily by loadGis(), and the token client is created once per drive
  * instance by prepare() so a tap never pays the init cost.
@@ -41,7 +45,6 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
   let client = null;
   let preparing = null;
   let pending = null; // { resolve, reject } of the sign-in in flight
-  let pendingSilent = false; // the in-flight request must never surface an error or window
   let cached = null; // { value, expiresAt } from the last token Google issued
 
   function configured() {
@@ -51,8 +54,6 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
   function settle(kind, value) {
     const p = pending;
     pending = null;
-    if (pendingSilent && kind === 'reject') { kind = 'resolve'; value = null; }
-    pendingSilent = false;
     if (p) p[kind](value);
   }
 
@@ -96,7 +97,6 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     await prepare();
     return new Promise((resolve, reject) => {
       pending = { resolve, reject };
-      pendingSilent = false;
       try {
         client.requestAccessToken();
       } catch (_) {
@@ -105,24 +105,14 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     });
   }
 
-  // A token without the owner: the still-valid one from this session, else
-  // Google's silent grant (prompt 'none'). Resolves null when it needs the
-  // owner. Never opens a window.
+  // A token without the owner: only the still-valid one this session already
+  // holds, else null at once. It never asks Google for a new token, because
+  // Google Identity Services opens a window for every request, prompt 'none'
+  // included. Null means the owner must sign in (the interactive token()).
   async function silentToken() {
     if (requestToken) return requestToken({ silent: true });
     if (cached && cached.expiresAt > Date.now()) return cached.value;
-    try { await prepare(); } catch (_) { return null; }
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => { if (pending && pending.resolve === done) settle('resolve', null); }, 8000);
-      const done = (v) => { clearTimeout(timer); resolve(v); };
-      pending = { resolve: done, reject: () => done(null) };
-      pendingSilent = true;
-      try {
-        client.requestAccessToken({ prompt: 'none' });
-      } catch (_) {
-        settle('resolve', null);
-      }
-    });
+    return null;
   }
 
   async function call(url, options) {
