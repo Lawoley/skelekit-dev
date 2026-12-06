@@ -367,3 +367,30 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 
 **Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 20 passed, 0 failed, with the same readings.
+
+
+## F20 — the section-switch labels stay whole at 320px
+
+**Button widths, scrollWidth in clientWidth (`proof/part29-section-switch-320.mjs`; both halves current in turn; first number pair is the first half, second the second half).**
+
+| App, width | Before the fix | After the fix |
+|---|---|---|
+| GbeseBook 320px, Advance Payments current | 143 in 143, 144 in 142 | 143 in 143, 142 in 142 |
+| GbeseBook 320px, Who Owes Me current | 143 in 143, 142 in 142 | 143 in 143, 142 in 142 |
+| GbeseBook 360px | 163 in 163, 162 in 162 | 163 in 163, 162 in 162 |
+| GbeseBook 1280px | 303 in 303, 302 in 302 | 303 in 303, 302 in 302 |
+| ClassRegister 320px, Class summary current | 143 in 143, 148 in 142 | 143 in 143, 142 in 142 |
+| ClassRegister 320px, Attendance summary current | 143 in 143, 154 in 142 | 143 in 143, 142 in 142 |
+| ClassRegister 360px, Attendance summary current | 163 in 163, 164 in 162 | 163 in 163, 162 in 162 |
+| ClassRegister 360px, Class summary current | 163 in 163, 162 in 162 | 163 in 163, 162 in 162 |
+| ClassRegister 1280px | 303 in 303, 302 in 302 | 303 in 303, 302 in 302 |
+
+**Sibling switch.** The GbeseBook Who Owes Me switch shares the fault: with Advance Payments current, the bold label overran its half at 320px (144 in 142). It is fixed by the same kit rule. The ClassRegister switch also overran at 360px when Attendance summary was current (164 in 162), which a reading with the first half current does not show.
+
+**Proof.** Previous commit (scratch copy): 58 passed, 4 failed. Fixed tree: 62 passed, 0 failed; no page errors.
+
+**Suite.** One stylesheet-rule assertion added to each app's `build40.js` (fails without the fix, passes with it: 36 of 36 and 23 of 23).
+
+**Regeneration check.** Scratch copy of the fixed tree with both apps' `generated/schema.js` deleted and rebuilt from the schema files with `parseSchema` (equal to the committed files, ignoring key order); the proof against it: 62 passed, 0 failed.
+
+**Battery.** BATTERY_PLACEHOLDER

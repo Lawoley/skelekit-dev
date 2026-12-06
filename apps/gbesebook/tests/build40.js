@@ -191,6 +191,9 @@ const payloadV2 = { app: 'gbesebook', version: 3, data: { Customer: [{ firstName
   report('the strong border token is defined for base, dark and system-dark themes', themeBlocks >= 3, String(themeBlocks));
   report('the picture pencil sets its own theme-aware colour (its icon draws with currentColor)',
     /\.sk-picture-edit\s*\{[^}]*\bcolor:\s*var\(--color-text\)/.test(css));
+  report('the section switch narrows its labels below 360px so the bold current label stays whole',
+    /@media \(max-width: 359px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.75rem/.test(css) &&
+    /@media \(max-width: 400px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.85rem/.test(css));
   const btnRule = css.match(/\.btn \{[^}]*\}/)[0];
   report('the Secondary button renders on the strengthened fill with the strong border',
     btnRule.includes('var(--color-btn2-bg)') && btnRule.includes('var(--color-border-strong)'), btnRule.slice(0, 140));

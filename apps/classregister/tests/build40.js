@@ -104,6 +104,9 @@ const { createDrive } = await import('../../../kit/drive.js');
     css.includes('.sk-picture-edit') && css.includes('.sk-picture-menu') && css.includes('.sk-picture-viewer'));
   report('the picture pencil sets its own theme-aware colour (its icon draws with currentColor)',
     /\.sk-picture-edit\s*\{[^}]*\bcolor:\s*var\(--color-text\)/.test(css));
+  report('the section switch narrows its labels below 360px so the bold current label stays whole',
+    /@media \(max-width: 359px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.75rem/.test(css) &&
+    /@media \(max-width: 400px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.85rem/.test(css));
 }
 
 localStorage.setItem('skelekit-classregister-profile', JSON.stringify({

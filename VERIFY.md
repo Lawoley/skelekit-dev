@@ -117,6 +117,7 @@ build date. A contents list follows.
 - [The annual report totals give each figure its own cell (ClassRegister) — 6 Dec 2026](#the-annual-report-totals-give-each-figure-its-own-cell-classregister--6-dec-2026)
 - [The picture pencil reads in dark theme (kit level; both apps) — 6 Dec 2026](#the-picture-pencil-reads-in-dark-theme-kit-level-both-apps--6-dec-2026)
 - [The Whole Session Report opens on the viewing session (ClassRegister) — 6 Dec 2026](#the-whole-session-report-opens-on-the-viewing-session-classregister--6-dec-2026)
+- [The section switch keeps its labels whole on a narrow phone (kit level; both apps) — 6 Dec 2026](#the-section-switch-keeps-its-labels-whole-on-a-narrow-phone-kit-level-both-apps--6-dec-2026)
 
 Addendum 2 Dec 2026: the two items deferred by the 29 Nov credit stop (below)
 were completed in Kiro sessions once the credits landed (50 December plan
@@ -1929,4 +1930,19 @@ One line in `apps/classregister/app.js` changed. No stored record, computed figu
 - **Documents.** The ClassRegister CHANGELOG.md records the fix. The design spec does not describe the report's initial session and is unchanged. `proof/part29-evidence.md` carries the readings.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 - **Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 20 passed, 0 failed, with the same readings.
+- **Verdict.** Pass.
+
+## The section switch keeps its labels whole on a narrow phone (kit level; both apps) — 6 Dec 2026
+
+Section-switch stylesheet only. No stored record, computed figure, schema, generated file or hand-written app file changed, and the footer still reads "v2.0 · 3 Dec 2026".
+
+- **The gap as found.** A live check of the hosted build on 6 Dec 2026 (320px, fresh profile, 170-student register) measured the ClassRegister Summary switch: the "Attendance summary" button had a scrollWidth of 148 in a clientWidth of 142, so its final letter was cut at the button's right edge and it read "Attendance summar". At 360px and 1280px the same buttons fitted when the first half was current.
+- **Cause, from source.** The switch (`createSectionSwitch` in `kit/pagehead.js`) is a two-column grid whose buttons do not wrap or scroll (`kit/shell.css`, `.sk-section-switch__option`). The current half is bold, which makes its label wider than the same label at regular weight. A rule below 400px already reduced the size and padding, but each half is only 143px wide at 320px and the bold label needs more.
+- **Scope, found in the sweep.** Measuring both halves as the current one showed two further cases that the first reading missed. At 360px the bold "Attendance summary" overran its half by 2px (164 in 162). In GbeseBook, the Who Owes Me switch clipped "Advance Payments" at 320px when that half was current (144 in 142). The two apps are the only callers of `createSectionSwitch`.
+- **The fix (`kit/shell.css`).** Below 400px the labels use 0.85rem with 2px side padding (previously 0.9rem and 4px), and below 360px 0.75rem with no side padding. Labels stay on one line and the current-state treatment, behaviour and print behaviour are unchanged. Screens wider than 400px render as before. The fix lives in the kit, so both apps and any app generated later inherit it.
+- **Regeneration check.** The fix is in the kit, not in generated output. A scratch copy of the fixed tree had `schema.js` deleted for both apps and rebuilt from the YAML block of each schema file with the kit's own parser (equal to the committed files, ignoring key order); `db.js`, `forms.js` and both `app.js` files were unchanged. The browser proof against that copy passes 62 of 62.
+- **Rig evidence (`proof/part29-section-switch-320.mjs`; real headless Chromium, fresh profile per context, both apps at 320px, 360px and 1280px, each with both halves current in turn; seeds restored through Settings and polled until 138 customers and 196 entries, and 170 students, 6 subjects, 360 attendance rows and 942 scores, were stored).** The proof asserts that every button's scrollWidth is within its clientWidth plus 1 with the full label present, that the view has no horizontal overflow, that tapping the other half changes the section and shows one pane, and that no page errors occur. Before the fix, on a scratch copy of the previous commit: 58 passed, 4 failed. The failing readings were "Advance Payments" 144 in 142 at 320px and "Attendance summary" 164 in 162 at 360px, 148 in 142 with the first half current and 154 in 142 with the second at 320px. After the fix every button reads whole (320px: 143 in 143 and 142 in 142; 360px: 163 in 163 and 162 in 162; 1280px: 303 in 303 and 302 in 302), in both states and in both apps; 62 passed, 0 failed. Screenshots are `proof/part29-shots/p29-f20-*.png`.
+- **Suite.** One stylesheet-rule assertion added to each app's `build40.js`: the narrow-phone rules for `.sk-section-switch__option` exist. A rendered width cannot be measured in jsdom, so the browser proof carries the fit claim and this assertion guards the rules. Both fail without the fix and pass with it (36 of 36 and 23 of 23).
+- **Documents.** Both apps' CHANGELOG.md record the fix, and the section-switch paragraph of the design spec states that labels keep their full text at every width. `proof/part29-evidence.md` carries the measured readings.
+- **Battery.** BATTERY_PLACEHOLDER
 - **Verdict.** Pass.
