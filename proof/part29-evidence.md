@@ -266,3 +266,25 @@ On every view long enough, the bar stays engaged and, at maximum scroll, sits at
 **Battery.** 77 of 77 suite files exit 0 on the final tree, run sequentially with node.
 
 **Live.** After GitHub Pages served the new `kit/slimbar.js` and `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profiles, real Chromium): 300 passed, 0 failed. Home travel numbers at 360px match the local run (GbeseBook hero 334px, maximum scroll 240, bar not engaged; ClassRegister maximum scroll 0, bar not engaged).
+
+## F16 — the ClassRegister Scores lists state their own summary
+
+**Fix reviewed.** The change was found in the working tree as 13 insertions and 1 deletion in `apps/classregister/app.js`: the `scoresSummary` helper (line 80), `summary: scoresSummary()` on the student page's Score list (line 2026) and, on the Scores page, `termScoreTotal` with `summary: scoresSummary(() => termScoreTotal)`. Checked against the kit contract: `kit/forms.js` `updateSummary` (line 1016) calls `summary(rows, { total: allRecords.length, … })`, and `ctxListFor` routes through an engine whose Score list is already filtered by `inCtx(r, ctxNow())` (`app.js` lines 253 to 262), so the kit's total on the Scores page is the working term's scores, or one student's scores when the filter is on, and could never read "X of Y". Counting the term's scores in `renderScoreList` is therefore needed and correct, and the plural taken from `Math.max(rows.length, total)` is correct. One defect was found and fixed: `renderScoreList` had become asynchronous, so overlapping calls could each append a list; a repaint token (`scoreListToken`) now lets only the newest draw.
+
+**Proof.** `proof/part29-scores-summary.mjs`, real Chromium at 360px, fresh profile, seed restore polled until 170 students, 6 subjects, 360 attendance rows and 942 scores were stored. Screenshots are in `proof/part29-shots/` with the prefix `p29-f16-`.
+
+| Reading | Previous commit (5d37066, scratch copy) | Fixed tree |
+|---|---|---|
+| Scores page, unfiltered | no strip; 50 rows | "942 scores"; 50 rows |
+| Scores page, Johnson Abioye chosen | no strip; 23 rows | "23 of 942 scores"; 23 rows (23 in the stored records) |
+| Scores page, filter cleared | no strip; 50 rows | "942 scores"; 50 rows |
+| Student page, Johnson Abioye | no strip | "23 scores" |
+| Page errors | none | none |
+
+Previous commit: 8 passed, 4 failed (the four strip readings). Fixed tree: 12 passed, 0 failed.
+
+**Suite.** `apps/classregister/tests/scores-summary.js`, 7 assertions: fails on the previous commit, passes 7 of 7 on the fixed tree.
+
+**Regeneration check.** `apps/classregister/generated/` was rebuilt from `schemas/classregister.schema.md` in a scratch copy; the rebuilt files are deep-equal to the committed ones (6 of 6 checks). In that copy the suite passes 7 of 7 and the browser proof 12 of 12.
+
+**Battery.** 78 of 78 suite files (77 earlier files and the new one) exit 0 on the final tree, run sequentially with node.

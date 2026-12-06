@@ -77,6 +77,14 @@ const personName = (r) => composePersonName(r);
 const byPersonName = (a, b) => personName(a).localeCompare(personName(b), undefined, { sensitivity: 'base' });
 const byLastName = (a, b) => String(a.lastName || '').localeCompare(String(b.lastName || ''), undefined, { sensitivity: 'base' }) || String(a.firstName || '').localeCompare(String(b.firstName || ''), undefined, { sensitivity: 'base' });
 const plural = (n, one, many) => (n === 1 ? one : many);
+// The strip of a Scores list: the count of scores in view, "X of Y" when a filter narrows the
+// working term's scores. getTotal() is the whole term's count (a student filter reads
+// "23 of 942 scores"); with no getTotal the list is already scoped, as on a student's page.
+const scoresSummary = (getTotal) => (rows) => {
+  const total = getTotal ? getTotal() : rows.length;
+  const count = rows.length !== total ? rows.length + ' of ' + total : String(rows.length);
+  return [{ value: count, label: plural(Math.max(rows.length, total), 'score', 'scores'), valueFirst: true }];
+};
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
 const byRecent = (a, b) => b.id - a.id;
 const byAvgDesc = (a, b) => (((b.averageScore ?? -1)) - ((a.averageScore ?? -1))) || byPersonName(a, b);
@@ -2015,6 +2023,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
     ],
     defaultSort: 'newest',
     filter: { pupil: pupilId },
+    summary: scoresSummary(),
     ...scoreRowWiring({
       pupilName: () => '',
       subjectName: (r) => (subjects.get(r.subject) ? subjects.get(r.subject).name : 'subject'),
@@ -2859,9 +2868,16 @@ async function renderScoresView(params = {}) {
     addStack.after(f);
   }
 
-  function renderScoreList() {
+  let termScoreTotal = 0;
+  let scoreListToken = 0;
+  async function renderScoreList() {
+    const token = ++scoreListToken;
+    const total = (await db.Score.list()).filter(r => inCtx(r, ctxNow())).length;
+    if (token !== scoreListToken) return; // a newer repaint is under way: only the latest draws
+    termScoreTotal = total;
     holder.innerHTML = '';
     holder.appendChild(ctxListFor('Score', {
+      summary: scoresSummary(() => termScoreTotal),
       sorts: [
         { key: 'newest', label: 'Newest', compare: byRecent },
         { key: 'oldest', label: 'Oldest', compare: byOldest },
