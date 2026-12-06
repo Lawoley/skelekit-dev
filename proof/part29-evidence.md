@@ -264,3 +264,5 @@ On every view long enough, the bar stays engaged and, at maximum scroll, sits at
 **Strengthened earlier proof, run.** `proof/part27-c-scroll-heads-height.mjs` at 360px on the fixed tree: 415 passed, 2 failed. Both failures are the ClassRegister `pupil-annual-report` view, which the script cannot reach with this rig's seed ("navigation step failed"); the same two fail identically on the tree at fc63d4a, so they are not caused by this change. The new bar-out assertions passed on every view they apply to.
 
 **Battery.** 77 of 77 suite files exit 0 on the final tree, run sequentially with node.
+
+**Live.** After GitHub Pages served the new `kit/slimbar.js` and `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profiles, real Chromium): 300 passed, 0 failed. Home travel numbers at 360px match the local run (GbeseBook hero 334px, maximum scroll 240, bar not engaged; ClassRegister maximum scroll 0, bar not engaged).
