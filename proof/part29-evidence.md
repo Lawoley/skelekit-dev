@@ -136,3 +136,21 @@ Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in th
 **Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node).
 
 **Live.** After the push, the served `kit/labels.js` and `kit/reports.js` carried the shared rule. The same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in headless Chromium: 9 passed, 0 failed; the Class summary header reads "Date of Birth" and the four differing points against the before-fix enumeration are the same four as locally. GbeseBook headings are unchanged. (The script imports the app and kit modules relative to the page address, so it runs on both the local server and the Pages sub-path.)
+
+## F12 — Score rows open and edit again
+
+Script: `proof/part29-score-row-edit.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed, 360px, light). Screenshots: `proof/part29-shots/p29-f12-*`.
+
+**What changed.** `apps/classregister/app.js` only. One helper, `scoreRowWiring`, gives the Scores view and the student-page Scores section the expand-on-tap row, the ⋮ menu (Edit, Delete) and the kit edit form (`formFor('Score', { record, onSaved, onCancel, onDelete, deleteLabel: 'Delete score' })`). The inline Delete button (`scoreDeleteBtn`) is removed; menu and form Delete both call the existing `confirmRemove`. Tests: `apps/classregister/tests/edit-paths.js` (row-menu edit added, Score delete re-pointed to the menu) and `delete-paths.js` (its Score delete re-pointed to the menu).
+
+**Why the Item 8 shape.** The 2 Dec record (row tap opens the form, in-form Delete) and Item 8 (rows expand on tap, ⋮ menu Edit · Delete, no inline Delete) disagree. Item 8 is the later, owner-directed, whole-kit rule, so it governs; the 2 Dec record was corrected to match. The Subjects list already follows it and is the pattern mirrored. The edit form keeps the quiet "Delete score" the 2 Dec record described.
+
+**Before.** On the pre-fix tree both Score lists passed `renderItem` only. The row tap is a no-op in `kit/forms.js` without `onEdit`, there was no menu, and each row's only action was an inline Delete. Live (HEAD 3001434): synthetic and real clicks opened nothing on either view.
+
+**After.** 25 passed, 0 failed. Scores view: tap expands the row (student, subject, assessment, 34/60); menu reads Edit, Delete (Delete danger, last); Edit opens the form with the record's student, subject, assessment, score and maxScore; saving 34 to 31 keeps the id and the count (942) and the list reads 31/60. Student page: same expansion and menu, the form sits between the "Scores" heading and the list; saving restores 34, the average moves 63.9% to 64.4% and the class summary row reads 64.4%. No inline Delete on any Score row in either view. Menu Delete names the assessment ("Delete "Exam"? …"); declining leaves the count at 942; accepting removes that one score (942 to 941); the in-form Delete score asks the same confirm. The Add Scores roster panel reopens a saved set in place and saves under the same id (7 to 6). The Subject edit form is unchanged.
+
+**Regeneration check.** Not needed: the fix is app code. `git diff --stat -- kit apps/classregister/generated apps/gbesebook` is empty, so no kit, generated or GbeseBook file changed, and Reanimate (which regenerates only `apps/<app>/generated/`) cannot overwrite it.
+
+**Tests.** `edit-paths.js`: 27 of 27 pass. No assertion was weakened or removed.
+
+**Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node). `delete-paths.js` asserted the inline Delete and was re-pointed to the row menu with the same confirm and store assertions.

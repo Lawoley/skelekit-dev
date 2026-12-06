@@ -3,7 +3,7 @@
  *
  * Phase 32 — every record type deletable end to end from where it is
  * viewed, driven through the real UI (jsdom + fake-indexeddb):
- *   (a) a score, from the Scores list;
+ *   (a) a score, from the Scores list row menu;
  *   (b) a subject with no scores, from the Subjects list; a subject WITH
  *       scores is refused in plain words ("This subject has 1 score.
  *       Delete that score first.") — no technical guard text, no
@@ -137,15 +137,15 @@ function resetDialogs(answer) {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = answer;
 }
 
-// (a) A score, deleted from the Scores list (Phase 40: rows carry a direct Delete)
+// (a) A score, deleted from the Scores list row menu (Item 8: no inline Delete on a row)
 {
   await tab('scores');
   await until(() => view.textContent.includes('Quiz'), 'scores list render');
   resetDialogs(true);
-  const delBtn = [...rowFor('Quiz').querySelectorAll('button')]
-    .find(b => b.textContent.trim() === 'Delete');
-  report('(a) The score row carries its own Delete action', !!delBtn);
-  delBtn.click();
+  report('(a) The score row carries no inline Delete',
+    ![...rowFor('Quiz').querySelectorAll('button')].some(b => b.textContent.trim() === 'Delete'));
+  await menuAction(rowFor('Quiz'), 'Delete');
+  report('(a) The score row menu offers Delete', true);
   await until(async () => (await db.Score.list({ pupil: bello })).length === 0, 'score deleted');
   report('(a) Score delete confirm names the assessment',
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Quiz"? This cannot be undone.',

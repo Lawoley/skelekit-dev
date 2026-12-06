@@ -10,8 +10,10 @@
  *       the pupil page and in the class summary;
  *   (b) the pupil page's "Add Scores" door opens the same entry sheet;
  *       entering a CA 1 score there records it against the pupil;
- *   (c) a Score is deleted from its row in the Scores list (confirm names
- *       the assessment);
+ *   (a2) a Score row's menu Edit opens the kit form in edit mode and saves
+ *       the same record; a tapped row expands; no row shows an inline Delete;
+ *   (c) a Score is deleted from its row menu in the Scores list (confirm
+ *       names the assessment; declining changes nothing);
  *   (d) a Subject row opens its edit form; renaming the subject keeps
  *       its scores resolving to it in the Scores list;
  *   (e) tap audit: a Pupils row opens the pupil page; an attendance
@@ -201,6 +203,42 @@ async function openPupil(name) {
     tr.textContent.includes('60') && tr.textContent.includes('B'), tr.textContent);
 }
 
+// (a2) The Scores list row edit: the row menu's Edit opens the kit form in edit mode (Item 8)
+{
+  await tab('scores');
+  await until(() => rowFor('Exam'), 'scores list render');
+  const row = rowFor('Exam');
+  report('(a) No Score row carries an inline Delete',
+    ![...view.querySelectorAll('.sk-list-row')].some(r => [...r.querySelectorAll('button')].some(b => b.textContent.trim() === 'Delete')));
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'score row menu');
+  const items = [...document.querySelectorAll('.sk-row-menu__row')];
+  report('(a) The Score row menu lists Edit then Delete, Delete last',
+    items.map(i => i.textContent.trim()).join(',') === 'Edit,Delete', items.map(i => i.textContent.trim()).join(','));
+  items[0].click();
+  await until(() => view.querySelector('form [data-field="score"] input'), 'score edit form opens');
+  const form = view.querySelector('form');
+  report('(a) The edit form is pre-filled with the score (assessment Exam, 42-turned-36 of 60)',
+    form.querySelector('[data-field="assessment"] input').value === 'Exam' &&
+    form.querySelector('[data-field="score"] input').value === '36' &&
+    form.querySelector('[data-field="maxScore"] input').value === '60');
+  report('(a) The score edit form carries a quiet Delete score', !!btnIn(form, 'Delete score'));
+  const sInput = form.querySelector('[data-field="score"] input');
+  sInput.value = '39';
+  sInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  btnIn(form, 'Save changes').click();
+  await until(async () => (await db.Score.get(score1)).score === 39, 'score saved from the row form');
+  report('(a) The row form saves the same record in place (id kept, one score for her)',
+    (await db.Score.list({ pupil: adaeze })).length === 1);
+  await until(() => rowFor('Exam') && rowFor('Exam').textContent.includes('39/60'), 'list shows 39/60');
+  report('(a) The list follows the row-form edit (39/60)', true);
+  // tapping the row expands it in place
+  rowFor('Exam').firstElementChild.click();
+  await until(() => rowFor('Exam').querySelector('.sk-row-expansion'), 'score row expansion');
+  report('(a) Tapping a Score row expands it with its details',
+    rowFor('Exam').querySelector('.sk-row-expansion').textContent.includes('Assessment: Exam'));
+}
+
 // (b) The pupil page's Add Scores door opens the entry sheet; a CA 1 score lands from there
 {
   await openPupil('Adaeze Obi');
@@ -230,17 +268,21 @@ async function openPupil(name) {
   report('(b) The door leads to the same sheet and the score is recorded with its type basis', true);
 }
 
-// (c) Score deleted from its row in the Scores list
+// (c) Score deleted from its row menu in the Scores list
 {
   await tab('scores');
   await until(() => rowFor('Quiz'), 'scores list render');
+  report('(c) The score row carries no inline Delete',
+    ![...rowFor('Quiz').querySelectorAll('button')].some(b => b.textContent.trim() === 'Delete'));
+  resetDialogs(false);
+  await menuAction(rowFor('Quiz'), 'Delete');
+  await until(() => confirmMessages.length === 1, 'confirm shown');
+  await sleep(150);
+  report('(c) Declining the menu Delete changes nothing', (await db.Score.get(score2)) !== null);
   resetDialogs(true);
-  const delBtn = [...rowFor('Quiz').querySelectorAll('button')]
-    .find(b => b.textContent.trim() === 'Delete');
-  report('(c) The score row carries a direct Delete', !!delBtn);
-  delBtn.click();
-  await until(async () => (await db.Score.get(score2)) === null, 'score deleted from its row');
-  report('(c) Row Delete confirm names the assessment',
+  await menuAction(rowFor('Quiz'), 'Delete');
+  await until(async () => (await db.Score.get(score2)) === null, 'score deleted from its menu');
+  report('(c) Menu Delete confirm names the assessment',
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Quiz"? This cannot be undone.',
     JSON.stringify(confirmMessages));
   report('(c) Score gone, no alert', alerts.length === 0, JSON.stringify(alerts));

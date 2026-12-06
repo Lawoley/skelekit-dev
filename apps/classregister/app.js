@@ -1992,6 +1992,22 @@ async function renderPupilDetailView(pupilId, params = {}) {
 
   const subjects = await subjectMap();
 
+  let scoreFormEl = null;
+  function openScoreForm(record) {
+    if (scoreFormEl) { scoreFormEl.remove(); scoreFormEl = null; }
+    const f = formFor('Score', {
+      record,
+      onSaved: () => navigate('pupil', { pupilId }),
+      onCancel: () => { f.remove(); if (scoreFormEl === f) scoreFormEl = null; },
+      onDelete: async (rec) => {
+        if (await confirmRemove(db.Score, rec, rec.assessment)) navigate('pupil', { pupilId });
+      },
+      deleteLabel: 'Delete score',
+    });
+    scoreFormEl = f;
+    scoreAnchor.prepend(f);
+  }
+
   const scoreList = ctxListFor('Score', {
     sorts: [
       { key: 'newest', label: 'Newest', compare: byRecent },
@@ -1999,6 +2015,12 @@ async function renderPupilDetailView(pupilId, params = {}) {
     ],
     defaultSort: 'newest',
     filter: { pupil: pupilId },
+    ...scoreRowWiring({
+      pupilName: () => '',
+      subjectName: (r) => (subjects.get(r.subject) ? subjects.get(r.subject).name : 'subject'),
+      openForm: openScoreForm,
+      onChanged: () => navigate('pupil', { pupilId }),
+    }),
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const subj = subjects.get(record.subject);
@@ -2007,7 +2029,6 @@ async function renderPupilDetailView(pupilId, params = {}) {
       const scoreLine = el('div', 'money', record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score));
       if (record.auto === true) scoreLine.appendChild(autoSuffix());
       wrapper.appendChild(scoreLine);
-      if (ctxEditable()) wrapper.appendChild(scoreDeleteBtn(record, () => navigate('pupil', { pupilId })));
       return wrapper;
     },
   });
@@ -2495,15 +2516,31 @@ async function renderAttendanceView() {
 // Scores view
 // ---------------------------------------------------------------------------
 
-/** Per-row Delete for one saved score (editable contexts only). */
-function scoreDeleteBtn(record, onDone) {
-  const b = el('button', 'btn-text btn-text-danger', 'Delete');
-  b.type = 'button';
-  b.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (await confirmRemove(db.Score, record, record.assessment)) onDone();
-  });
-  return b;
+/** The Score row's three layers, shared by the Scores view and the student page: tap expands the
+ *  record, the row menu offers Edit and Delete, and Edit opens the kit form in edit mode. */
+function scoreRowWiring({ pupilName, subjectName, openForm, onChanged, onOpen }) {
+  const wiring = {
+    expandContent: (record) => {
+      const box = el('div');
+      const pn = pupilName(record);
+      if (pn) box.appendChild(el('div', null, 'Student: ' + pn));
+      box.appendChild(el('div', null, 'Subject: ' + subjectName(record)));
+      box.appendChild(el('div', null, 'Assessment: ' + record.assessment));
+      const line = el('div', null, 'Score: ' + (record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score)));
+      if (record.auto === true) line.appendChild(autoSuffix());
+      box.appendChild(line);
+      return box;
+    },
+  };
+  if (onOpen) wiring.onOpen = onOpen;
+  if (ctxEditable()) {
+    wiring.rowActions = (record) => [
+      { label: 'Edit', handler: () => openForm(record) },
+      { label: 'Delete', danger: true, handler: async () => { if (await confirmRemove(db.Score, record, record.assessment)) onChanged(); } },
+    ];
+    wiring.onEdit = (record) => openForm(record);
+  }
+  return wiring;
 }
 
 const SCORE_DRAFT_PREFIX = 'skelekit-classregister-scoredraft-';
@@ -2801,6 +2838,27 @@ async function renderScoresView(params = {}) {
   viewEl.appendChild(filterRow);
   viewEl.appendChild(holder);
 
+  let scoreFormEl = null;
+  function refreshAfterScoreChange() {
+    if (scoreFormEl) { scoreFormEl.remove(); scoreFormEl = null; }
+    renderScoreList();
+    if (panel) { togglePanel(false); togglePanel(true); }
+  }
+  function openScoreForm(record) {
+    if (scoreFormEl) { scoreFormEl.remove(); scoreFormEl = null; }
+    if (panel) togglePanel(false);
+    addBtn.textContent = 'Add Scores';
+    const f = formFor('Score', {
+      record,
+      onSaved: refreshAfterScoreChange,
+      onCancel: () => { f.remove(); if (scoreFormEl === f) scoreFormEl = null; },
+      onDelete: async (rec) => { if (await confirmRemove(db.Score, rec, rec.assessment)) refreshAfterScoreChange(); },
+      deleteLabel: 'Delete score',
+    });
+    scoreFormEl = f;
+    addStack.after(f);
+  }
+
   function renderScoreList() {
     holder.innerHTML = '';
     holder.appendChild(ctxListFor('Score', {
@@ -2810,6 +2868,13 @@ async function renderScoresView(params = {}) {
       ],
       defaultSort: 'newest',
       filter: picker.value ? { pupil: Number(picker.value) } : null,
+      ...scoreRowWiring({
+        pupilName: (r) => { const p = pupils.find(x => x.id === r.pupil); return p ? personName(p) : 'Student'; },
+        subjectName: (r) => (subjects.get(r.subject) ? subjects.get(r.subject).name : 'subject'),
+        openForm: openScoreForm,
+        onChanged: refreshAfterScoreChange,
+        onOpen: (r) => navigate('pupil', { pupilId: r.pupil }),
+      }),
       renderItem: (record) => {
         const wrapper = document.createElement('div');
         const pupil = pupils.find(p => p.id === record.pupil);
@@ -2820,7 +2885,6 @@ async function renderScoresView(params = {}) {
         const scoreLine = el('div', 'money', record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score));
         if (record.auto === true) scoreLine.appendChild(autoSuffix());
         wrapper.appendChild(scoreLine);
-        if (ctxEditable()) wrapper.appendChild(scoreDeleteBtn(record, () => { renderScoreList(); if (panel) { togglePanel(false); togglePanel(true); } }));
         return wrapper;
       },
     }));
