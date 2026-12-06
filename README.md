@@ -65,11 +65,7 @@ npm i -D fake-indexeddb
 node apps/gbesebook/tests/balance-invariant.js
 ```
 
-In a browser it runs as-is. Expected output:
-
-```
-BALANCE INVARIANT: PASS — 300 operations, 1806 assertions, 0 mismatches
-```
+In a browser it runs as-is. Expected result: `BALANCE INVARIANT: PASS`, reporting 300 operations, 1806 assertions and 0 mismatches.
 
 ## Folder map
 
