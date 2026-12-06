@@ -1993,3 +1993,5 @@ Colour tokens only. No stored record, computed figure, schema, generated file, b
 - **Suite.** An assertion trio added to each app's `build40.js`, computed from the token values in `kit/shell.css`: the light fill, border and label meet the standard, the hover fill is darker than rest with its label at 4.5:1, and the dark fill meets the same standard. With the previous stylesheet restored the first assertion fails at 1.318:1. No existing assertion pinned the old hex values.
 - **Documents.** Both apps' CHANGELOG.md record the fix. `proof/part29-evidence.md` carries the measured readings. The design spec does not describe the token values and is unchanged.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+- **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new tokens, fresh profiles, both apps, light and dark, 360px): 20 passed, 0 failed. Light fill 1.453:1 in both apps.
+- **Verdict.** Pass.

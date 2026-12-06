@@ -462,3 +462,5 @@ Dark border / page 2.797 and dark label / fill 10.927 in every run. The hover st
 **Regeneration check.** Both apps' `generated/` rebuilt from the schemas in a scratch copy with the kit's parser; the regeneration builder reported 6 of 6 files equal, and the proof passes there (20 of 20).
 
 **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+
+**Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new tokens, fresh profiles): 20 passed, 0 failed; light fill 1.453:1 in both apps.
