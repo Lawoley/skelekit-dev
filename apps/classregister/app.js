@@ -746,7 +746,8 @@ async function buildAnnualPupilReport(pupil, session) {
 async function renderSessionReportView() {
   viewEl.appendChild(viewHeader('Whole Session Report', () => nav.backTo('home'), '← Home'));
   const sessions = (await knownSessions()).sort();
-  let shown = termStamp().session;
+  // The report opens on the session being viewed (ctxNow), which is the open session when none is set.
+  let shown = ctxNow().session;
   const gstate = { subject: 'all', order: 'position' };
   const body = el('div');
   viewEl.appendChild(body);

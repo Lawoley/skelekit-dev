@@ -345,3 +345,23 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 
 **Live.** After GitHub Pages served the new `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 39 passed, 0 failed; dark 15.5:1 and light 17.63:1 in both apps on both surfaces.
+
+
+## F19 — the Whole Session Report opens on the viewing session
+
+**Session the report opens on (360px, fresh profile, 170-student register; `proof/part29-wsr-session.mjs`).**
+
+| State | Before the fix | After the fix |
+|---|---|---|
+| No viewing session (2026/2027 open) | Whole Session Report — 2026/2027 (so far) | Whole Session Report — 2026/2027 (so far) |
+| 2027/2028 open, 2026/2027 viewed (Scores reads "First Term · 2026/2027 — past session, viewing only", 942 scores, no Add Scores) | Whole Session Report — 2027/2028 (so far), empty, no Johnson Abioye | Whole Session Report — 2026/2027, no "(so far)", Johnson Abioye and the saved scores |
+
+**Picker.** The report's own Session picker switches to 2027/2028 and back to 2026/2027 after the fix, as before it.
+
+**Proof.** Previous commit (scratch copy): 16 passed, 4 failed (the four checks on the viewing-session report). Fixed tree: 20 passed, 0 failed; no page errors. Screenshots: `proof/part29-shots/p29-f19-*.png`.
+
+**Suite.** No assertion added; no existing suite file exercises this view and a source-text check would be brittle.
+
+**Regeneration check.** 6 of 6 on the final tree (the fix is hand-written wiring; `generated/` unchanged).
+
+**Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
