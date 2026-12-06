@@ -189,6 +189,8 @@ const payloadV2 = { app: 'gbesebook', version: 3, data: { Customer: [{ firstName
   const css = readFileSync(join(repoRoot, 'kit', 'shell.css'), 'utf8');
   const themeBlocks = css.split('--color-border-strong').length - 1;
   report('the strong border token is defined for base, dark and system-dark themes', themeBlocks >= 3, String(themeBlocks));
+  report('the picture pencil sets its own theme-aware colour (its icon draws with currentColor)',
+    /\.sk-picture-edit\s*\{[^}]*\bcolor:\s*var\(--color-text\)/.test(css));
   const btnRule = css.match(/\.btn \{[^}]*\}/)[0];
   report('the Secondary button renders on the strengthened fill with the strong border',
     btnRule.includes('var(--color-btn2-bg)') && btnRule.includes('var(--color-border-strong)'), btnRule.slice(0, 140));

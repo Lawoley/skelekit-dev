@@ -317,3 +317,29 @@ Previous commit: 10 passed, 8 failed (the print copy there has three cells of 26
 
 
 **Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 18 passed, 0 failed. Readings: "Annual Average: 60.7%", "B — Very Good", "39th in class", then the attendance and promotion cells; no totals value contains " · "; print media shows five cells of 157 to 158px in one row.
+
+## F18 — the picture pencil reads in dark theme
+
+**Mechanism checked in source.** `.sk-picture-edit` (`kit/shell.css`) set a surface background, border and shadow but no `color`. The pencil icon strokes with `currentColor` (`PENCIL_SVG` in `kit/profile.js` and `kit/record-picture.js`). A `button` does not inherit `color`, and no `color-scheme` is set, so the button took the browser default, black, in both themes. Light theme hid the fault (black on white); dark theme exposed it (black on the dark surface token).
+
+**Fix.** One declaration in the kit: `color: var(--color-text)` on `.sk-picture-edit`. No per-app change, no change to size, position, behaviour or the light-theme look.
+
+**Proof, `proof/part29-pencil-dark.mjs`.** Real Chromium at 360px, fresh profile per run, both apps, both themes; seeds restored through Settings and polled to completion (138 customers and 196 entries; 170 students, 6 subjects, 360 attendance rows, 942 scores). Screenshots: `proof/part29-shots/p29-f18-*.png`.
+
+| Pencil stroke on its own button background | Previous commit (00a48cb, scratch copy) | Fixed tree |
+|---|---|---|
+| Dark, setup screen, GbeseBook | rgb(0, 0, 0) on rgb(22, 29, 38): 1.24:1 | rgb(242, 245, 248): 15.5:1 |
+| Dark, customer page, GbeseBook | 1.24:1 | 15.5:1 |
+| Dark, setup screen, ClassRegister | 1.24:1 | 15.5:1 |
+| Dark, student page, ClassRegister | 1.24:1 | 15.5:1 |
+| Light, all four surfaces | rgb(0, 0, 0) on white: 21:1 | rgb(22, 25, 29) on white: 17.63:1 |
+
+The pencil menu opens from the button in every case (inside the viewport on the setup screen), and there are no page errors. Previous commit: 33 passed, 6 failed (the four dark contrast checks and the two sweep checks). Fixed tree: 39 passed, 0 failed.
+
+**Sibling sweep.** Icon-only controls on the screens visited (setup, Home, disc menu, Settings, a list, a detail page, the Add Entries and Add Scores forms) in both themes: the row ⋮ menu button (6.3:1 light, 7.96:1 dark), the invoice line ✕ (5.44:1 light, 5.68:1 dark), the header profile disc (translucent white on the hero gradient, judged on screenshots) and the pencil. A second check for any visible button, input, link or select drawing in default black in dark theme found none after the fix. Native checkboxes and radios are excluded because they draw their own white box (checked on a screenshot of Settings). The `currentColor` grep of `kit/` finds only the pencil, the person icon and the Home route icons, which sit in elements that set their own colour. No second control shared the fault.
+
+**Suite.** One stylesheet-rule assertion added to each app's `build40.js` (fails without the fix, passes with it: 35 of 35 and 22 of 22). A computed-colour assertion cannot run in jsdom, so the browser proof carries the contrast claim.
+
+**Regeneration check.** Scratch copy of the fixed tree with both apps' `generated/schema.js` deleted and rebuilt from the schema files with `parseSchema` (equal to the committed files apart from the order of two top-level keys); `db.js` and `forms.js` unchanged. The proof against it: 39 passed, 0 failed.
+
+**Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.

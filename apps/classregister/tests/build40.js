@@ -102,6 +102,8 @@ const { createDrive } = await import('../../../kit/drive.js');
   report('draft attendance marks have their own visual treatment', css.includes('.sk-toggle-draft'));
   report('the picture pencil + menu + viewer styles exist',
     css.includes('.sk-picture-edit') && css.includes('.sk-picture-menu') && css.includes('.sk-picture-viewer'));
+  report('the picture pencil sets its own theme-aware colour (its icon draws with currentColor)',
+    /\.sk-picture-edit\s*\{[^}]*\bcolor:\s*var\(--color-text\)/.test(css));
 }
 
 localStorage.setItem('skelekit-classregister-profile', JSON.stringify({
