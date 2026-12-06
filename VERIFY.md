@@ -1977,5 +1977,5 @@ Backup behaviour only. No stored record, computed figure, schema, generated file
 - **Regeneration check.** A scratch copy of the fixed tree had both apps' `generated/` folders deleted and rebuilt from the schema files with `parseSchema`. Each rebuilt `schema.js` is deep-equal to the committed one, and `db.js` and `forms.js` are identical. The same proof passed on that copy: 12 passed, 0 failed. The fix lives in kit/, which Reanimate never touches.
 - **Documents.** Both apps' CHANGELOG.md record the fix. `proof/part29-evidence.md` carries the measured readings. The design spec does not describe the silent route and is unchanged.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
-- **Live.** LIVE_PLACEHOLDER
+- **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served kit/drive.js and kit/autobackup.js carrying the fix, fresh profiles, both apps): 12 passed, 0 failed, with zero windows opened in either app.
 - **Verdict.** Pass.

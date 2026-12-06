@@ -433,7 +433,7 @@ Script: `proof/part29-silent-drive-window.mjs` (AUDIT_RIG as in the other Part 2
 | Previous commit (scratch copy at 136190f) | 10 passed, 2 failed | GbeseBook 2, ClassRegister 2, all to accounts.google.com, carrying each app's own client ID |
 | Fixed tree (local serve) | 12 passed, 0 failed | 0 and 0 |
 | Fixed tree, apps regenerated from schema in a scratch copy | 12 passed, 0 failed | 0 and 0 |
-LIVE_ROW
+| Published build (https://lawoley.github.io/skelekit-dev/, after the push) | 12 passed, 0 failed | 0 and 0 |
 
 Checks per app: (a) off by default at 18:00; (b) on and due with an empty book: no window, no stamp, no prompt; (c) on and due with one record, reload: zero windows, "Back up now" prompt reading "Today’s backup has not run. Google needs you to sign in.", no stamp; (d) no page errors.
 
