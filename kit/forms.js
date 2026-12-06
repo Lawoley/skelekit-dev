@@ -14,6 +14,7 @@
 import { formatMoney as moneyFormatMoney } from './money.js';
 import { registerDirtyCheck } from './nav.js';
 import { composePersonName } from './person.js';
+import { humanLabel } from './labels.js';
 import { statStrip } from './structured.js';
 
 /** True when an entity carries both a firstName and a lastName field */
@@ -43,20 +44,6 @@ function formatDate(value) {
 /** Today as YYYY-MM-DD */
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
-}
-
-/** Small words that stay lowercase in a Title Case label, unless they are the first word */
-const LABEL_SMALL_WORDS = new Set(['of', 'and', 'the', 'for', 'to', 'in', 'on', 'at', 'by', 'with', 'from', 'per', 'a', 'an']);
-
-/** Human label for a field name: camelCase → Title Case words, e.g. fullName → "Full Name", admissionNo → "Admission No", dateOfBirth → "Date of Birth" */
-function humanLabel(name) {
-  return String(name)
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map((w, i) => (i > 0 && LABEL_SMALL_WORDS.has(w.toLowerCase())) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
 }
 
 /**

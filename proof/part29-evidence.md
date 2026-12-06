@@ -116,3 +116,21 @@ Script: `proof/part29-date-of-birth.mjs` (AUDIT_RIG and AUDIT_REPO as in the oth
 **Tests.** `apps/classregister/tests/add-several.js` gains a label case: the rendered Add Student label for `dateOfBirth` is exactly "Date of Birth" (fails on the tree before the fix), the other labels keep their names, and a missing First Name still refuses with `"First Name" is required`. 18 of 18 pass. No existing assertion needed changing; none hardcoded the old casing.
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree.
+
+## F11 — report column headings say "Date of Birth" too
+
+Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the GbeseBook rich seed). Screenshots: `proof/part29-shots/p29-f11-*`.
+
+**What changed.** New `kit/labels.js` holds the small-word list and `humanLabel` once; `kit/forms.js` and `kit/reports.js` import it, and their private copies are removed. `dateOfBirth` renders "Date of Birth" in report headings; a leading small word is still capitalised. Schemas, `generated/` output and the hand-written "Date of Birth" lines are untouched. No second word-by-word labeller exists (other `toUpperCase` sites are initials and first-letter caps; `kit/lock.js` capitalises a slug as the lock screen's fallback name).
+
+**Scope finding.** The ClassRegister Summary page draws its own four-column table; the engine's Class summary table (`renderReport('classSummary')`, nine stored fields plus three computed) is called by no shipped view. The proof renders it in the page with the shipped modules. No shipped screen showed "Date Of Birth", so this is a kit defect that any app rendering that report would show.
+
+**Before.** Class summary header: First Name, Last Name, Gender, Admission No, Email, Date Of Birth, Guardian Name, Guardian Phone, Notes, Attendance Percent, Average Score, Grade Band (two proof checks fail on the pre-fix tree).
+
+**After.** 9 passed, 0 failed (360px, light, local build): the Class summary header contains "Date of Birth" and no "Date Of Birth" appears in the report; the Add Student form label reads "Date of Birth"; `ofTheMonth` renders "Of the Month"; of 121 heading points across all five reports of both apps, exactly four differ, all in the ClassRegister Class summary and all "Date Of Birth" to "Date of Birth" (rendered header, data column label, header text and the wrong-case flag true to false); the Summary and Reports views the apps draw keep their headings.
+
+**Regeneration check.** Scratch copy at `/tmp/p29regen`: `apps/classregister/generated/` deleted and rebuilt (`schema.js` from `parseSchema`; `db.js` and `forms.js` identical to the committed files). `schema.js` is deeply equal to the committed one (key order aside). The proof against the scratch copy passed, the Class summary header reading "Date of Birth".
+
+**Tests.** `apps/classregister/tests/add-several.js` gains two report-heading assertions (the Class summary header for `dateOfBirth` is exactly "Date of Birth", failing on the tree before the fix; the other headers keep their names). 20 of 20 pass. No assertion was weakened or removed.
+
+**Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node).

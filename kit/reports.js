@@ -18,6 +18,7 @@
 
 import { formatMoney as moneyFormatMoney, currencySymbol } from './money.js';
 import { composePersonName } from './person.js';
+import { humanLabel } from './labels.js';
 import { createListCap } from './listcap.js';
 
 function hasSplitNames(entityDef) {
@@ -129,17 +130,6 @@ function pluralize(title) {
   if (/y$/i.test(title)) return title.slice(0, -1) + 'ies';
   if (/(s|x|z|ch|sh)$/i.test(title)) return title + 'es';
   return title + 's';
-}
-
-/** Human label for a field name: camelCase → Title Case words, e.g. fullName → "Full Name", admissionNo → "Admission No" */
-function humanLabel(name) {
-  return String(name)
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
 }
 
 // ---------------------------------------------------------------------------
