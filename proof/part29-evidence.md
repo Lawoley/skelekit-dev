@@ -194,3 +194,35 @@ Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact 
 **Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, sequentially).
 
 **Live.** `curl` of `https://lawoley.github.io/skelekit-dev/apps/gbesebook/generated/schema.js` and `.../apps/classregister/generated/schema.js` is byte-identical (`cmp`) to the local files.
+
+## F14 — the first load is precached in full (6 Dec 2026)
+
+**What changed.** `kit/sw-shell.js` (new, a classic script loaded with `importScripts`) gives each service worker an install step that fetches the shell files and `app.js`, reads the import statements of every JavaScript file it fetches, follows relative imports until none remain, and stores each response; one failed fetch fails the whole install. Both `sw.js` files now list only the non-module shell files (`./`, `index.html`, manifest, icon, `kit/shell.css`) and name `./app.js` as the entry. The cache names move from `gbesebook-shell-v2` and `classregister-shell-v2` to `-v3`. The fetch handler, `activate`, `skipWaiting` and `clients.claim` are untouched; no generated file, schema or `app.js` changed.
+
+**Why this mechanism.** A list derived from the import graph cannot drift, and the shared script keeps the two service workers from carrying two copies of the logic. A hand-kept list in both files was the fallback and was not needed. Cost: the install fetches each file with `cache: 'reload'` and reads JavaScript files as text, once per install.
+
+**Graph check against the brief.** Walking static imports from each `app.js` gives 31 files per app: `app.js`, `config.js`, three generated files, 25 kit modules and `kit/vendor/dexie.mjs`. The brief's list of 18 missing modules was short by five: `apps/<app>/config.js` and the kit modules `fit`, `labels`, `restore-entry` and `slimbar` were also absent before the fix (23 missing in all). `kit/schema.js` was in the old shell list but no app imports it, so it is no longer cached. No dynamic `import()` exists; the walker handles a literal one anyway.
+
+**Cache listing, first online load.**
+- Before (14 entries per app): `./`, `app.js`, `generated/{db,forms,schema}.js`, `icon.svg`, `index.html`, `manifest.webmanifest`, `kit/{db,forms,reports,schema}.js`, `kit/shell.css`, `kit/vendor/dexie.mjs`.
+- After (36 entries per app): the 31 graph files plus `./`, `index.html`, `manifest.webmanifest`, `icon.svg` and `kit/shell.css`.
+
+**Proof, `proof/part29-offline-first-load.mjs`** (real Chromium, 360px, fresh profile for each of a and b, c, d; the scratch copy of the previous commit was served with `Cache-Control: max-age=600`, as Pages does).
+- Note on method: check c has its own profile, because an offline reload served from the HTTP cache makes the worker's runtime cache store those files, which would hide the gap. An earlier version of the script that ran c after b passed on the old tree, which is why the checks are separated.
+
+| Check | Old tree, gbesebook | Old tree, classregister | Fixed tree (local), both apps |
+|---|---|---|---|
+| a. cache holds the whole graph | FAIL, 23 of 31 missing | FAIL, 23 of 31 missing | PASS, 0 missing |
+| b. offline straight after first load | PASS | PASS | PASS, 0 errors |
+| c. offline, HTTP cache cleared | FAIL, not booted, 19 failed module requests | FAIL, not booted, 18 failed module requests | PASS, 0 errors |
+| d. second online load, then offline | PASS | PASS | PASS, 0 errors |
+
+Fixed tree: 14 of 14. Screenshots: `proof/part29-shots/p29-f14-*`.
+
+**Suite.** `apps/gbesebook/tests/sw-shell-graph.js` and `apps/classregister/tests/sw-shell-graph.js`, 11 assertions each, running the real `sw.js` in Node and diffing its cache against an independent walk of the files. The gbesebook file run against the previous commit's `sw.js` fails (5 failing lines). Nothing was weakened.
+
+**Regeneration check.** Scratch copy with `apps/classregister/generated/` deleted and `schema.js` rebuilt from the schema's YAML block by `parseSchema` (`db.js` and `forms.js` unchanged). The regenerated app passes check a to d (14 of 14 over both apps in that copy), plus `sw-shell-graph.js` (11 of 11) and `fresh-boot.js` (10 of 10). The rebuilt `schema.js` differs from the committed one only in the order of the top-level `reports` and `profile` keys.
+
+**Battery.** 77 of 77 suite files exit 0 on the final tree (75 baseline plus the two new suites), run sequentially with node.
+
+**Observation.** In the offline screenshots the header indicator still reads "Online". Playwright's offline emulation blocks requests (check c fails on the old tree), but it does not change the indicator's reading in this headless build. The indicator is outside this change.

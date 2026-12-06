@@ -111,6 +111,7 @@ build date. A contents list follows.
 - [Score rows open and edit again (ClassRegister) — 6 Dec 2026](#score-rows-open-and-edit-again-classregister--6-dec-2026)
 - [Report column headings say "Date of Birth" too (kit level; both apps) — 6 Dec 2026](#report-column-headings-say-date-of-birth-too-kit-level-both-apps--6-dec-2026)
 - [The uniqueness check is atomic (kit level; both apps) — 6 Dec 2026](#the-uniqueness-check-is-atomic-kit-level-both-apps--6-dec-2026)
+- [The first load is precached in full (kit level; both apps) — 6 Dec 2026](#the-first-load-is-precached-in-full-kit-level-both-apps--6-dec-2026)
 
 Addendum 2 Dec 2026: the two items deferred by the 29 Nov credit stop (below)
 were completed in Kiro sessions once the credits landed (50 December plan
@@ -288,6 +289,15 @@ the delete experience section below.
   this reviewer (headless DOM + static audit only). The claim rests on the
   audit, the cache-list completeness and the SW design (shell cached, data only
   in IndexedDB).
+- Update (6 Dec 2026, real browser, first-load precache): the two earlier
+  bullets about a 14-entry cache per app described the shell as first built.
+  A live check found that the first load cached only 14 of the 37 files an app
+  needs, so offline use after a first visit depended on the browser's own
+  ten-minute copies until a second visit. The service worker now precaches the
+  whole static module graph at install (cache `<app>-shell-v3`), and a real
+  Chromium run proves offline boots with the browser's copies cleared. The
+  claim now holds from the first load, durably. Evidence and mechanism: "The
+  first load is precached in full" below.
 
 ## Schema-first integrity
 
@@ -1823,4 +1833,18 @@ This record covers one piece of work delivered in three commits on 5 Dec 2026: d
 - **Rig evidence (real headless Chromium at 360px, light, 170-student register restored through Settings; `proof/part29-attendance-race.mjs`).** Before the fix, on a copy of the previous commit: two same-tick adds both fulfilled and 2 rows were stored; two same-tick colliding updates both fulfilled and 2 rows sat on the target date. After the fix: the adds give one fulfilled and one rejected with the uniqueness message, 1 row stored; the updates give one winner and one rejection, 1 row on the target date and the loser left on its own date; the five sequential controls pass; driving the real Save Attendance button twice settles at exactly 170 rows, counts 170 present, 0 absent, 0 unmarked, no alert, "All marks saved." (about 3.0 s). 15 passed, 0 failed.
 - **Suite.** New `apps/classregister/tests/uniqueness-race.js` (14 assertions: concurrent duplicate add, concurrent colliding update, a burst of 12 students each added twice, and the sequential controls). Against the previous commit it fails 9 of 14 (the concurrent assertions, one row too many each time); on the fixed tree it passes 14 of 14. No existing assertion was changed. Battery: all 75 suite files of both apps exit 0 on the final tree.
 - **Documents.** The ClassRegister CHANGELOG.md records the fix; `proof/part29-evidence.md` carries the measured results. GbeseBook renders nothing differently, so its CHANGELOG is unchanged.
+- **Verdict.** Pass.
+
+## The first load is precached in full (kit level; both apps) — 6 Dec 2026
+
+- **The gap as found.** After a first online load of either hosted app, the service-worker cache held only the 14 files in its shell list. The static import graph of each app has 31 files, so 23 were absent from the cache: the app's `config.js` and 22 kit modules (`actions`, `autobackup`, `backup`, `drive`, `fit`, `home`, `labels`, `listcap`, `lock`, `money`, `nav`, `pagehead`, `person`, `printdoc`, `printnow`, `profile`, `record-picture`, `restore-entry`, `settings`, `slimbar`, `structured`, `theme`). The service worker registers at the end of `app.js`, so the first load fetched its modules before any worker controlled the page, and the shell list named only 6 of the kit files the graph needs. (The shell list also named `kit/schema.js`, which no app imports; it was cached without being needed.)
+- **Why it looked fine.** The apps booted offline straight after a first load (8 of 8 live checks, 0 errors) because Chromium served the missing modules from its HTTP cache, and Pages serves them with `Cache-Control: max-age=600` (checked with `curl -I`). Once that window passed, an offline reload had no source for them: the worker's fetch handler finds nothing in its cache and the module graph fails. A second online load completed the cache (37 entries), so the defect lived only between a first visit and a second.
+- **The fix and its mechanism.** A new classic script, `kit/sw-shell.js`, is loaded by each `sw.js` with `importScripts`. At install it fetches the shell files (page, manifest, icon, stylesheet) and `app.js`, reads the import statements of every JavaScript file it fetches, and follows relative imports until the graph is exhausted, storing each response. The list is derived from the code, so a future kit module needs no edit to either service worker and the two apps cannot drift. Install is all or nothing: one file that cannot be fetched fails the whole install, as `cache.addAll` did. Fetches use `cache: 'reload'` so the cache holds one consistent release. The cache name moves from `<app>-shell-v2` to `<app>-shell-v3`, and `activate` deletes the older cache, so existing installs receive the full cache through the normal update path.
+- **Unchanged.** Fetching stays network-first with the cache as the offline fallback; only same-origin OK GET responses are cached; `skipWaiting` and `clients.claim` stay; record data lives in IndexedDB and is never cached. No generated file, schema or `app.js` changed.
+- **Regeneration check.** The fix is kit and app-shell code, not generated output. A scratch copy of the tree had `apps/classregister/generated/` deleted and `schema.js` rebuilt from the YAML block of `schemas/classregister.schema.md` with the kit's own parser (deep-equal to the committed file apart from the order of two top-level keys; `db.js` and `forms.js` are thin and unchanged). The regenerated app passed all four browser checks below and the new suite there.
+- **Rig evidence (`proof/part29-offline-first-load.mjs`; real Chromium at 360px; a fresh profile for each of checks a and b, c and d).** Check a: after a first online load the cache holds every file of the import graph, enumerated from the served files and diffed against the cache listing. Check b: offline reload straight after the first load boots with 0 errors. Check c: after the first load the HTTP cache is cleared with the Chrome DevTools Protocol (`Network.clearBrowserCache`) while Cache Storage is left alone, the browser goes offline and reloads, and the app boots with 0 errors; this simulates the ten-minutes-later case. Check d: a second online load boots, then an offline reload boots with 0 errors.
+  - Before the fix (a scratch copy at the previous commit, served with `max-age=600` like Pages): for both apps the cache held 14 entries with 23 of 31 graph files missing (check a fails), check b passes on the browser's copies, and check c fails (the app does not boot; 18 or 19 module requests fail), while check d passes. After the fix: 14 of 14 pass locally, the cache holds 36 entries (31 graph files plus the page, `./`, manifest, icon and stylesheet).
+  - Screenshots are in `proof/part29-shots/` with the prefix `p29-f14-`.
+- **Suite.** New `apps/gbesebook/tests/sw-shell-graph.js` and `apps/classregister/tests/sw-shell-graph.js` (11 assertions each). Each runs the real `sw.js` and `kit/sw-shell.js` in Node against the files on disc, fires install, and diffs the stored files against an import graph walked independently from `app.js`; it also checks the v3 name, that nothing outside the shell and graph is cached, that one unfetchable module fails the whole install, and the fetch handler's behaviour (non-GET ignored, cross-origin not cached, cache served offline). Against the previous commit's `sw.js` the suite fails; no existing assertion was changed.
+- **Documents.** Both CHANGELOG.md files record the fix; README.md and the design spec describe the install precache; `proof/part29-evidence.md` carries the cache listings and the measured results.
 - **Verdict.** Pass.

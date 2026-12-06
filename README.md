@@ -40,7 +40,7 @@ Then open:
 - http://localhost:8000/apps/gbesebook/
 - http://localhost:8000/apps/classregister/
 
-Any static file server works. After first load, the apps keep working without internet: the service worker serves the cached app shell and the records live in IndexedDB.
+Any static file server works. After first load, the apps keep working without internet: on install the service worker caches the page, the stylesheet and every module the app imports (it reads the module list from the import statements), and the records live in IndexedDB.
 
 ## How it works
 

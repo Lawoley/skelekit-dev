@@ -102,7 +102,7 @@ Field definition keys: `name`, `type` (text | phone | number | money | date | bo
 ## App shell design
 
 - Each app's `index.html` loads `kit/shell.css`, shows a header with the app title and a permanent **offline indicator** (green "Online" / amber "Offline — records are saved in this browser."). Navigation is hub-and-spoke: Home is the only root and the hub, every section (each entity list, the reports) is a spoke reached from Home's rows, and every section carries a "← Home" return at its top (design rule 24). There is no tab bar.
-- `sw.js` caches the app shell and kit files on install; data is never cached (it lives in IndexedDB).
+- `sw.js` caches the app shell on install: the page, manifest, icon and stylesheet, plus every module the app reaches through its static imports. `kit/sw-shell.js` (loaded with `importScripts`) follows the import statements from `app.js`, so the cached list is derived from the code and a new kit module needs no edit to either service worker. The cache name carries a version (`<app>-shell-v3`); changing it makes `activate` delete the older cache. Fetching stays network-first with the cache as the offline fallback. Data is never cached (it lives in IndexedDB).
 
 ## The Reanimate hook (design summary — full design in `.kiro/hooks/reanimate.md`)
 

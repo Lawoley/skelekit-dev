@@ -1,30 +1,27 @@
 // GbeseBook service worker — caches the app shell only.
 // Record data lives in IndexedDB and is NEVER cached here.
 
-const CACHE = 'gbesebook-shell-v2';
+const CACHE = 'gbesebook-shell-v3';
 
 // Paths are relative to the service worker's location (apps/gbesebook/)
+importScripts('../../kit/sw-shell.js');
+
+// The files that are not modules. Every module the app imports, directly or through
+// the kit, is found by following the import statements from ENTRY (kit/sw-shell.js),
+// so this list never needs a kit module added to it.
 const SHELL = [
   './',
   './index.html',
-  './app.js',
-  './generated/schema.js',
-  './generated/db.js',
-  './generated/forms.js',
   './manifest.webmanifest',
   './icon.svg',
-  '../../kit/schema.js',
-  '../../kit/db.js',
-  '../../kit/forms.js',
-  '../../kit/reports.js',
   '../../kit/shell.css',
-  '../../kit/vendor/dexie.mjs',
 ];
+const ENTRY = './app.js';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      .then((cache) => self.skPrecacheShell(cache, SHELL, ENTRY))
       .then(() => self.skipWaiting())
   );
 });
