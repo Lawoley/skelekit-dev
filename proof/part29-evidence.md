@@ -226,3 +226,5 @@ Fixed tree: 14 of 14. Screenshots: `proof/part29-shots/p29-f14-*`.
 **Battery.** 77 of 77 suite files exit 0 on the final tree (75 baseline plus the two new suites), run sequentially with node.
 
 **Observation.** In the offline screenshots the header indicator still reads "Online". Playwright's offline emulation blocks requests (check c fails on the old tree), but it does not change the indicator's reading in this headless build. The indicator is outside this change.
+
+**Live.** After GitHub Pages served the new build (`sw.js` of both apps showing the `-v3` cache name and `importScripts('../../kit/sw-shell.js')`; `kit/sw-shell.js` returning 200), the same proof ran against https://lawoley.github.io/skelekit-dev/ at 360px in real Chromium through the forwarder: 14 passed, 0 failed. Both apps cached 36 entries after the first load with 0 of 31 graph files missing, and check c (HTTP cache cleared, offline) booted with 0 errors. The screenshots in `proof/part29-shots/p29-f14-*` are from this live run.
