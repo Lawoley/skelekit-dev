@@ -396,3 +396,26 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
 
 **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, served shell.css carrying the new rules, fresh profiles, seeds restored and polled): 62 passed, 0 failed.
+
+## F21: print returns to light on a dark device too (kit level; both apps)
+
+**Token readings under print-media emulation (`proof/part29-print-light-reset.mjs`; `--color-text`, `--color-bg`, `--color-surface`, `--color-accent-tint`, `--color-border-strong`; identical in GbeseBook and ClassRegister).**
+
+| Theme, device | Before the fix | After the fix |
+|---|---|---|
+| Light, light or dark device | #000000, #FFFFFF, #FFFFFF, #E6F7EE, #8CA1B3 | same |
+| Dark, light or dark device | #000000, #FFFFFF, #FFFFFF, #123324, #4A5D72 | #000000, #FFFFFF, #FFFFFF, #E6F7EE, #8CA1B3 |
+| Follow device, dark device | #F2F5F8, #0C1117, #161D26, #123324, #4A5D72 | #000000, #FFFFFF, #FFFFFF, #E6F7EE, #8CA1B3 |
+| Follow device, light device | #000000, #FFFFFF, #FFFFFF, #E6F7EE, #8CA1B3 | same |
+
+**Token-styled probe (colour from `var(--color-text)` on `var(--color-surface)`).** Before the fix with Follow device on a dark device: rgb(242, 245, 248) on rgb(22, 29, 38), near-white text. After the fix: dark text on white in every combination.
+
+**Screen media.** Unchanged in all twelve combinations: dark tokens where Dark is chosen or Follow device sits on a dark device, the same light tokens otherwise.
+
+**Proof.** Previous commit (scratch copy): 33 passed, 8 failed. Fixed tree: 41 passed, 0 failed; no page errors. The probe is a small element added to the page, styled only from the tokens, standing in for the totals figures and table cells; no seed data was needed.
+
+**Suite.** One stylesheet-rule assertion added to each app's `build40.js` (fails without the fix, passes with it: 37 of 37 and 24 of 24).
+
+**Regeneration check.** Scratch copy of the fixed tree with both apps' `generated/schema.js` deleted and rebuilt from the schema files with `parseSchema` (equal to the committed files, ignoring key order); the proof against it: 41 passed, 0 failed.
+
+**Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.

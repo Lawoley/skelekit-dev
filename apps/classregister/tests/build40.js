@@ -107,6 +107,10 @@ const { createDrive } = await import('../../../kit/drive.js');
   report('the section switch narrows its labels below 360px so the bold current label stays whole',
     /@media \(max-width: 359px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.75rem/.test(css) &&
     /@media \(max-width: 400px\)\s*\{\s*\.sk-section-switch__option\s*\{[^}]*font-size:\s*\.85rem/.test(css));
+  const printReset = (css.match(/@media print \{[^{]*(?:\/\*[\s\S]*?\*\/)?\s*:root:root\s*\{([^}]*)\}/) || [])[1] || '';
+  report('the print light reset outranks the device-dark token block and resets the totals band and strong border too',
+    printReset.includes('--color-accent-tint: #E6F7EE') && printReset.includes('--color-border-strong: #8CA1B3') &&
+    printReset.includes('--color-text: #000000') && printReset.includes('--color-bg: #FFFFFF'), printReset.slice(0, 80));
 }
 
 localStorage.setItem('skelekit-classregister-profile', JSON.stringify({

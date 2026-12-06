@@ -1268,12 +1268,24 @@ p + p { margin-top: var(--space-3); }
 .sk-pd-totals__value { font-weight: 700; color: var(--color-text); }
 
 @media print {
-  /* Light reset — a dark-themed device still prints light */
-  :root {
+  /* Light reset — a dark theme, explicit or followed from the device, still prints light.
+     `:root:root` has the same specificity as the device-dark block `:root:not([data-theme])` and
+     outranks `[data-theme="dark"]`; it comes later in the file, so it wins over both. The last line
+     returns the tokens the print surfaces draw from (totals band, edges, accent, status colours)
+     to their light-theme values. */
+  :root:root {
     --color-bg: #FFFFFF; --color-surface: #FFFFFF; --color-surface-raised: #FFFFFF;
     --color-text: #000000; --color-text-secondary: #333333;
     --color-border: #999999; --color-border-subtle: #BBBBBB;
     --color-fill: #FFFFFF; --color-tint: #FFFFFF; --color-tint-strong: #EEEEEE;
+    --color-border-strong: #8CA1B3; --color-accent-tint: #E6F7EE;
+    --color-accent: #00A651; --color-accent-dark: #007A3D; --color-accent-deeper: #005C2E;
+    --color-text-disabled: #98A2AC;
+    --color-offline: #9A5700; --color-offline-bg: #FFF3E0; --color-offline-border: #F5C07A;
+    --color-warn: #A05000; --color-warn-bg: #FFF3E0; --color-warn-border: #F5C07A;
+    --color-danger: #C0392B; --color-danger-dark: #922B21; --color-danger-bg: #FDECEA; --color-danger-border: #E8A39E;
+    --color-btn2-bg: #C7D5E1; --color-btn2-bg-hover: #B7C9D9; --color-btn-primary-border: #12181F;
+    --color-ink-btn: #12181F; --color-ink-btn-2: #1E2732;
   }
 
   .app-header,
