@@ -365,3 +365,5 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 **Regeneration check.** 6 of 6 on the final tree (the fix is hand-written wiring; `generated/` unchanged).
 
 **Battery.** 78 of 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
+
+**Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 20 passed, 0 failed, with the same readings.

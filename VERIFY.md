@@ -1928,4 +1928,5 @@ One line in `apps/classregister/app.js` changed. No stored record, computed figu
 - **Regeneration check.** The regeneration check on the final tree passes 6 of 6: `db.js` and `forms.js` are byte-identical for both apps, and each `schema.js` equals the parsed schema.
 - **Documents.** The ClassRegister CHANGELOG.md records the fix. The design spec does not describe the report's initial session and is unchanged. `proof/part29-evidence.md` carries the readings.
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node.
-- **Verdict.** Pass on the local build; the live check follows the push.
+- **Live.** After GitHub Pages served the new `apps/classregister/app.js`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profile, real Chromium at 360px): 20 passed, 0 failed, with the same readings.
+- **Verdict.** Pass.
