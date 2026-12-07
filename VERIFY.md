@@ -2028,3 +2028,7 @@ At the owner's direction, the credit-ledger app is renamed Konto throughout the 
 - **Google unchanged.** The Google Cloud project and the OAuth client for this app stay exactly as they are, the client ID in `apps/konto/config.js` is unchanged, and the origin is unchanged.
 - **Grep gate.** A case-insensitive grep for the earlier name, in its spaced and unspaced forms, over the whole working tree excluding `.git` returns zero hits. The same holds for the earlier name's stem in any casing, and no filename in the tree carries the earlier name apart from the redirect directory itself.
 - **Documents.** The README, the showcase copy, the kit documentation, the schema document and `apps/konto/CHANGELOG.md` carry the new name, with a dated rename entry in the changelog. ClassRegister is unchanged apart from references to this app.
+
+- **Battery.** All 78 suite files of both apps (Konto 44, ClassRegister 34) exit 0 on the renamed tree, run sequentially with node from the repository root.
+- **Live.** Live check on the pushed build (https://lawoley.github.io/skelekit-dev/, fresh profiles): Konto loads under its new name, a seed book restores with its balance computed from its entries, an added entry moves the customer's outstanding balance from ₦20,000 to ₦22,000, the statement shows both entries and prints with the Konto foot, the on-device database is `skelekit-konto`, the old address redirects to `apps/konto/`, the showcase links to `apps/konto/`, and ClassRegister restores its seed and works as before: 14 passed, 0 failed.
+- **Verdict.** Pass.
