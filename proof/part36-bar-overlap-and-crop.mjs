@@ -58,7 +58,7 @@ async function openFresh(app) {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     serviceWorkers: 'block', colorScheme: 'light', ignoreHTTPSErrors: true,
-    ...(process.env.PROOF_PROXY ? { proxy: { server: process.env.PROOF_PROXY } } : {}),
+    ...(process.env.PROOF_PROXY ? { proxy: (() => { const u = new URL(process.env.PROOF_PROXY); return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username), password: decodeURIComponent(u.password) }; })() } : {}),
   });
   const page = LIVE
     ? await (async () => { const p = await ctx.newPage(); await p.goto(`${base}/apps/${app}/`, { waitUntil: 'networkidle' }); return p; })()
