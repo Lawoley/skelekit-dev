@@ -1243,23 +1243,30 @@ p + p { margin-top: var(--space-3); }
 .sk-pd-table tfoot td { font-weight: 700; }
 
 /* GRID TABLE (screen): one table for grades at every level. Scrolls sideways inside its own
-   frame, first column held in view, real cell padding, ruled rows, figures right-aligned. */
-.sk-gt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface); margin: 0 0 var(--space-3); }
+   frame, first column held in view, real cell padding, ruled rows and columns, figures
+   right-aligned. The held column is a fixed 7rem (padding included) and figure columns
+   carry tighter side padding, so the held column plus the last two figure columns (Average
+   and Position on the Class Report) fit inside a 320px phone frame: at full sideways scroll
+   neither is left sliced under the held column, which a wider held column caused. Sideways
+   scroll snaps gently (proximity, never mandatory) to a column edge just clear of the held
+   column, so a swipe settles with whole columns showing instead of one cut mid-way. */
+.sk-gt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scroll-padding-left: 7rem; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface); margin: 0 0 var(--space-3); }
 .sk-gt { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: .95rem; color: var(--color-text); }
-.sk-gt th, .sk-gt td { padding: 10px 14px; text-align: left; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
-.sk-gt thead th { background: #005C2E; color: #fff; font-weight: 700; border-bottom: 2px solid #003d1f; }
+.sk-gt th, .sk-gt td { padding: 10px 12px; text-align: left; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--color-border); border-right: 1px solid var(--color-border); scroll-snap-align: start; }
+.sk-gt th:last-child, .sk-gt td:last-child { border-right: 0; }
+.sk-gt thead th { background: #005C2E; color: #fff; font-weight: 700; border-bottom: 2px solid #003d1f; border-right-color: rgba(255, 255, 255, .28); }
 .sk-gt tbody td { background: var(--color-surface); }
 .sk-gt tbody tr:nth-child(even) td { background: var(--color-fill); }
-.sk-gt .sk-pd-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sk-gt .sk-pd-num { text-align: right; font-variant-numeric: tabular-nums; padding-left: 8px; padding-right: 8px; }
 .sk-gt tfoot td { background: var(--color-accent-tint); font-weight: 700; border-top: 2px solid #005C2E; }
 .sk-gt tbody tr:last-child td { border-bottom: 0; }
-.sk-gt th:first-child, .sk-gt td:first-child { position: sticky; left: 0; z-index: 1; white-space: normal; min-width: 7.5rem; max-width: 9.5rem; box-shadow: 1px 0 0 var(--color-border-strong); }
+.sk-gt th:first-child, .sk-gt td:first-child { position: sticky; left: 0; z-index: 1; white-space: normal; box-sizing: border-box; width: 7rem; min-width: 7rem; max-width: 7rem; box-shadow: 1px 0 0 var(--color-border-strong); }
 .sk-gt thead th:first-child { z-index: 2; }
 .sk-gt-scroll:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 @media print {
   .sk-gt-scroll { overflow: visible; border: 0; border-radius: 0; margin: 0; }
   .sk-gt { width: 100%; min-width: 0; font-size: 9.5pt; }
-  .sk-gt th:first-child, .sk-gt td:first-child { position: static; max-width: none; min-width: 28mm; box-shadow: none; }
+  .sk-gt th:first-child, .sk-gt td:first-child { position: static; width: auto; max-width: none; min-width: 28mm; box-shadow: none; }
   .sk-gt th { white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; }
   .sk-gt td.sk-pd-num, .sk-gt th.sk-pd-num { white-space: nowrap; }
 }

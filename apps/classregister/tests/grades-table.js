@@ -211,6 +211,16 @@ await openClassReport();
   report('session report print carries the same headings', !!pdoc && [...pdoc.querySelectorAll('thead th')].map(t => t.textContent.trim()).join('|') === heads().join('|'));
   report('the grid table is frame-scrollable, first column held (sticky CSS present)',
     !!view().querySelector('.sk-gt-scroll .sk-gt') && /\.sk-gt th:first-child[^{]*\{[^}]*position: sticky/.test(readFileSync(join(appDir, '..', '..', 'kit', 'shell.css'), 'utf8')));
+  // The held column is a fixed 7rem and the frame snaps gently to column
+  // edges, so Average and Position clear the held column at full sideways
+  // scroll on a phone instead of sitting sliced underneath it. The rendered
+  // geometry is proven in proof/part37-class-report-table.mjs; jsdom cannot
+  // measure it, so this guards the rules.
+  const gtCss = readFileSync(join(appDir, '..', '..', 'kit', 'shell.css'), 'utf8');
+  report('the held column is fixed at 7rem, the frame snap-scrolls to column edges, columns are ruled',
+    /\.sk-gt th:first-child[^{]*\{[^}]*width: 7rem; min-width: 7rem; max-width: 7rem/.test(gtCss)
+    && /\.sk-gt-scroll \{[^}]*scroll-snap-type: x proximity; scroll-padding-left: 7rem/.test(gtCss)
+    && /\.sk-gt th, \.sk-gt td \{[^}]*border-right: 1px solid/.test(gtCss));
 }
 
 // --- subject page: the mirror of the student page (a Subjects row opens it) ---
