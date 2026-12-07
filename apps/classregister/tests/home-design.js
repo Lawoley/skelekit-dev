@@ -181,16 +181,15 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
 
 // --- Hero band and the native sticky slim bar (Part 1) --------------------------
 // Part 1 replaced the Stage K scripted collapse (kit/hero.js, a transform
-// written from a scroll handler) with a native pattern: the hero scrolls away
-// in normal flow and a slim bar placed right after it is position: sticky;
-// top: 0. The assertions below pin the new mechanism: the bar's structure and
-// content, that scrolling writes nothing to the header, and that the
-// stylesheet carries the sticky rule and no scroll-linked transform.
+// written from a scroll handler) with a native pattern: the header is sticky with a negative offset and collapses
+// continuously into its slim row. The assertions below pin the mechanism:
+// the row's structure and content, that scrolling writes only the
+// --collapse progress, and the stylesheet's sticky geometry.
 {
   const fs = await import('node:fs');
   const hdr = document.querySelector('.app-header');
   const bar = document.querySelector('.app-slimbar');
-  report('the slim bar is built once, directly after the hero in document flow', !!bar && hdr.nextElementSibling === bar && document.querySelectorAll('.app-slimbar').length === 1);
+  report('the slim row is built once, inside the one header bar along its bottom edge', !!bar && bar.parentElement === hdr && document.querySelectorAll('.app-slimbar').length === 1);
   report('the slim bar carries identity line, headline figure, online dot and its own profile disc',
     !!bar.querySelector('.app-slimbar__name') && !!bar.querySelector('.app-slimbar__figures') && !!bar.querySelector('.app-slimbar__dot') && !!bar.querySelector('.app-header__disc'));
   report('the slim bar is a visual duplicate: hidden from assistive technology, its disc out of the tab order',
@@ -211,7 +210,7 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
     barFigs.length === 2 && !!stuFig && stuFig.querySelector('.app-slimbar__label').textContent === 'Students'
       && /^\d+$/.test(stuFig.querySelector('.app-slimbar__value').textContent));
   report('the slim bar holds no second figure, label or sub-line', !bar.querySelector('.app-hero__second, .app-hero__headline-label, .app-hero__headline-sub'));
-  // Nothing the header does depends on scrolling: scroll events write no style.
+  // Scrolling writes only the --collapse progress property.
   const snap = () => (hdr.getAttribute('style') || '') + '|' + (bar.getAttribute('style') || '') + '|' + hdr.className + '|' + bar.className
     + '|' + [...hdr.querySelectorAll('*')].map((n) => n.getAttribute('style') || '').join(',') + '|' + [...bar.querySelectorAll('*')].map((n) => n.getAttribute('style') || '').join(',');
   const before = snap();
@@ -220,33 +219,31 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
     dom.window.dispatchEvent(new dom.window.Event('scroll'));
     await new Promise((r) => setTimeout(r, 30));
   }
-  report('a stepped scroll leaves every inline style and class on the hero and slim bar unchanged', snap() === before);
+  report('a stepped scroll writes only the --collapse progress on the header', hdr.style.getPropertyValue('--collapse') !== '' && !/style=\"[^\"]*(height|margin|transform)/.test(hdr.outerHTML.split('>')[0]));
   const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
-  report('the slim bar is fixed at the top of the viewport (hidden until the hero leaves) and the hero is not sticky',
-    /\.app-slimbar \{[^}]*position: fixed;[^}]*top: 0;/.test(css) && /\.app-header \{[^}]*position: relative;/.test(css) && !/\.app-header \{[^}]*position: sticky/.test(css));
+  report('the header is sticky with a negative offset so it collapses continuously, and the slim row sits inside it',
+    /\.app-header \{[^}]*position: sticky;[^}]*top: calc\(var\(--slim-h, 56px\) - var\(--hero-h/.test(css) && /\.app-slimbar \{[^}]*position: absolute;[^}]*bottom: 0;/.test(css) && !/\.app-slimbar \{[^}]*position: fixed/.test(css));
   report('the stylesheet carries the wide-screen band and the slim-bar rules',
     /@media \(min-width: 601px\)[\s\S]*\.app-header \{[\s\S]*grid-template-columns/.test(css) && /\.app-slimbar__figure \{/.test(css));
-  report('the stylesheet has no scroll-linked header transform, will-change or collapse state',
-    !/is-collapsing|is-collapsed|is-slim|--hero-p|--hero-range/.test(css));
+  report('the stylesheet crossfades hero and slim row from the one --collapse progress',
+    /@property --collapse/.test(css) && /\.app-slimbar \{[^}]*opacity: clamp\(0, calc\(\(var\(--collapse\) - 0\.45\)/.test(css) && /\.app-header\.is-collapsed \.app-slimbar \{ pointer-events: auto; \}/.test(css));
   report('the stylesheet turns header transitions and animations off under reduced motion',
     /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \*, \.app-slimbar, \.app-slimbar \* \{ transition: none !important; animation: none !important; \}/.test(css));
   const kitDir = new URL('../../../kit/', import.meta.url);
   const kitFiles = fs.readdirSync(kitDir).filter((f) => f.endsWith('.js'));
   const scrollListeners = kitFiles.filter((f) => /addEventListener\(\s*['"]scroll['"]|onscroll/.test(fs.readFileSync(new URL(f, kitDir), 'utf8')));
-  report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
+  report('only kit/slimbar.js listens to scroll (passive, progress only), and kit/hero.js is gone', scrollListeners.length === 1 && scrollListeners[0] === 'slimbar.js' && !kitFiles.includes('hero.js'), scrollListeners.join(','));
   const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
-  // One bar, two states: an IntersectionObserver on the hero flips the shown
-  // class only when the hero is completely off screen, so there is no
-  // stagnant under-bar and no half-shown bar at partial scroll.
+  // One bar collapsing: sticky negative-offset geometry plus the
+  // --collapse crossfade, so there is no stagnant under-bar, no
+  // half-shown second bar and no pop-in at partial scroll.
   {
-    report('the slim bar shows only when the hero is completely off screen (IntersectionObserver, no scroll listener)',
-      /new IntersectionObserver/.test(slimSrc) && /app-slimbar--shown/.test(slimSrc)
-      && /!e\.isIntersecting/.test(slimSrc) && !/app-slimbar--off/.test(slimSrc));
-    report('the stylesheet hides the bar until shown and keeps the hero curved edge on it',
-      /\.app-slimbar \{[^}]*visibility: hidden;/.test(css)
-      && /\.app-slimbar\.app-slimbar--shown \{ visibility: visible; \}/.test(css)
-      && /\.app-slimbar \{[^}]*border-radius: 0 0 24px 24px;/.test(css));
+    report('the collapse progress comes from a passive scroll listener throttled by rAF, writing one property',
+      /addEventListener\('scroll', queue, \{ passive: true \}\)/.test(slimSrc) && /setProperty\('--collapse'/.test(slimSrc) && !/IntersectionObserver/.test(slimSrc));
+    report('the slim row crossfades inside the header and the header keeps the curved edge throughout',
+      /\.app-slimbar \{[^}]*opacity: clamp/.test(css)
+      && /\.app-header \{[^}]*border-radius: 0 0 24px 24px;/.test(css));
   }
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
   // Part 19: the bar's sections are direct flex items (the figures wrapper is display: contents) separated by the one --slim-gap; the name sizes to its text and shrinks, the figure blocks keep their whole width.
@@ -259,8 +256,8 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
     !/slim-side|app-slimbar__badge/.test(css) && !/\.app-slimbar(__[a-z]+)? \{[^}]*grid-template-/.test(css) && !/\.app-slimbar__name \{[^}]*text-align: center/.test(css));
   report('each figure block is a bordered cell with its title centred under its figure',
     /\.app-slimbar__figure \{[^}]*align-items: center;[^}]*border: 1px solid[^}]*text-align: center;/.test(css) && /\.app-slimbar__label \{[^}]*text-align: center;/.test(css));
-  report('the bar height is one token, --slim-h (56px at every width), fixed at the top and hidden until the hero is fully off, so no under-bar cancels the hero curve; no scroll snapping, no snap target, no forced view height',
-    /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*visibility: hidden;/.test(css) && !/margin-top: calc\(-1/.test(css) && /\.app-slimbar\.app-slimbar--shown \{ visibility: visible; \}/.test(css)
+  report('the slim height is one token, --slim-h (56px at every width); the slim row is inside the header so no under-bar cancels the hero curve; no scroll snapping, no snap target, no forced view height',
+    /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);/.test(css) && !/margin-top: calc\(-1/.test(css) && !/app-slimbar--shown/.test(css)
     && !/scroll-snap-(type|align)\s*:/.test(css) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
     && !/margin-top: -56px|scroll-margin-top|100dvh \+ 56px/.test(css));
   const kitSrc = (f) => fs.readFileSync(new URL(f, new URL('../../../kit/', import.meta.url)), 'utf8');
@@ -275,7 +272,7 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   report('the slim bar gives the name its share on a narrow phone: tighter side padding at 400px and under (only the sides, so the rows keep their height), the one gap unchanged at every width, figures untouched at 400px',
     /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding-left: 12px; padding-right: 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)(?<!column-)(?<!row-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*padding: 0/.test(css));
   report('the slim bar name steps its type down (never below 0.8) and breaks a too-long word rather than clipping it',
-    /NAME_STEPS = \[1, 0\.95, 0\.9, 0\.85, 0\.8\]/.test(slimSrc) && /overflowWrap = 'anywhere'/.test(slimSrc) && !/addEventListener\(\s*['"]scroll/.test(slimSrc));
+    /NAME_STEPS = \[1, 0\.95, 0\.9, 0\.85, 0\.8\]/.test(slimSrc) && /overflowWrap = 'anywhere'/.test(slimSrc) && /addEventListener\('scroll', queue, \{ passive: true \}\)/.test(slimSrc));
   report('the stylesheet gives hero units tight spacing and a divider between them',
     /\.app-hero__unit \{[^}]*gap:2px/.test(css) && /\.app-hero__second \{[^}]*border-top:1px/.test(css)
     && /\.app-header \.app-hero__second \{[^}]*border-left: 1px/.test(css));

@@ -1,16 +1,22 @@
 /**
- * kit/slimbar.js — the hero bar's collapsed state.
+ * kit/slimbar.js — the hero bar's collapsing state.
  *
- * App-agnostic. The hero (`.app-header`) sits in normal document flow and
- * scrolls away with the page, its curved bottom edge working against the
- * content beneath it. The slim bar is the same bar collapsed: fixed at the
- * top (see kit/shell.css), same gradient and curved edge, hidden until the
- * hero has scrolled completely off, then standing in its place. There is
- * no stagnant under-bar beneath the hero and no half-shown bar at any
- * partial scroll position (owner diagnosis, 7 Dec 2026). An
- * IntersectionObserver on the hero flips the one class; no scroll listener
- * runs, and content is copied in only when it changes (identity edited,
- * headline set, online state changed).
+ * App-agnostic. ONE bar transforms. The hero (`.app-header`) is sticky with
+ * a negative top offset of its own height minus the slim height, so as the
+ * page scrolls its visible height shrinks continuously from the full hero
+ * to the 56px slim bar, curved bottom edge rising with it, then pins. The
+ * slim row lives inside the same header, along its bottom edge, and
+ * crossfades in as the greeting and headline fade and shrink away; there
+ * is no second bar stacked underneath, no stagnant under-bar cancelling
+ * the curve, and no pop-in (owner direction, 7 Dec 2026). Scrolling back
+ * up expands the same bar to the full hero.
+ *
+ * The geometry is native sticky, so the collapse itself needs no script.
+ * A passive scroll listener, throttled by requestAnimationFrame, writes
+ * only the --collapse progress (0..1) that drives the crossfade; it never
+ * writes height, margin or transform on the header, so it cannot fight
+ * iOS Safari's scrolling or cause layout thrash. Content is copied in
+ * only when it changes (identity edited, headline set, online state).
  *
  * Layout (kit/shell.css): one row at every width, scale the only change: the name at the
  * left, the bordered figure blocks side by side, then the dot and the profile picture.
@@ -58,22 +64,51 @@ function scheduleFit() {
   raf(() => { fitQueued = false; try { fitSlimName(); } catch (e) { /* no layout engine */ } });
 }
 
+const SLIM_H = 56;
+
 /**
- * Show the slim bar only once the hero is completely off screen, hide it
- * the moment any of the hero returns. IntersectionObserver with no root
- * margin: the hero intersecting the viewport at all means the big bar is
- * the one on show. On a page too short for the hero to leave, the slim bar
- * simply never appears.
+ * Drive the crossfade. --hero-h is the header's own height (kept current
+ * by a ResizeObserver, so headline changes re-measure); the stylesheet
+ * pins the header at top: slim minus hero height. Progress is the share
+ * of that travel scrolled. Writes are one custom property, only when it
+ * moves, inside a rAF from a passive listener.
  */
-function watchHero(header, bar) {
-  if (typeof IntersectionObserver === 'undefined') return;
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      bar.classList.toggle('app-slimbar--shown', !e.isIntersecting);
-      if (!e.isIntersecting) scheduleFit();
+function watchCollapse(header) {
+  let heroH = 0;
+  let last = -1;
+  let queued = false;
+  const measure = () => {
+    const h = header.offsetHeight;
+    if (h > SLIM_H && Math.abs(h - heroH) > 0.5) {
+      heroH = h;
+      header.style.setProperty('--hero-h', h + 'px');
     }
-  }, { threshold: 0 });
-  io.observe(header);
+  };
+  const apply = () => {
+    queued = false;
+    measure();
+    const range = Math.max(1, heroH - SLIM_H);
+    const y = typeof window !== 'undefined' ? (window.scrollY || 0) : 0;
+    const p = Math.min(1, Math.max(0, y / range));
+    if (Math.abs(p - last) < 0.001) return;
+    last = p;
+    header.style.setProperty('--collapse', p.toFixed(4));
+    header.classList.toggle('is-collapsing', p > 0.001 && p < 0.999);
+    header.classList.toggle('is-collapsed', p >= 0.999);
+  };
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
+    raf(apply);
+  };
+  measure();
+  apply();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(queue).observe(header);
 }
 
 function mk(tag, cls) {
@@ -94,7 +129,7 @@ export function ensureSlimBar() {
   const figures = mk('span', 'app-slimbar__figures');
   const dot = mk('span', 'offline-indicator app-slimbar__dot is-online');
   bar.append(name, figures, dot);
-  header.after(bar);
+  header.appendChild(bar); // inside the one bar, along its bottom edge
   if (typeof window !== 'undefined') window.addEventListener('resize', scheduleFit);
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
 
@@ -114,7 +149,7 @@ export function ensureSlimBar() {
 
   const parts = { header, bar, name, figures, dot };
   BOUND.set(header, parts);
-  watchHero(header, bar);
+  watchCollapse(header);
   return parts;
 }
 

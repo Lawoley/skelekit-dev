@@ -274,7 +274,8 @@ p + p { margin-top: var(--space-3); }
    ========================================================================= */
 
 .app-header {
-  position: relative;
+  position: sticky;
+  top: calc(var(--slim-h, 56px) - var(--hero-h, 200px));
   z-index: 101;
   background: var(--hero-grad);
   color: #fff;
@@ -1955,20 +1956,31 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 @media print { .sk-backup-prompt-slot, .sk-auto-backup { display: none !important; } }
 
 /* =========================================================================
-   HERO BAND AND SLIM BAR — ONE BAR, TWO STATES
-   The hero sits in normal flow and scrolls away with the page, its curved
-   bottom edge working against the content beneath it. The slim bar is the
-   same bar in its collapsed state: fixed at the top, same gradient, same
-   curved bottom edge, and hidden until the hero has scrolled completely
-   off (kit/slimbar.js watches the hero with an IntersectionObserver; no
-   scroll listener). There is no stagnant under-bar beneath the hero
-   cancelling its curve, and no half-shown bar at any partial scroll
-   position: at every position either the hero is on screen and the slim
-   bar is hidden, or the hero is gone and the slim bar stands in its place
-   (owner diagnosis, 7 Dec 2026).
+   HERO BAND AND SLIM BAR — ONE BAR, COLLAPSING
+   The header is sticky with a negative top offset (its own height minus
+   the slim height, --hero-h measured by kit/slimbar.js), so scrolling
+   shrinks its visible height continuously from the full hero to the
+   56px slim bar: the curved bottom edge rises with the bar and then pins
+   at the top. The slim row lives inside the same header along its bottom
+   edge and crossfades in (--collapse, 0..1) as the greeting and headline
+   fade and shrink away. No second bar sits underneath cancelling the
+   curve, nothing half-shows, nothing pops in; scrolling back up expands
+   the same bar (owner direction, 7 Dec 2026). The geometry is native
+   sticky; script writes only the progress property.
    ========================================================================= */
 
-.app-header { overflow: visible; }
+@property --collapse { syntax: '<number>'; inherits: true; initial-value: 0; }
+.app-header { overflow: visible; --collapse: 0; }
+.app-header .app-hero__top { opacity: clamp(0, calc(1 - var(--collapse) * 3), 1); }
+.app-header .app-hero__greeting,
+.app-header .app-hero__headline {
+  opacity: clamp(0, calc(1 - var(--collapse) * 2.6), 1);
+  transform: translateY(calc(var(--collapse) * -12px)) scale(calc(1 - var(--collapse) * 0.05));
+  transform-origin: left bottom;
+}
+.app-header.is-collapsed .app-hero__top,
+.app-header.is-collapsed .app-hero__greeting,
+.app-header.is-collapsed .app-hero__headline { visibility: hidden; }
 
 @media (min-width: 601px) {
   .app-header {
@@ -1993,35 +2005,32 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-header .sk-disc-menu { right: 24px; }
 }
 
-/* The slim bar: one row at every width, scale the only change. The name takes the
-   remaining space at the left, the figure blocks sit side by side in the middle, the
-   online dot and the profile picture end the row at the right. Each figure block is a
-   bordered cell with its title centred under its figure; one gap (--slim-gap) separates
-   neighbours so nothing touches or spills. --slim-h is the bar's height. Fixed at the
-   top and hidden until the hero is fully off screen (app-slimbar--shown), so it never
-   sits underneath the hero and never shows half-way through the collapse. */
+/* The slim row: the collapsed face of the same bar, one row at every width along
+   the header's bottom edge. The name takes the remaining space at the left, the
+   figure blocks sit side by side in the middle, the online dot and the profile
+   picture end the row at the right. Each figure block is a bordered cell with its
+   title centred under its figure; one gap (--slim-gap) separates neighbours so
+   nothing touches or spills. It crossfades in with --collapse and takes taps only
+   once fully collapsed; the hero's own controls serve until then. */
 :root { --slim-h: 56px; }
 .app-slimbar {
   --slim-gap: 8px;
-  position: fixed;
-  top: 0;
+  position: absolute;
   left: 0;
   right: 0;
-  z-index: 100;
+  bottom: 0;
   box-sizing: border-box;
   height: var(--slim-h);
-  visibility: hidden;
   display: flex;
   align-items: center;
   gap: var(--slim-gap);
   padding: 0 16px;
-  background-color: #0D2B52; /* opaque: nothing shows through the bar */
-  background-image: var(--hero-grad);
   color: #fff;
-  border-radius: 0 0 24px 24px; /* the hero's curved edge, kept in the collapsed state */
-  box-shadow: 0 6px 12px -8px rgba(8,18,38,.55);
+  opacity: clamp(0, calc((var(--collapse) - 0.45) * 2.2), 1);
+  transform: translateY(calc((1 - var(--collapse)) * 8px));
+  pointer-events: none;
 }
-.app-slimbar.app-slimbar--shown { visibility: visible; } /* kit/slimbar.js: the hero has scrolled completely off */
+.app-header.is-collapsed .app-slimbar { pointer-events: auto; }
 .app-slimbar__name {
   flex: 1 1 auto; min-width: 0;
   font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; text-align: left;
@@ -2066,11 +2075,11 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    moves it: no scroll snapping, no forced minimum page height, no scroll-linked code. The
    page ends shortly after its last element, the position follows the gesture in both
    directions including at the very end, and the router returns every opened view to the top
-   (kit/nav.js). The hero scrolls away in flow; only then does the slim bar stand at the top. */
-@media print { .view { min-height: 0; } }
+   (kit/nav.js). The header collapses natively (sticky, negative offset); script writes only --collapse. */
+@media print { .view { min-height: 0; } .app-header { position: static; } .app-slimbar { display: none !important; } .app-header .app-hero__top, .app-header .app-hero__greeting, .app-header .app-hero__headline { opacity: 1; transform: none; visibility: visible; } }
 
-/* Reduced motion: nothing in the header animates. The sticky bar is native
-   browser behaviour and has no motion of its own to switch off. */
+/* Reduced motion: the collapse is driven by the reader's own scroll, with no
+   transition or animation of its own; nothing else in the header animates. */
 @media (prefers-reduced-motion: reduce) {
   .app-header, .app-header *, .app-slimbar, .app-slimbar * { transition: none !important; animation: none !important; }
 }
