@@ -256,9 +256,14 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
     !/slim-side|app-slimbar__badge/.test(css) && !/\.app-slimbar(__[a-z]+)? \{[^}]*grid-template-/.test(css) && !/\.app-slimbar__name \{[^}]*text-align: center/.test(css));
   report('each figure block is a bordered cell with its title centred under its figure',
     /\.app-slimbar__figure \{[^}]*align-items: center;[^}]*border: 1px solid[^}]*text-align: center;/.test(css) && /\.app-slimbar__label \{[^}]*text-align: center;/.test(css));
-  report('the slim height is one token, --slim-h (56px at every width); the slim row is inside the header so no under-bar cancels the hero curve; no scroll snapping, no snap target, no forced view height',
+  // The page itself never snap-scrolls. The one exception is the grades
+  // table frame (.sk-gt-scroll), which snap-scrolls sideways to column
+  // edges so a swipe settles on whole columns; its rules are stripped
+  // before the ban is checked, so snapping anywhere else still fails.
+  const cssNoGt = css.replace(/\.sk-gt[^{]*\{[^}]*\}/g, '');
+  report('the slim height is one token, --slim-h (56px at every width); the slim row is inside the header so no under-bar cancels the hero curve; no page scroll snapping, no snap target, no forced view height',
     /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);/.test(css) && !/margin-top: calc\(-1/.test(css) && !/app-slimbar--shown/.test(css)
-    && !/scroll-snap-(type|align)\s*:/.test(css) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
+    && !/scroll-snap-(type|align)\s*:/.test(cssNoGt) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
     && !/margin-top: -56px|scroll-margin-top|100dvh \+ 56px/.test(css));
   const kitSrc = (f) => fs.readFileSync(new URL(f, new URL('../../../kit/', import.meta.url)), 'utf8');
   report('the status dot sits directly in the bar, the picture is mounted into the bar and its menu opens from the right',
