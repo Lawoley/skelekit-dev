@@ -1915,6 +1915,22 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-picture-viewer { position: fixed; inset: 0; z-index: 120; background: rgba(6, 10, 14, 0.92); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .sk-picture-viewer img { max-width: 92vw; max-height: 82vh; object-fit: contain; border-radius: 12px; }
 
+/* Picture crop sheet (kit/picture-crop.js): every picture upload lands here
+   first. The stage is the crop square; the ring dims everything outside the
+   circle the picture will display in. */
+.sk-crop { position: fixed; inset: 0; z-index: 1300; background: rgba(6, 10, 14, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+.sk-crop__sheet { background: var(--color-surface); color: var(--color-text); border-radius: var(--radius-card); box-shadow: var(--shadow-menu, var(--shadow-3)); padding: 20px; width: min(92vw, 380px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.sk-crop__title { margin: 0; font-size: 1.15rem; }
+.sk-crop__hint { margin: 0; color: var(--color-text-secondary); font-size: .92rem; text-align: center; }
+.sk-crop__stage { position: relative; width: min(78vw, 320px); aspect-ratio: 1; overflow: hidden; border-radius: 12px; background: #10151c; touch-action: none; cursor: grab; flex: none; }
+.sk-crop__stage:active { cursor: grabbing; }
+.sk-crop__img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.sk-crop__ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(6, 10, 14, 0.55); border: 2px solid rgba(255,255,255,.85); box-sizing: border-box; pointer-events: none; }
+.sk-crop__zoom { display: flex; align-items: center; gap: 12px; width: 100%; font-weight: 600; }
+.sk-crop__zoom input { flex: 1 1 auto; min-height: 44px; }
+.sk-crop__actions { display: flex; gap: 12px; width: 100%; }
+.sk-crop__actions .btn { flex: 1 1 0; min-height: 48px; }
+
 /* First-run setup: the quiet "already have a backup" route under the form */
 .sk-restore-entry { display: flex; flex-direction: column; align-items: center; margin-top: var(--space-3); text-align: center; }
 .sk-restore-entry__status { margin: 4px 0 0; font-size: 0.95rem; color: var(--color-text-secondary); }
@@ -1939,22 +1955,20 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 @media print { .sk-backup-prompt-slot, .sk-auto-backup { display: none !important; } }
 
 /* =========================================================================
-   HERO BAND AND STICKY SLIM BAR
-   The hero sits in normal flow and scrolls away with the page. Above 600px
-   wide it is a compact band: identity on one side, headline figure on the
-   other. The slim bar (identity line, headline figure, online dot, profile
-   disc) follows it in flow and is position: sticky; top: 0, so the browser
-   pins it once the hero has scrolled off. Its margin-top pulls it up under
-   the hero's bottom edge, so the two together take exactly the hero's height
-   and the bar is covered by the hero until the hero leaves. No script runs
-   while the page scrolls (kit/slimbar.js only builds the bar).
-   The hero covers the bar until it has left the screen, so the bar engages only on a
-   page that can scroll as far as the hero is tall; on a shorter page kit/slimbar.js
-   marks it app-slimbar--off (display: none, no room taken) when the page or hero
-   changes size, never on scroll, and the hero simply scrolls away.
+   HERO BAND AND SLIM BAR — ONE BAR, TWO STATES
+   The hero sits in normal flow and scrolls away with the page, its curved
+   bottom edge working against the content beneath it. The slim bar is the
+   same bar in its collapsed state: fixed at the top, same gradient, same
+   curved bottom edge, and hidden until the hero has scrolled completely
+   off (kit/slimbar.js watches the hero with an IntersectionObserver; no
+   scroll listener). There is no stagnant under-bar beneath the hero
+   cancelling its curve, and no half-shown bar at any partial scroll
+   position: at every position either the hero is on screen and the slim
+   bar is hidden, or the hero is gone and the slim bar stands in its place
+   (owner diagnosis, 7 Dec 2026).
    ========================================================================= */
 
-.app-header { overflow: visible; min-height: var(--slim-h); } /* never shorter than the bar tucked beneath it, so the bar cannot peek out below the hero */
+.app-header { overflow: visible; }
 
 @media (min-width: 601px) {
   .app-header {
@@ -1983,17 +1997,20 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    remaining space at the left, the figure blocks sit side by side in the middle, the
    online dot and the profile picture end the row at the right. Each figure block is a
    bordered cell with its title centred under its figure; one gap (--slim-gap) separates
-   neighbours so nothing touches or spills. --slim-h is the bar's height; the pull-up
-   margin and the hero's minimum height follow it, so the bar tucks exactly under the hero. */
+   neighbours so nothing touches or spills. --slim-h is the bar's height. Fixed at the
+   top and hidden until the hero is fully off screen (app-slimbar--shown), so it never
+   sits underneath the hero and never shows half-way through the collapse. */
 :root { --slim-h: 56px; }
 .app-slimbar {
   --slim-gap: 8px;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 100;
   box-sizing: border-box;
   height: var(--slim-h);
-  margin-top: calc(-1 * var(--slim-h));
+  visibility: hidden;
   display: flex;
   align-items: center;
   gap: var(--slim-gap);
@@ -2001,10 +2018,10 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   background-color: #0D2B52; /* opaque: nothing shows through the bar */
   background-image: var(--hero-grad);
   color: #fff;
-  border-radius: 0; /* a straight edge: content passes cleanly under it, no corner ghosting */
+  border-radius: 0 0 24px 24px; /* the hero's curved edge, kept in the collapsed state */
   box-shadow: 0 6px 12px -8px rgba(8,18,38,.55);
 }
-.app-slimbar.app-slimbar--off { display: none; } /* kit/slimbar.js: the page is too short for the hero to clear the bar */
+.app-slimbar.app-slimbar--shown { visibility: visible; } /* kit/slimbar.js: the hero has scrolled completely off */
 .app-slimbar__name {
   flex: 1 1 auto; min-width: 0;
   font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; text-align: left;
@@ -2049,7 +2066,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    moves it: no scroll snapping, no forced minimum page height, no scroll-linked code. The
    page ends shortly after its last element, the position follows the gesture in both
    directions including at the very end, and the router returns every opened view to the top
-   (kit/nav.js). The hero scrolls away in flow and the opaque bar pins at the top. */
+   (kit/nav.js). The hero scrolls away in flow; only then does the slim bar stand at the top. */
 @media print { .view { min-height: 0; } }
 
 /* Reduced motion: nothing in the header animates. The sticky bar is native
@@ -2155,12 +2172,15 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-report-summary-table th, .sk-report-summary-table td { padding: 4px 12px 4px 4px; }
 .sk-report-summary-table th:first-child { text-align: left; }
 
-/* Add several at once (kit/forms.js renderBatchForm) */
-.sk-batch-row { border: 1px solid var(--color-border-strong); border-radius: var(--radius-card, 20px); background: var(--color-surface); padding: var(--space-3, 12px); margin-bottom: var(--space-3, 12px); }
-.sk-batch-row__head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
-.sk-batch-problems ul { list-style: none; margin: 8px 0; padding: 0; }
-.sk-batch-status { margin: 8px 0; color: var(--color-text-secondary); }
-.sk-batch textarea { width: 100%; min-height: 160px; }
+/* Add multiple records, one entry card per record (kit/forms.js renderBatchForm).
+   Entry cards carry their own class names, never the order-item .sk-batch-row:
+   sharing that class let the order grid crush these fields into each other
+   on a phone (owner screenshot, 7 Dec 2026). Fields stack full-width. */
+.sk-entry-card { border: 1px solid var(--color-border-strong); border-radius: var(--radius-card, 20px); background: var(--color-surface); padding: var(--space-3, 12px); margin-bottom: var(--space-3, 12px); display: flex; flex-direction: column; gap: var(--space-3, 12px); }
+.sk-entry-card__head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.sk-entry-card .sk-field { width: 100%; min-width: 0; }
+.sk-entry-problems ul { list-style: none; margin: 8px 0; padding: 0; }
+.sk-entry-status { margin: 8px 0; color: var(--color-text-secondary); }
 
 /* ---- Structured figures: stat strip and fact list (kit/structured.js) ---- */
 .sk-sep { display: none; }

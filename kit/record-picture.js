@@ -9,7 +9,12 @@
  * Without it (form mode) changes are staged; getValue() returns the staged
  * picture (or null) and isDirty() reports a difference from the initial one.
  * Mirrors the owner-picture pattern in kit/profile.js, limits included.
+ * Every chosen picture goes through the shared crop step
+ * (kit/picture-crop.js) before it is staged or committed; cancelling the
+ * crop saves nothing.
  */
+
+import { cropPictureFile } from './picture-crop.js';
 
 const MAX_PICTURE_LENGTH = 150000;
 
@@ -31,39 +36,6 @@ function initialsOf(name) {
 
 function validPicture(v) {
   return typeof v === 'string' && v.startsWith('data:image/') ? v : null;
-}
-
-async function processPictureFile(file) {
-  let original = '';
-  try {
-    original = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result));
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(file);
-    });
-  } catch (_) { return ''; }
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('image'));
-      i.src = original;
-    });
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return original;
-    const scale = Math.min(1, 256 / Math.max(w, h));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(w * scale));
-    canvas.height = Math.max(1, Math.round(h * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return original;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    let url = canvas.toDataURL('image/png');
-    if (url.length > MAX_PICTURE_LENGTH) url = canvas.toDataURL('image/jpeg', 0.85);
-    return (typeof url === 'string' && url.startsWith('data:image/')) ? url : original;
-  } catch (_) { return original; }
 }
 
 function checkPicture(url) {
@@ -125,7 +97,10 @@ export function createRecordPicture({ name, picture = null, onCommit = null } = 
       const file = input.files && input.files[0];
       input.remove();
       if (!file) return;
-      const url = await processPictureFile(file);
+      let url = null;
+      try { url = await cropPictureFile(file, { maxLength: MAX_PICTURE_LENGTH }); }
+      catch (err) { showError(err && err.message ? err.message : 'That file is not an image.'); return; }
+      if (!url) return; // crop cancelled: nothing saved
       const err = checkPicture(url);
       if (err) { showError(err); return; }
       await commit(url);

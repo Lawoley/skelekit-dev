@@ -1311,28 +1311,21 @@ async function renderPupilsView() {
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Student'; return; }
     addBtn.textContent = 'Close Form';
-    let addPic = null;
-    formEl = formFor('Pupil', {
-      stamp: () => ({ picture: addPic.getValue() }),
+    const pics = new Map();
+    formEl = forms.renderBatchForm(schema, 'Pupil', {
+      noun: 'students',
+      onCard: (card) => {
+        const pic = createRecordPicture({ name: 'New Student', picture: null });
+        card.insertBefore(pic.el, card.children[1] || null);
+        pics.set(card, pic);
+      },
+      stamp: (rec, it) => ({ picture: (it.row && pics.get(it.row.box)?.getValue()) ?? null }),
       onSaved: () => navigate('pupils'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Student'; },
     });
-    addPic = attachFormPicture(formEl, 'New Student', null);
     pupilActions.after(formEl);
   });
-  const addSeveralBtn = el('button', 'btn', 'Add Several Students');
-  let batchEl = null;
-  addSeveralBtn.addEventListener('click', () => {
-    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Students'; return; }
-    addSeveralBtn.textContent = 'Close Form';
-    batchEl = forms.renderBatchForm(schema, 'Pupil', {
-      mode: 'rows', noun: 'students',
-      onSaved: () => navigate('pupils'),
-      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Students'; },
-    });
-    pupilActions.after(batchEl);
-  });
-  pupilActions.append(printBtn, addBtn, addSeveralBtn);
+  pupilActions.append(printBtn, addBtn);
   viewEl.appendChild(pupilActions);
 
   const scoreCounts = new Map();
@@ -2123,25 +2116,14 @@ async function renderSubjectsView() {
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; return; }
     addBtn.textContent = 'Close Form';
-    formEl = formFor('Subject', {
+    formEl = forms.renderBatchForm(schema, 'Subject', {
+      noun: 'subjects',
       onSaved: () => navigate('subjects'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; },
     });
     headControls.after(formEl);
   });
-  const addSeveralBtn = el('button', 'btn', 'Add Several Subjects');
-  let batchEl = null;
-  addSeveralBtn.addEventListener('click', () => {
-    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; return; }
-    addSeveralBtn.textContent = 'Close Form';
-    batchEl = forms.renderBatchForm(schema, 'Subject', {
-      mode: 'lines', noun: 'subjects',
-      onSaved: () => navigate('subjects'),
-      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; },
-    });
-    headControls.after(batchEl);
-  });
-  const headControls = headRow(addBtn, addSeveralBtn);
+  const headControls = headRow(addBtn);
   viewEl.append(headControls);
 
   function openSubjectForm(record) {

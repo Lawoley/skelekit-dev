@@ -289,8 +289,8 @@ report('the statement total renders the ₦ in its own span too',
     !/slim-side|app-slimbar__badge/.test(css) && !/\.app-slimbar(__[a-z]+)? \{[^}]*grid-template-/.test(css) && !/\.app-slimbar__name \{[^}]*text-align: center/.test(css));
   report('each figure block is a bordered cell with its title centred under its figure',
     /\.app-slimbar__figure \{[^}]*align-items: center;[^}]*border: 1px solid[^}]*text-align: center;/.test(css) && /\.app-slimbar__label \{[^}]*text-align: center;/.test(css));
-  report('the bar height is one token, --slim-h (56px at every width), and the pull-up margin follows it; no scroll snapping, no snap target, no forced view height',
-    /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css)
+  report('the bar height is one token, --slim-h (56px at every width), fixed at the top and hidden until the hero is fully off, so no under-bar cancels the hero curve; no scroll snapping, no snap target, no forced view height',
+    /:root \{ --slim-h: 56px; \}/.test(css) && !/--slim-h: 100px/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*visibility: hidden;/.test(css) && !/margin-top: calc\(-1/.test(css) && /\.app-slimbar\.app-slimbar--shown \{ visibility: visible; \}/.test(css)
     && !/scroll-snap-(type|align)\s*:/.test(css) && !/app-slimbar-snap/.test(css) && !/\.view \{[^}]*min-height: calc/.test(css)
     && !/margin-top: -56px|scroll-margin-top|100dvh \+ 56px/.test(css));
   const kitSrc = (f) => fs.readFileSync(new URL(f, new URL('../../../kit/', import.meta.url)), 'utf8');
@@ -298,8 +298,8 @@ report('the statement total renders the ₦ in its own span too',
     !/badge/.test(kitSrc('slimbar.js')) && /mountDisc\(slimParts\.bar, slimParts\.bar, true/.test(kitSrc('profile.js')) && /\.app-slimbar \.sk-disc-menu \{ right: 16px; \}/.test(css));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));
-  report('the slim bar is sticky at the top of the viewport and the hero is not sticky',
-    /\.app-slimbar \{[^}]*position: sticky;[^}]*top: 0;/.test(css) && /\.app-header \{[^}]*position: relative;/.test(css) && !/\.app-header \{[^}]*position: sticky/.test(css));
+  report('the slim bar is fixed at the top of the viewport (hidden until the hero leaves) and the hero is not sticky',
+    /\.app-slimbar \{[^}]*position: fixed;[^}]*top: 0;/.test(css) && /\.app-header \{[^}]*position: relative;/.test(css) && !/\.app-header \{[^}]*position: sticky/.test(css));
   report('the stylesheet carries the wide-screen band and the slim-bar rules',
     /@media \(min-width: 601px\)[\s\S]*\.app-header \{[\s\S]*grid-template-columns/.test(css) && /\.app-slimbar__figure \{/.test(css));
   report('the stylesheet has no scroll-linked header transform, will-change or collapse state',
@@ -308,34 +308,22 @@ report('the statement total renders the ₦ in its own span too',
     /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \*, \.app-slimbar, \.app-slimbar \* \{ transition: none !important; animation: none !important; \}/.test(css));
   const kitDir = new URL('../../../kit/', import.meta.url);
   const kitFiles = fs.readdirSync(kitDir).filter((f) => f.endsWith('.js'));
-  const scrollListeners = kitFiles.filter((f) => /addEventListener\(\s*['"]scroll['"]|onscroll|IntersectionObserver/.test(fs.readFileSync(new URL(f, kitDir), 'utf8')));
+  const scrollListeners = kitFiles.filter((f) => /addEventListener\(\s*['"]scroll['"]|onscroll/.test(fs.readFileSync(new URL(f, kitDir), 'utf8')));
   report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
   const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
-  // The collapse needs the hero to clear the bar: the bar engages only where the page can scroll as far as the hero is tall.
-  // jsdom has no layout, so the page and hero sizes are stubbed; the decision itself is the kit's.
+  // One bar, two states: an IntersectionObserver on the hero flips the shown
+  // class only when the hero is completely off screen, so there is no
+  // stagnant under-bar and no half-shown bar at partial scroll.
   {
-    const { updateSlimEngagement } = await import('../../../kit/slimbar.js');
-    const doc = document.documentElement;
-    const setSizes = (heroH, scrollH, clientH) => {
-      Object.defineProperty(hdr, 'offsetHeight', { configurable: true, value: heroH });
-      Object.defineProperty(doc, 'scrollHeight', { configurable: true, value: scrollH });
-      Object.defineProperty(doc, 'clientHeight', { configurable: true, value: clientH });
-    };
-    const off = () => bar.classList.contains('app-slimbar--off');
-    setSizes(334, 1084, 844); updateSlimEngagement(); // range 240 < hero 334: a short page
-    report('a page too short for the hero to clear the bar leaves the bar out (it would rest half-way under the hero)', off());
-    setSizes(178, 844, 844); updateSlimEngagement(); // range 0: the page fits the screen
-    report('a page that fits the screen leaves the bar out', off());
-    setSizes(334, 1178, 844); updateSlimEngagement(); // range 334 = hero 334: the travel completes
-    report('a page that scrolls at least as far as the hero is tall engages the bar', !off());
-    setSizes(334, 1000, 844); updateSlimEngagement();
-    report('the bar leaves again when the page shrinks below the hero travel', off());
-    setSizes(0, 0, 0); updateSlimEngagement();
-    report('with no layout engine the decision is left as it was', off());
-    report('the stylesheet takes the left-out bar out of the page without taking up room', /\.app-slimbar\.app-slimbar--off \{ display: none; \}/.test(css));
-    report('the engagement check is driven by size changes, not by scrolling', /ResizeObserver/.test(slimSrc) && !/addEventListener\(\s*['"]scroll['"]/.test(slimSrc));
-    setSizes(334, 1084, 844); updateSlimEngagement(); setSizes(0, 0, 0); // leave neutral stubs
+    const slimSrc2 = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
+    report('the slim bar shows only when the hero is completely off screen (IntersectionObserver, no scroll listener)',
+      /new IntersectionObserver/.test(slimSrc2) && /app-slimbar--shown/.test(slimSrc2)
+      && /!e\.isIntersecting/.test(slimSrc2) && !/app-slimbar--off/.test(slimSrc2));
+    report('the stylesheet hides the bar until shown and keeps the hero curved edge on it',
+      /\.app-slimbar \{[^}]*visibility: hidden;/.test(css)
+      && /\.app-slimbar\.app-slimbar--shown \{ visibility: visible; \}/.test(css)
+      && /\.app-slimbar \{[^}]*border-radius: 0 0 24px 24px;/.test(css));
   }
   report('the slim bar gives the name its share on a narrow phone: tighter side padding at 400px and under (only the sides, so the rows keep their height), the one gap unchanged at every width, figures untouched at 400px',
     /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding-left: 12px; padding-right: 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)(?<!column-)(?<!row-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*padding: 0/.test(css));

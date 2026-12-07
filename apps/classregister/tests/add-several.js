@@ -1,7 +1,7 @@
 /**
  * apps/classregister/tests/add-several.js
  *
- * Part 11 — Subjects are added one per line and Students as repeatable rows in one form.
+ * Part 11, redesigned 7 Dec 2026 — one Add button per flow; the form holds entry cards (Add Another for continuity) for Subjects, Students and Customers alike.
  * Nothing is saved until the one Save; duplicates are named and block the Save.
  *
  * Run: node apps/classregister/tests/add-several.js
@@ -86,43 +86,49 @@ await import('../app.js');
 await until(() => view().querySelector('.sk-home'), 'boot settled on home');
 await sleep(250);
 
-// ---- Subjects: one per line ----
+// ---- Subjects: one entry card each (name + description), Add Another for continuity ----
 await openPivot('Subjects', 'Add Subject');
-btn('Add Several Subjects').click();
-await until(() => view().querySelector('textarea'), 'subject lines box');
-const area = view().querySelector('textarea');
-type(area, 'English\n\nScience\nmathematics\nCivic Education\n  \nHistory\n');
-const saveBtn = () => [...view().querySelectorAll('form.sk-batch button[type="submit"]')][0];
-report('before Save the five lines wait as a draft (status says Not saved yet)', view().textContent.includes('Not saved yet · 5 subjects waiting'));
-report('blank lines are ignored (5 lines counted from 8)', saveBtn().textContent.includes('Save 5'));
+report('there is one add button only (no Add Multiple Subjects)', !btn('Add Multiple Subjects') && !!btn('Add Subject'));
+btn('Add Subject').click();
+await until(() => view().querySelector('form.sk-entry-form'), 'subject entry form');
+const subForm = () => view().querySelector('form.sk-entry-form');
+const subCards = () => [...subForm().querySelectorAll('.sk-entry-card')];
+const saveBtn = () => subForm().querySelector('button[type="submit"]');
+report('the form opens with one subject card holding name and description boxes',
+  subCards().length === 1 && !!subCards()[0].querySelector('[name="name"]') && !!subCards()[0].querySelector('[name="description"]'));
+const fillSub = (i, name, desc) => {
+  type(subCards()[i].querySelector('[name="name"]'), name);
+  if (desc) type(subCards()[i].querySelector('[name="description"]'), desc);
+};
+fillSub(0, 'English', 'Language');
+btn('Add Another', subForm()).click(); fillSub(1, 'Science');
+btn('Add Another', subForm()).click(); fillSub(2, 'mathematics');
+btn('Add Another', subForm()).click(); fillSub(3, 'Civic Education');
+btn('Add Another', subForm()).click(); fillSub(4, 'History');
+report('before Save the five cards wait as a draft (status says Not saved yet)', view().textContent.includes('Not saved yet · 5 subjects waiting'));
 report('nothing is saved before Save', (await db.Subject.list()).length === 1);
 saveBtn().click();
-await until(() => view().querySelector('.sk-batch-problems li'), 'duplicate message');
-report('the duplicate of an existing subject is flagged by name', view().querySelector('.sk-batch-problems').textContent.includes('"mathematics" is already a subject here.'), view().querySelector('.sk-batch-problems').textContent);
-report('Save is blocked and says nothing was saved', view().querySelector('.sk-batch-problems').textContent.includes('Nothing was saved'));
+await until(() => view().querySelector('.sk-entry-problems li'), 'duplicate message');
+report('the duplicate of an existing subject is flagged by name', view().querySelector('.sk-entry-problems').textContent.includes('"mathematics" is already a subject here.'), view().querySelector('.sk-entry-problems').textContent);
+report('Save is blocked and says nothing was saved', view().querySelector('.sk-entry-problems').textContent.includes('Nothing was saved'));
 await sleep(200);
 report('zero subjects were written by the blocked Save', (await db.Subject.list()).length === 1);
 
-// a name repeated inside the batch is flagged too
-type(area, 'English\nScience\nenglish');
-saveBtn().click();
-await until(() => view().querySelector('.sk-batch-problems li'), 'in-batch duplicate message');
-report('a name repeated inside the batch is flagged by name', view().querySelector('.sk-batch-problems').textContent.includes('"english" appears more than once'));
-report('still nothing written', (await db.Subject.list()).length === 1);
-
-// fixed: five distinct subjects save together
-type(area, 'English\nScience\nCivic Education\nHistory\nGeography');
+// fix the duplicate card in place, then one Save commits all five
+fillSub(2, 'Geography');
 saveBtn().click();
 await until(async () => (await db.Subject.list()).length === 6, 'five subjects saved');
 report('one Save commits all five as normal individual records',
   (await db.Subject.list()).map(s => s.name).sort().join('|') === 'Civic Education|English|Geography|History|Mathematics|Science'.split('|').sort().join('|'));
+report('the description box saved with its subject',
+  (await db.Subject.list()).find(s => s.name === 'English').description === 'Language');
 
 // ---- Students: repeatable rows ----
 await openPivot('Students', 'Add Student');
-btn('Add Several Students').click();
-await until(() => view().querySelector('form.sk-batch'), 'student batch form');
-const sform = () => view().querySelector('form.sk-batch');
-const srows = () => [...sform().querySelectorAll('.sk-batch-row')];
+btn('Add Student').click();
+await until(() => view().querySelector('form.sk-entry-form'), 'student batch form');
+const sform = () => view().querySelector('form.sk-entry-form');
+const srows = () => [...sform().querySelectorAll('.sk-entry-card')];
 report('the batch form opens with one row', srows().length === 1);
 const fill = (r, first, last, gender) => {
   type(r.querySelector('[name="firstName"]'), first);
@@ -137,9 +143,9 @@ fill(srows()[2], 'adaeze', 'obi', 'female');
 report('Add Another keeps adding rows', srows().length === 3);
 report('nothing is saved before Save (1 student on the register)', (await db.Pupil.list()).length === 1);
 sform().querySelector('button[type="submit"]').click();
-await until(() => sform().querySelector('.sk-batch-problems li'), 'student duplicate message');
+await until(() => sform().querySelector('.sk-entry-problems li'), 'student duplicate message');
 report('a student already on the register is flagged by name and blocks the Save',
-  sform().querySelector('.sk-batch-problems').textContent.includes('"adaeze obi" is already a student here.'));
+  sform().querySelector('.sk-entry-problems').textContent.includes('"adaeze obi" is already a student here.'));
 await sleep(200);
 report('no student was half-saved', (await db.Pupil.list()).length === 1);
 fill(srows()[2], 'Dayo', 'Fashola', 'male');

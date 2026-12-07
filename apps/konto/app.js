@@ -362,32 +362,24 @@ async function renderCustomersView() {
   // --- Add customer form (toggle) ---
   let formEl = null;
   const addBtn = el('button', 'btn btn-primary', 'Add Customer');
-
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; return; }
     addBtn.textContent = 'Close Form';
-    let addPic = null;
-    formEl = formFor('Customer', {
-      stamp: () => ({ picture: addPic.getValue() }),
+    const pics = new Map();
+    formEl = forms.renderBatchForm(schema, 'Customer', {
+      noun: 'customers',
+      onCard: (card) => {
+        const pic = createRecordPicture({ name: 'New Customer', picture: null });
+        card.insertBefore(pic.el, card.children[1] || null);
+        pics.set(card, pic);
+      },
+      stamp: (rec, it) => ({ picture: (it.row && pics.get(it.row.box)?.getValue()) ?? null }),
       onSaved: () => navigate('customers'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; },
     });
-    addPic = attachFormPicture(formEl, 'New Customer', null);
     headControls.after(formEl);
   });
-  const addSeveralBtn = el('button', 'btn', 'Add Several Customers');
-  let batchEl = null;
-  addSeveralBtn.addEventListener('click', () => {
-    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; return; }
-    addSeveralBtn.textContent = 'Close Form';
-    batchEl = forms.renderBatchForm(schema, 'Customer', {
-      mode: 'rows', noun: 'customers',
-      onSaved: () => navigate('customers'),
-      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; },
-    });
-    headControls.after(batchEl);
-  });
-  const headControls = headRow(addBtn, addSeveralBtn);
+  const headControls = headRow(addBtn);
   viewEl.append(headControls);
 
   // --- Customer list with computed balances ---

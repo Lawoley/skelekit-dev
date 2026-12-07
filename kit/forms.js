@@ -1393,18 +1393,18 @@ export function createFormEngine(db) {
   }
 
   /**
-   * renderBatchForm(schema, entityName, options) — add several records in one form.
+   * renderBatchForm(schema, entityName, options) — add multiple records in one form, one entry card per record (Add Another opens the next card under the previous, like order items).
    * Nothing is saved until the one Save; duplicates (inside the batch or already stored)
    * are named and block the Save; if a write fails part-way, the ones written are removed.
    *
-   * @param {string} options.mode   — 'lines' (one name per line, name field only) or 'rows' (repeatable field rows)
    * @param {string} [options.noun] — plural lowercase word for messages, default entity title + 's'
    * @param {function} [options.onSaved]  — called with the array of new ids
    * @param {function} [options.onCancel]
    * @param {object|function} [options.stamp] — extra values merged into every record
    */
   function renderBatchForm(schema, entityName, options = {}) {
-    const { mode = 'rows', onSaved = null, onCancel = null, stamp = null } = options;
+    const { onSaved = null, onCancel = null, stamp = null, onCard = null } = options;
+    const mode = 'rows'; // one card per entry, always; no dialogue-box mode
     const entity = (schema.entities || []).find(e => e.name === entityName);
     if (!entity) throw new Error(`renderBatchForm: unknown entity "${entityName}"`);
     const title = entity.title || entityName;
@@ -1416,14 +1416,14 @@ export function createFormEngine(db) {
     const shownOf = (rec) => split ? composePersonName(rec) : String(rec[nameField] ?? '').trim().replace(/\s+/g, ' ');
 
     const form = document.createElement('form');
-    form.className = 'sk-form sk-batch';
+    form.className = 'sk-form sk-entry-form';
     form.noValidate = true;
     form.setAttribute('data-batch', entityName);
 
     const status = document.createElement('p');
-    status.className = 'sk-batch-status';
+    status.className = 'sk-entry-status';
     const problems = document.createElement('div');
-    problems.className = 'sk-batch-problems';
+    problems.className = 'sk-entry-problems';
     problems.setAttribute('role', 'alert');
 
     let area = null;
@@ -1448,11 +1448,14 @@ export function createFormEngine(db) {
       }
       const out = [];
       rows.forEach((r, i) => { if (rowTouched(r)) out.push({ rec: readRow(r), index: i + 1, row: r }); });
+      // A wholly blank form still validates its first card, so Save names the
+      // missing required fields instead of a bare refusal.
+      if (out.length === 0 && rows.length) out.push({ rec: readRow(rows[0]), index: 1, row: rows[0] });
       return out;
     }
     const dirty = () => (mode === 'lines' ? area.value.trim() !== '' : rows.some(rowTouched));
     function refreshStatus() {
-      const n = currentItems().length;
+      const n = rows.filter(rowTouched).length;
       status.textContent = n === 0 ? 'Nothing added yet.' : `Not saved yet · ${n} ${n === 1 ? title.toLowerCase() : noun} waiting`;
       submitBtn.textContent = n > 1 ? `Save ${n} ${cap(noun)}` : `Save ${cap(noun)}`;
     }
@@ -1460,9 +1463,9 @@ export function createFormEngine(db) {
 
     function addRow() {
       const box = document.createElement('div');
-      box.className = 'sk-batch-row';
+      box.className = 'sk-entry-card';
       const head = document.createElement('div');
-      head.className = 'sk-batch-row__head';
+      head.className = 'sk-entry-card__head';
       const h = document.createElement('strong');
       const rm = document.createElement('button');
       rm.type = 'button';
@@ -1497,8 +1500,23 @@ export function createFormEngine(db) {
         }
         styleControl(c);
         c.name = f.name;
-        c.addEventListener('input', () => { problems.innerHTML = ''; refreshStatus(); });
+        c.addEventListener('input', () => {
+          problems.innerHTML = '';
+          const err = w.querySelector('.sk-field-error');
+          if (err && String(c.value).trim() !== '') err.remove();
+          refreshStatus();
+        });
         c.addEventListener('change', () => { refreshStatus(); });
+        // Same blur validation the single-record form gives: a required
+        // field left empty is named as soon as the owner leaves it.
+        c.addEventListener('blur', () => {
+          if (!f.required || String(c.value).trim() !== '') return;
+          if (w.querySelector('.sk-field-error')) return;
+          const err = document.createElement('p');
+          err.className = 'sk-field-error';
+          err.textContent = `"${humanLabel(f.name)}" is required`;
+          w.appendChild(err);
+        });
         controls[f.name] = c;
         w.append(lab, c);
         box.appendChild(w);
@@ -1511,6 +1529,7 @@ export function createFormEngine(db) {
       });
       rows.push(r);
       rowsBox.appendChild(box);
+      if (onCard) onCard(box, rows.length - 1);
       renumber();
       return r;
     }
@@ -1620,7 +1639,7 @@ export function createFormEngine(db) {
       try {
         for (const it of items) {
           const rec = { ...it.rec };
-          const extra = typeof stamp === 'function' ? await stamp(rec) : stamp;
+          const extra = typeof stamp === 'function' ? await stamp(rec, it) : stamp;
           if (extra && typeof extra === 'object') Object.assign(rec, extra);
           written.push(await db[entityName].add(rec));
         }

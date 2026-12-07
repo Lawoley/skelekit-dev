@@ -84,10 +84,10 @@ await until(() => view().querySelector('.sk-home'), 'boot settled on home');
 await sleep(250);
 
 await openPivot('Customers', 'Add Customer');
-btn('Add Several Customers').click();
-await until(() => view().querySelector('form.sk-batch'), 'customer batch form');
-const cform = () => view().querySelector('form.sk-batch');
-const crows = () => [...cform().querySelectorAll('.sk-batch-row')];
+btn('Add Customer').click();
+await until(() => view().querySelector('form.sk-entry-form'), 'customer batch form');
+const cform = () => view().querySelector('form.sk-entry-form');
+const crows = () => [...cform().querySelectorAll('.sk-entry-card')];
 const fill = (r, first, last, phone) => {
   type(r.querySelector('[name="firstName"]'), first);
   type(r.querySelector('[name="lastName"]'), last);
@@ -103,8 +103,8 @@ fill(crows()[3], 'Chidi', 'Eze', '08030000004');
 report('rows accumulate before Save', crows().length === 4);
 report('zero new customers before Save', (await db.Customer.list()).length === 1);
 cform().querySelector('button[type="submit"]').click();
-await until(() => cform().querySelector('.sk-batch-problems li'), 'problems');
-const msg = cform().querySelector('.sk-batch-problems').textContent;
+await until(() => cform().querySelector('.sk-entry-problems li'), 'problems');
+const msg = cform().querySelector('.sk-entry-problems').textContent;
 report('a customer already on the book is flagged by name', msg.includes('"ada obi" is already a customer here.'), msg);
 report('a name repeated in the batch is flagged by name', msg.includes('"Chidi Eze" appears more than once'), msg);
 await sleep(200);
