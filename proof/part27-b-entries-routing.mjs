@@ -1,10 +1,10 @@
 // proof/part27-b-entries-routing.mjs
 //
 // Real-browser proof that the Entries actions sit above the list and that Add Entries and Record Payment each open
-// their own screen from every entry point, at 390px and 360px, light and dark, GbeseBook (the app that has these
+// their own screen from every entry point, at 390px and 360px, light and dark, Konto (the app that has these
 // actions) and ClassRegister (which has neither, so it is checked to show neither and to open at the top).
 //
-// Entry points enumerated in code (apps/gbesebook/app.js):
+// Entry points enumerated in code (apps/konto/app.js):
 //   1. Home pivot "Add Entries"           (view addEntries)
 //   2. Home pivot "Record Payment"        (view recordPayment)
 //   3. Entries page button "Add Entries"
@@ -47,7 +47,7 @@ function report(tag, name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${tag}: ${name}${detail ? ' — ' + detail : ''}`);
 }
 
-const apps = [['gbesebook', path.join(SEEDS, 'gbesebook-rich.json')], ['classregister', path.join(SEEDS, 'classregister-rich.json')]];
+const apps = [['konto', path.join(SEEDS, 'konto-rich.json')], ['classregister', path.join(SEEDS, 'classregister-rich.json')]];
 
 // Reads the open screen: heading, form fields, rows.
 const SCREEN = `(() => {

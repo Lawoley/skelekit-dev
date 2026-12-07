@@ -3,7 +3,7 @@
  *
  * Phase 32 — a FRESH install is offered the one-time profile setup,
  * rendered from THIS app's schema declaration (Teacher Name + School
- * Name — never GbeseBook's labels). Saving puts the school name on the
+ * Name — never Konto's labels). Saving puts the school name on the
  * Home identity and in the app header, stored on the device.
  *
  * Run in Node:
@@ -74,7 +74,7 @@ report('fresh boot opens on the one-time setup', view.textContent.includes('Set 
 const labels = [...view.querySelectorAll('.sk-profile-form label')].map(l => l.textContent.trim());
 report('the setup shows this app’s declared labels', labels.includes('Teacher Name') && labels.includes('School Name'),
   JSON.stringify(labels));
-report('the setup shows none of GbeseBook’s labels',
+report('the setup shows none of Konto’s labels',
   !labels.includes('Owner Name') && !labels.includes('Shop Name'));
 report('the setup carries no storage-truth note (Phase 37: it lives in Settings)',
   !view.textContent.includes('Your book lives in this browser on this phone only'));

@@ -2,7 +2,7 @@
 //
 // Part 32 — real-browser proof that the internal word for a ClassRegister person never reaches the
 // owner's eyes. The kit labels a ref field with its target entity's display title (the schema declares
-// the title Student); this script renders every ClassRegister view and print view, every GbeseBook
+// the title Student); this script renders every ClassRegister view and print view, every Konto
 // view and the showcase homepage in headless Chromium and searches what is RENDERED, never the JSON:
 //   * document.body.innerText on screen (what the owner reads)
 //   * document.body.innerText under print media (what a printout carries)
@@ -12,7 +12,7 @@
 // It also proves the specific breach is gone: the attendance summary column heading reads Student,
 // the Score and Attendance forms label the picker Student with the placeholder "— select Student —",
 // and a validation message that names the field says Student.
-// GbeseBook is the control: PROOF_DUMP=<file> writes every rendered view text as JSON, so a baseline
+// Konto is the control: PROOF_DUMP=<file> writes every rendered view text as JSON, so a baseline
 // run against the previous kit (AUDIT_REPO pointing at a checkout of the previous commit) can be
 // compared byte for byte with a run on the changed kit.
 //
@@ -50,7 +50,7 @@ const crFile = path.join(os.tmpdir(), 'p32-cr.json');
 fs.writeFileSync(crFile, JSON.stringify(cr));
 const firstStudent = cr.data.Pupil.slice().sort((a, b) => String(a.lastName).localeCompare(String(b.lastName)))[0];
 const firstName = `${firstStudent.firstName} ${firstStudent.lastName}`;
-const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'gbesebook-p16.json'), 'utf8'));
+const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'konto-p16.json'), 'utf8'));
 const firstCustomer = gb.data.Customer.slice().sort((a, b) => String(a.lastName).localeCompare(String(b.lastName)))[0];
 const firstCust = `${firstCustomer.firstName} ${firstCustomer.lastName}`;
 
@@ -236,10 +236,10 @@ for (const vw of [360, 1280]) for (const theme of ['light', 'dark']) {
   await ctx.close();
 }
 
-// -------------------------------- GbeseBook (control) --------------------------------
+// -------------------------------- Konto (control) --------------------------------
 for (const vw of [360, 1280]) for (const theme of ['light', 'dark']) {
-  const tag = `gbesebook ${vw}px ${theme}`;
-  const { ctx, page } = await setUp(browser, 'gbesebook', path.join(SEEDS, 'gbesebook-p16.json'), vw, theme);
+  const tag = `konto ${vw}px ${theme}`;
+  const { ctx, page } = await setUp(browser, 'konto', path.join(SEEDS, 'konto-p16.json'), vw, theme);
   const home = () => freshHome(page);
   await view(page, tag, 'Home', async () => { await home(); });
   await view(page, tag, 'Customers', async () => { await home(); await pivot(page, 'Customers'); });

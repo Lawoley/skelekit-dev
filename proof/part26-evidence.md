@@ -5,8 +5,8 @@ Choosers that showed their options as always-open rows now rest as one closed co
 
 ## Chooser list
 Changed (always-open rows or a row-per-item list became one control):
-- Settings Theme (both apps): three always-open rows (Light, Dark, Follow device) became one native select showing the current theme, directly beneath Currency in GbeseBook.
-- GbeseBook Reports, Customer statement picker: a search box above always-open customer rows became the kit's searchable picker (one closed control, opening on a search box), listing every customer in activity order (latest first, never-active last) with no Recent list; "No customers yet." and "No one matches that name." state the whole book.
+- Settings Theme (both apps): three always-open rows (Light, Dark, Follow device) became one native select showing the current theme, directly beneath Currency in Konto.
+- Konto Reports, Customer statement picker: a search box above always-open customer rows became the kit's searchable picker (one closed control, opening on a search box), listing every customer in activity order (latest first, never-active last) with no Recent list; "No customers yet." and "No one matches that name." state the whole book.
 - ClassRegister setup and Profile session chooser: always-open session rows became the one kit dropdown.
 - ClassRegister Whole Session Report, Session (drawn only when more than one session exists): always-open rows became the dropdown.
 - ClassRegister Whole Session Report, individual annual reports: one row per student became the searchable picker in Last Name order, with no Recent list and no create row.
@@ -14,9 +14,9 @@ Changed (always-open rows or a row-per-item list became one control):
 - ClassRegister Add Scores, Subject and Assessment: always-open rows became two dropdowns; choosing repaints the roster and keeps the staged drafts.
 
 Examined and left (already one control, or not a chooser):
-- GbeseBook History Period and Reports Period: one button with a hidden menu.
-- GbeseBook Who Owes Me and Advance Payments sort controls, and every list's Sort by: one button with a hidden menu.
-- GbeseBook Entries customer filter, Add Entries and Record Payment customer pickers: the searchable picker.
+- Konto History Period and Reports Period: one button with a hidden menu.
+- Konto Who Owes Me and Advance Payments sort controls, and every list's Sort by: one button with a hidden menu.
+- Konto Entries customer filter, Add Entries and Record Payment customer pickers: the searchable picker.
 - Settings Currency, form enum fields and the profile select fields: native selects.
 - ClassRegister Scores filter picker (searchable picker); Promotion select on the annual report (native select); term banner (one button with a hidden panel whose rows are the term options and the Whole Session Report action).
 - Not choosers: the Customers, Students, Subjects, Entries and Scores lists, the attendance roster (Present and Absent are two-state toggles), the marks-setup rows and their row menus, the Home pivot rows, the header disc menu, and action menus (createMenuButton, showActionMenu, createOptionRows without a current choice).
@@ -27,11 +27,11 @@ Headless Chromium through the audit rig, serving this repository, at 360px and 1
 | Combination | Passed | Failed |
 |---|---|---|
 | Static sweep of the source (s) | 6 | 0 |
-| GbeseBook 360px light | 37 | 0 |
-| GbeseBook 360px dark | 45 | 0 |
-| GbeseBook 1280px light | 31 | 0 |
-| GbeseBook 1280px dark | 39 | 0 |
-| GbeseBook fresh book, 360px and 1280px | 1 + 1 | 0 |
+| Konto 360px light | 37 | 0 |
+| Konto 360px dark | 45 | 0 |
+| Konto 1280px light | 31 | 0 |
+| Konto 1280px dark | 39 | 0 |
+| Konto fresh book, 360px and 1280px | 1 + 1 | 0 |
 | ClassRegister 360px light | 62 | 0 |
 | ClassRegister 360px dark | 79 | 0 |
 | ClassRegister 1280px light | 51 | 0 |
@@ -51,12 +51,12 @@ Checks by letter:
 - (o) no sideways scroll at 360px with any control open.
 
 ## Suites
-- Battery on the final tree, run sequentially with node: GbeseBook 41 of 41 files and ClassRegister 29 of 29 files exit 0 (70 of 70). Per-file exit codes were recorded in the build log.
-- New: apps/classregister/tests/choosers.js (66 assertions). Extended: apps/gbesebook/tests/ref-picker.js (statement picker order and search). Rewritten for the select: both settings-theme.js files. Updated for the one-control form: sessions-chooser.js, build41.js, adversarial.js, balance-words.js, build38.js, currency-settings.js, list-order.js, statement-layout.js. No assertion was weakened or removed to make a suite pass.
+- Battery on the final tree, run sequentially with node: Konto 41 of 41 files and ClassRegister 29 of 29 files exit 0 (70 of 70). Per-file exit codes were recorded in the build log.
+- New: apps/classregister/tests/choosers.js (66 assertions). Extended: apps/konto/tests/ref-picker.js (statement picker order and search). Rewritten for the select: both settings-theme.js files. Updated for the one-control form: sessions-chooser.js, build41.js, adversarial.js, balance-words.js, build38.js, currency-settings.js, list-order.js, statement-layout.js. No assertion was weakened or removed to make a suite pass.
 
 ## Notes
 - An earlier proof run, made against a tree that was still being edited, reported failures in the Add Scores and Class Report checks. On the final tree the same checks pass; the script itself gained only a PROOF_APPS filter for running one app at a time.
 - Browser console lines for a failed Google sign-in script request appear in the run output: the optional Drive backup loads it from Google, the rig has no route out, and the apps are unaffected.
 
 ## Live build
-After the push, GitHub Pages served the new kit/forms.js and kit/settings.js. The same script, run against https://lawoley.github.io/skelekit-dev at 360px in light and dark through a local CONNECT forwarder (PROOF_BASE and PROOF_PROXY), passed 213 of 213 checks: GbeseBook 32 light and 40 dark, ClassRegister 62 light and 79 dark. That covers Settings Theme in both apps, History Period, the customer statement picker rendering the chosen statement, and the Whole Session Report session and annual-reports pickers, Class Report Subject and Order, and Add Scores Subject and Assessment.
+After the push, GitHub Pages served the new kit/forms.js and kit/settings.js. The same script, run against https://lawoley.github.io/skelekit-dev at 360px in light and dark through a local CONNECT forwarder (PROOF_BASE and PROOF_PROXY), passed 213 of 213 checks: Konto 32 light and 40 dark, ClassRegister 62 light and 79 dark. That covers Settings Theme in both apps, History Period, the customer statement picker rendering the chosen statement, and the Whole Session Report session and annual-reports pickers, Class Report Subject and Order, and Add Scores Subject and Assessment.

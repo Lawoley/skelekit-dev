@@ -2,7 +2,7 @@
 //
 // Real-browser proof that the picture pencil reads in dark theme as well as light, in both apps (360px, fresh profile):
 //   (a) on the first-run setup screen the pencil's rendered stroke colour contrasts at least 4.5:1 with the button's own background;
-//   (b) the same on a record-picture surface: a customer page (GbeseBook) and a student page (ClassRegister), reached from
+//   (b) the same on a record-picture surface: a customer page (Konto) and a student page (ClassRegister), reached from
 //       the seeded books (seed restore POLLED to completion before any reading);
 //   (c) the pencil menu still opens from the button in dark theme (and its rows are legible);
 //   (d) sibling sweep: every icon-only control on the screens visited (setup, Home, list, detail page, Settings, disc menu)
@@ -20,7 +20,7 @@ const RIG = process.env.AUDIT_RIG;
 if (!RIG) { console.error('set AUDIT_RIG to the rig folder holding lib.mjs'); process.exit(2); }
 const { startServer, launch, BASE } = await import(path.join(RIG, 'lib.mjs'));
 const SEEDS = process.env.PROOF_SEEDS;
-if (!SEEDS) { console.error('set PROOF_SEEDS to the folder holding gbesebook-138.json and classregister-170.json'); process.exit(2); }
+if (!SEEDS) { console.error('set PROOF_SEEDS to the folder holding konto-138.json and classregister-170.json'); process.exit(2); }
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part29-shots');
 const LIVE = process.env.PROOF_LIVE ? process.env.PROOF_LIVE.replace(/\/$/, '') : '';
@@ -38,8 +38,8 @@ const server = LIVE ? null : await startServer();
 const browser = await launch();
 
 const APPS = {
-  gbesebook: {
-    seed: path.join(SEEDS, 'gbesebook-138.json'), dbName: 'skelekit-gbesebook', pivot: 'Customers',
+  konto: {
+    seed: path.join(SEEDS, 'konto-138.json'), dbName: 'skelekit-konto', pivot: 'Customers',
     done: (db) => db.Customer && db.Entry && db.Customer.length === 138 && db.Entry.length === 196,
   },
   classregister: {
@@ -182,7 +182,7 @@ async function run(app, theme) {
   await ctx.close();
 }
 
-for (const app of ['gbesebook', 'classregister']) for (const theme of ['light', 'dark']) await run(app, theme);
+for (const app of ['konto', 'classregister']) for (const theme of ['light', 'dark']) await run(app, theme);
 
 // (d) the sibling sweep: print the table and judge it
 console.log('\nIcon-only controls found (where, theme, label, glyph colour, contrast):');

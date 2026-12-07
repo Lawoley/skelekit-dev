@@ -14,7 +14,7 @@
 //   f  the ⋮ menu still offers Edit and Delete; Edit opens the subject form; Delete asks first
 //   g  a subject with no scores lists every student with dashes and reads 0 of M, average a dash
 //   h  rows are in Last Name order; a missing subject id shows "Subject not found" with a back link
-//   s  the sweep: every list in both apps opens its detail or has a recorded reason (GbeseBook control)
+//   s  the sweep: every list in both apps opens its detail or has a recorded reason (Konto control)
 //
 // Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig AUDIT_REPO=$PWD node proof/part33-subject-page.mjs
 // PROOF_SHOTS sets the screenshot folder (default proof/part33-shots). Exit code 0 only when every check passes.
@@ -295,24 +295,24 @@ const sweep = [];
   report('s', 'ClassRegister Scores list: rows have no detail page (by design)', scoresOpen === 0);
   await ctx.close();
 }
-for (const [seedName, label] of [['gbesebook-rich.json', 'rich'], ['gbesebook-p16.json', 'p16']]) {
-  const ctx = await makeContext(360, 'light', 'gbesebook');
-  const page = await open(ctx, 'gbesebook', path.join(SEEDS, seedName), 2200);
+for (const [seedName, label] of [['konto-rich.json', 'rich'], ['konto-p16.json', 'p16']]) {
+  const ctx = await makeContext(360, 'light', 'konto');
+  const page = await open(ctx, 'konto', path.join(SEEDS, seedName), 2200);
   await goHome(page); await pivot(page, 'customers'); await page.waitForSelector('#view .sk-list-row');
   const first = await page.evaluate(() => document.querySelector('#view .sk-list-row .sk-row-title').textContent.trim());
   await openRow(page, first); const ex = await expansionState(page);
-  report('s', `GbeseBook (${label}) Customers: expansion carries Open`, !!ex && ex.open);
+  report('s', `Konto (${label}) Customers: expansion carries Open`, !!ex && ex.open);
   await pressOpen(page);
-  report('s', `GbeseBook (${label}) Customers: Open opens the customer page`, await page.locator('#view .detail-name').count() === 1);
+  report('s', `Konto (${label}) Customers: Open opens the customer page`, await page.locator('#view .detail-name').count() === 1);
   // entries (global Entries view; the customer page lists them with the same code): the row's menu offers the edit
   // that opens the whole order, which is an entry's only detail
   await goHome(page); await pivot(page, 'entries'); await page.waitForSelector('#view .sk-list-row');
   await page.evaluate(() => document.querySelector('#view .sk-list-row .sk-menu-button, #view .sk-list-row [aria-haspopup]').click()); await sleep(300);
   const entryItems = await page.evaluate(() => [...document.querySelectorAll('.sk-menu button, [role="menu"] button')].map((b) => b.textContent.trim()));
   const editLabel = entryItems.find((t) => /^Edit /.test(t));
-  report('s', `GbeseBook (${label}) Entries list: menu offers ${editLabel}`, !!editLabel, entryItems.join(','));
+  report('s', `Konto (${label}) Entries list: menu offers ${editLabel}`, !!editLabel, entryItems.join(','));
   await page.evaluate((l) => [...document.querySelectorAll('.sk-menu button, [role="menu"] button')].find((b) => b.textContent.trim() === l).click(), editLabel); await sleep(700);
-  report('s', `GbeseBook (${label}) entry edit opens the whole order form`, await page.evaluate(() => /Edit (Order #\d+|Entry|Payment)/.test(document.querySelector('#view').textContent)));
+  report('s', `Konto (${label}) entry edit opens the whole order form`, await page.evaluate(() => /Edit (Order #\d+|Entry|Payment)/.test(document.querySelector('#view').textContent)));
   await ctx.close();
 }
 await browser.close(); server.close();

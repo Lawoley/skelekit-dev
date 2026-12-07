@@ -6,11 +6,11 @@
 - **Attendance UX is the heart of this app:** one screen, one date, the whole roster, one tap per student to flip present/absent. Marks stage as unsaved drafts, kept on the device across a reload and counted nowhere until one explicit Save commits them (design rule 50); the state line reads "Not saved yet" while drafts wait. Saving writes through the data layer (an Attendance row per student per date; re-marking updates the existing row, never duplicates it).
 - **Scores:** the form picks student and subject from searchable pickers (schema `ref` fields), names the assessment, and takes a 0–100 score. The schema's `min`/`max` rules are enforced in the form and again in the data layer.
 - **Averages and bands** come only from `withComputed` — the class summary renders `attendancePercent`, `averageScore` and `gradeBand` straight from the data layer.
-- All data access goes through `apps/classregister/generated/db.js`. App code never imports Dexie directly. This app never imports anything from `apps/gbesebook/`.
+- All data access goes through `apps/classregister/generated/db.js`. App code never imports Dexie directly. This app never imports anything from `apps/konto/`.
 
-## Tasks (in order, after GbeseBook works end to end; ClassRegister was built second, to show that the kit raises a second, different app)
+## Tasks (in order, after Konto works end to end; ClassRegister was built second, to show that the kit raises a second, different app)
 
-- [x] **C1. Generated layer.** `generated/schema.js` mirroring `schemas/classregister.schema.md`, plus generated `db.js` and `forms.js` — produced by the same kit code that produced GbeseBook's, with no kit changes.
+- [x] **C1. Generated layer.** `generated/schema.js` mirroring `schemas/classregister.schema.md`, plus generated `db.js` and `forms.js` — produced by the same kit code that produced Konto's, with no kit changes.
 - [x] **C2. Roster + subjects.** Student and subject lists and forms.
 - [x] **C3. Attendance.** Date picker + roster marking screen with staged marks, one explicit Save and same-date correction.
 - [x] **C4. Scores.** Score entry form and per-student score list.

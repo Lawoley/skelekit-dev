@@ -61,7 +61,7 @@ async function goHome(page) {
   else { await page.reload({ waitUntil: 'networkidle' }); await sleep(800); }
 }
 
-for (const app of ['gbesebook', 'classregister']) {
+for (const app of ['konto', 'classregister']) {
   const browser = await chromium.launch({ executablePath: EXE, args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 360, height: 844 }, isMobile: true, hasTouch: true,
     serviceWorkers: 'block', colorScheme: 'light', ignoreHTTPSErrors: true, proxy: { server: PROXY, bypass: '127.0.0.1,localhost' } });
@@ -99,7 +99,7 @@ for (const app of ['gbesebook', 'classregister']) {
   report(`${app} (b) enabled and due on an empty book: no window, no stamp, no Home prompt`,
     popups === 0 && empty === null && !homeEmpty, `popups=${popups} stamp=${empty} prompt=${homeEmpty}`);
 
-  if (app === 'gbesebook') {
+  if (app === 'konto') {
     await page.locator('.sk-home-pivot', { hasText: 'Customers' }).first().click(); await sleep(700);
     await page.getByText('Add Customer', { exact: true }).click(); await sleep(700);
     const form = page.locator('.sk-form').first();

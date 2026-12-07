@@ -5,7 +5,7 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 
 ## Seeds
 
-- GbeseBook: the rig's rich seed plus 130 generated customers (138 in all). 75 owe, 56 are ahead, 137 order groups, 125 entries dated today (the History day). Outstanding 3304350, advances 462900.
+- Konto: the rig's rich seed plus 130 generated customers (138 in all). 75 owe, 56 are ahead, 137 order groups, 125 entries dated today (the History day). Outstanding 3304350, advances 462900.
 - ClassRegister: the rig's rich seed plus 130 generated students (170 in all), 55 generated subjects (61 in all), 1072 scores, and today's attendance saved for the 130 generated students (130 marked today).
 
 ## Result
@@ -27,8 +27,8 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 
 | Result | Check | Name | Detail |
 | --- | --- | --- | --- |
-| pass | e | GbeseBook light 360px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
-| pass | e | GbeseBook light 360px: Home Customers pivot counts the full book (138) |  |
+| pass | e | Konto light 360px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
+| pass | e | Konto light 360px: Home Customers pivot counts the full book (138) |  |
 | pass | a | gb-light-360 Customers: exactly 50 rows render of 138 | rendered 50 |
 | pass | a | gb-light-360 Customers: one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-360 Customers: line reads "Showing 50 of 138" | Showing 50 of 138 |
@@ -36,11 +36,11 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-360 Customers: each tap adds 50 until all 138 show (2 taps) |  |
 | pass | b | gb-light-360 Customers: the control and the count line go once everything shows |  |
 | pass | e | gb-light-360 Customers: summary strip unchanged by paging | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | e | GbeseBook light 360px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | d | GbeseBook light 360px Customers: a sort change returns the full list to 50 |  |
-| pass | d | GbeseBook light 360px Customers: sort resets after one tap (100 → 50) |  |
-| pass | c | GbeseBook light 360px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
-| pass | d | GbeseBook light 360px Customers: clearing the search returns to 50 |  |
+| pass | e | Konto light 360px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
+| pass | d | Konto light 360px Customers: a sort change returns the full list to 50 |  |
+| pass | d | Konto light 360px Customers: sort resets after one tap (100 → 50) |  |
+| pass | c | Konto light 360px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
+| pass | d | Konto light 360px Customers: clearing the search returns to 50 |  |
 | pass | a | gb-light-360 Entries (orders): exactly 50 rows render of 137 | rendered 50 |
 | pass | a | gb-light-360 Entries (orders): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-360 Entries (orders): line reads "Showing 50 of 137" | Showing 50 of 137 |
@@ -48,10 +48,10 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-360 Entries (orders): each tap adds 50 until all 137 show (2 taps) |  |
 | pass | b | gb-light-360 Entries (orders): the control and the count line go once everything shows |  |
 | pass | e | gb-light-360 Entries (orders): summary strip unchanged by paging | 139 entries · ₦4,377,950 credit · ₦1,536,500 payments |
-| pass | d | GbeseBook light 360px Entries: a sort change returns to 50 |  |
-| pass | e | GbeseBook light 360px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
-| pass | e | GbeseBook light 360px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
-| pass | a | GbeseBook light 360px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
+| pass | d | Konto light 360px Entries: a sort change returns to 50 |  |
+| pass | e | Konto light 360px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
+| pass | e | Konto light 360px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
+| pass | a | Konto light 360px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
 | pass | a | gb-light-360 Who Owes Me (debts): exactly 50 rows render of 75 | rendered 50 |
 | pass | a | gb-light-360 Who Owes Me (debts): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-360 Who Owes Me (debts): line reads "Showing 50 of 75" | Showing 50 of 75 |
@@ -64,13 +64,13 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | f | gb-light-360 Who Owes Me (advance payments): no sideways scroll with the control open |  |
 | pass | b | gb-light-360 Who Owes Me (advance payments): each tap adds 50 until all 56 show (1 taps) |  |
 | pass | b | gb-light-360 Who Owes Me (advance payments): the control and the count line go once everything shows |  |
-| pass | e | GbeseBook light 360px Who Owes Me: both totals unchanged after paging to the end |  |
-| pass | d | GbeseBook light 360px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
-| pass | d | GbeseBook light 360px Who Owes Me: a debts sort change returns that section to 50 |  |
-| pass | c | GbeseBook light 360px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
-| pass | c | GbeseBook light 360px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
-| pass | e | GbeseBook light 360px Who Owes Me: totals stay full while a search narrows the view |  |
-| pass | d | GbeseBook light 360px Who Owes Me: clearing the search returns both sections to 50 |  |
+| pass | e | Konto light 360px Who Owes Me: both totals unchanged after paging to the end |  |
+| pass | d | Konto light 360px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
+| pass | d | Konto light 360px Who Owes Me: a debts sort change returns that section to 50 |  |
+| pass | c | Konto light 360px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
+| pass | c | Konto light 360px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
+| pass | e | Konto light 360px Who Owes Me: totals stay full while a search narrows the view |  |
+| pass | d | Konto light 360px Who Owes Me: clearing the search returns both sections to 50 |  |
 | pass | a | gb-light-360 History (today): exactly 50 rows render of 125 | rendered 50 |
 | pass | a | gb-light-360 History (today): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-360 History (today): line reads "Showing 50 of 125" | Showing 50 of 125 |
@@ -78,9 +78,9 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-360 History (today): each tap adds 50 until all 125 show (2 taps) |  |
 | pass | b | gb-light-360 History (today): the control and the count line go once everything shows |  |
 | pass | e | gb-light-360 History (today): summary strip unchanged by paging | Period: Sat 5 Dec 2026 · Credit given: ₦94,850 · Payments received: ₦218,900 |
-| pass | e | GbeseBook light 360px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
-| pass | d | GbeseBook light 360px History: choosing the period again returns the list to 50 |  |
-| pass | e | GbeseBook light 360px: Home hero and pivot counts identical after paging every list |  |
+| pass | e | Konto light 360px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
+| pass | d | Konto light 360px History: choosing the period again returns the list to 50 |  |
+| pass | e | Konto light 360px: Home hero and pivot counts identical after paging every list |  |
 | pass | e | ClassRegister light 360px: Home states the full class (170 students) |  |
 | pass | a | cr-light-360 Students: exactly 50 rows render of 170 | rendered 50 |
 | pass | a | cr-light-360 Students: one "Show More" control, labelled exactly that | controls 1 |
@@ -142,8 +142,8 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | e | ClassRegister light 360px Subject page: the class-average footer and the "N of M students" line are unchanged by paging | Class average///////60.8%// |
 | pass | h | ClassRegister light 360px Attendance register: lists every one of the 170 students, no cap | rendered 170 |
 | pass | e | ClassRegister light 360px: Home figures identical after paging every list |  |
-| pass | e | GbeseBook light 1280px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
-| pass | e | GbeseBook light 1280px: Home Customers pivot counts the full book (138) |  |
+| pass | e | Konto light 1280px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
+| pass | e | Konto light 1280px: Home Customers pivot counts the full book (138) |  |
 | pass | a | gb-light-1280 Customers: exactly 50 rows render of 138 | rendered 50 |
 | pass | a | gb-light-1280 Customers: one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-1280 Customers: line reads "Showing 50 of 138" | Showing 50 of 138 |
@@ -151,11 +151,11 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-1280 Customers: each tap adds 50 until all 138 show (2 taps) |  |
 | pass | b | gb-light-1280 Customers: the control and the count line go once everything shows |  |
 | pass | e | gb-light-1280 Customers: summary strip unchanged by paging | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | e | GbeseBook light 1280px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | d | GbeseBook light 1280px Customers: a sort change returns the full list to 50 |  |
-| pass | d | GbeseBook light 1280px Customers: sort resets after one tap (100 → 50) |  |
-| pass | c | GbeseBook light 1280px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
-| pass | d | GbeseBook light 1280px Customers: clearing the search returns to 50 |  |
+| pass | e | Konto light 1280px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
+| pass | d | Konto light 1280px Customers: a sort change returns the full list to 50 |  |
+| pass | d | Konto light 1280px Customers: sort resets after one tap (100 → 50) |  |
+| pass | c | Konto light 1280px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
+| pass | d | Konto light 1280px Customers: clearing the search returns to 50 |  |
 | pass | a | gb-light-1280 Entries (orders): exactly 50 rows render of 137 | rendered 50 |
 | pass | a | gb-light-1280 Entries (orders): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-1280 Entries (orders): line reads "Showing 50 of 137" | Showing 50 of 137 |
@@ -163,10 +163,10 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-1280 Entries (orders): each tap adds 50 until all 137 show (2 taps) |  |
 | pass | b | gb-light-1280 Entries (orders): the control and the count line go once everything shows |  |
 | pass | e | gb-light-1280 Entries (orders): summary strip unchanged by paging | 139 entries · ₦4,377,950 credit · ₦1,536,500 payments |
-| pass | d | GbeseBook light 1280px Entries: a sort change returns to 50 |  |
-| pass | e | GbeseBook light 1280px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
-| pass | e | GbeseBook light 1280px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
-| pass | a | GbeseBook light 1280px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
+| pass | d | Konto light 1280px Entries: a sort change returns to 50 |  |
+| pass | e | Konto light 1280px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
+| pass | e | Konto light 1280px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
+| pass | a | Konto light 1280px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
 | pass | a | gb-light-1280 Who Owes Me (debts): exactly 50 rows render of 75 | rendered 50 |
 | pass | a | gb-light-1280 Who Owes Me (debts): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-1280 Who Owes Me (debts): line reads "Showing 50 of 75" | Showing 50 of 75 |
@@ -179,13 +179,13 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | f | gb-light-1280 Who Owes Me (advance payments): no sideways scroll with the control open |  |
 | pass | b | gb-light-1280 Who Owes Me (advance payments): each tap adds 50 until all 56 show (1 taps) |  |
 | pass | b | gb-light-1280 Who Owes Me (advance payments): the control and the count line go once everything shows |  |
-| pass | e | GbeseBook light 1280px Who Owes Me: both totals unchanged after paging to the end |  |
-| pass | d | GbeseBook light 1280px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
-| pass | d | GbeseBook light 1280px Who Owes Me: a debts sort change returns that section to 50 |  |
-| pass | c | GbeseBook light 1280px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
-| pass | c | GbeseBook light 1280px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
-| pass | e | GbeseBook light 1280px Who Owes Me: totals stay full while a search narrows the view |  |
-| pass | d | GbeseBook light 1280px Who Owes Me: clearing the search returns both sections to 50 |  |
+| pass | e | Konto light 1280px Who Owes Me: both totals unchanged after paging to the end |  |
+| pass | d | Konto light 1280px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
+| pass | d | Konto light 1280px Who Owes Me: a debts sort change returns that section to 50 |  |
+| pass | c | Konto light 1280px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
+| pass | c | Konto light 1280px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
+| pass | e | Konto light 1280px Who Owes Me: totals stay full while a search narrows the view |  |
+| pass | d | Konto light 1280px Who Owes Me: clearing the search returns both sections to 50 |  |
 | pass | a | gb-light-1280 History (today): exactly 50 rows render of 125 | rendered 50 |
 | pass | a | gb-light-1280 History (today): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-light-1280 History (today): line reads "Showing 50 of 125" | Showing 50 of 125 |
@@ -193,9 +193,9 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-light-1280 History (today): each tap adds 50 until all 125 show (2 taps) |  |
 | pass | b | gb-light-1280 History (today): the control and the count line go once everything shows |  |
 | pass | e | gb-light-1280 History (today): summary strip unchanged by paging | Period: Sat 5 Dec 2026 · Credit given: ₦94,850 · Payments received: ₦218,900 |
-| pass | e | GbeseBook light 1280px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
-| pass | d | GbeseBook light 1280px History: choosing the period again returns the list to 50 |  |
-| pass | e | GbeseBook light 1280px: Home hero and pivot counts identical after paging every list |  |
+| pass | e | Konto light 1280px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
+| pass | d | Konto light 1280px History: choosing the period again returns the list to 50 |  |
+| pass | e | Konto light 1280px: Home hero and pivot counts identical after paging every list |  |
 | pass | e | ClassRegister light 1280px: Home states the full class (170 students) |  |
 | pass | a | cr-light-1280 Students: exactly 50 rows render of 170 | rendered 50 |
 | pass | a | cr-light-1280 Students: one "Show More" control, labelled exactly that | controls 1 |
@@ -257,8 +257,8 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | e | ClassRegister light 1280px Subject page: the class-average footer and the "N of M students" line are unchanged by paging | Class average///////60.8%// |
 | pass | h | ClassRegister light 1280px Attendance register: lists every one of the 170 students, no cap | rendered 170 |
 | pass | e | ClassRegister light 1280px: Home figures identical after paging every list |  |
-| pass | e | GbeseBook dark 360px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
-| pass | e | GbeseBook dark 360px: Home Customers pivot counts the full book (138) |  |
+| pass | e | Konto dark 360px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
+| pass | e | Konto dark 360px: Home Customers pivot counts the full book (138) |  |
 | pass | a | gb-dark-360 Customers: exactly 50 rows render of 138 | rendered 50 |
 | pass | a | gb-dark-360 Customers: one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-360 Customers: line reads "Showing 50 of 138" | Showing 50 of 138 |
@@ -266,11 +266,11 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-360 Customers: each tap adds 50 until all 138 show (2 taps) |  |
 | pass | b | gb-dark-360 Customers: the control and the count line go once everything shows |  |
 | pass | e | gb-dark-360 Customers: summary strip unchanged by paging | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | e | GbeseBook dark 360px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | d | GbeseBook dark 360px Customers: a sort change returns the full list to 50 |  |
-| pass | d | GbeseBook dark 360px Customers: sort resets after one tap (100 → 50) |  |
-| pass | c | GbeseBook dark 360px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
-| pass | d | GbeseBook dark 360px Customers: clearing the search returns to 50 |  |
+| pass | e | Konto dark 360px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
+| pass | d | Konto dark 360px Customers: a sort change returns the full list to 50 |  |
+| pass | d | Konto dark 360px Customers: sort resets after one tap (100 → 50) |  |
+| pass | c | Konto dark 360px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
+| pass | d | Konto dark 360px Customers: clearing the search returns to 50 |  |
 | pass | a | gb-dark-360 Entries (orders): exactly 50 rows render of 137 | rendered 50 |
 | pass | a | gb-dark-360 Entries (orders): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-360 Entries (orders): line reads "Showing 50 of 137" | Showing 50 of 137 |
@@ -278,10 +278,10 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-360 Entries (orders): each tap adds 50 until all 137 show (2 taps) |  |
 | pass | b | gb-dark-360 Entries (orders): the control and the count line go once everything shows |  |
 | pass | e | gb-dark-360 Entries (orders): summary strip unchanged by paging | 139 entries · ₦4,377,950 credit · ₦1,536,500 payments |
-| pass | d | GbeseBook dark 360px Entries: a sort change returns to 50 |  |
-| pass | e | GbeseBook dark 360px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
-| pass | e | GbeseBook dark 360px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
-| pass | a | GbeseBook dark 360px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
+| pass | d | Konto dark 360px Entries: a sort change returns to 50 |  |
+| pass | e | Konto dark 360px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
+| pass | e | Konto dark 360px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
+| pass | a | Konto dark 360px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
 | pass | a | gb-dark-360 Who Owes Me (debts): exactly 50 rows render of 75 | rendered 50 |
 | pass | a | gb-dark-360 Who Owes Me (debts): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-360 Who Owes Me (debts): line reads "Showing 50 of 75" | Showing 50 of 75 |
@@ -294,13 +294,13 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | f | gb-dark-360 Who Owes Me (advance payments): no sideways scroll with the control open |  |
 | pass | b | gb-dark-360 Who Owes Me (advance payments): each tap adds 50 until all 56 show (1 taps) |  |
 | pass | b | gb-dark-360 Who Owes Me (advance payments): the control and the count line go once everything shows |  |
-| pass | e | GbeseBook dark 360px Who Owes Me: both totals unchanged after paging to the end |  |
-| pass | d | GbeseBook dark 360px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
-| pass | d | GbeseBook dark 360px Who Owes Me: a debts sort change returns that section to 50 |  |
-| pass | c | GbeseBook dark 360px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
-| pass | c | GbeseBook dark 360px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
-| pass | e | GbeseBook dark 360px Who Owes Me: totals stay full while a search narrows the view |  |
-| pass | d | GbeseBook dark 360px Who Owes Me: clearing the search returns both sections to 50 |  |
+| pass | e | Konto dark 360px Who Owes Me: both totals unchanged after paging to the end |  |
+| pass | d | Konto dark 360px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
+| pass | d | Konto dark 360px Who Owes Me: a debts sort change returns that section to 50 |  |
+| pass | c | Konto dark 360px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
+| pass | c | Konto dark 360px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
+| pass | e | Konto dark 360px Who Owes Me: totals stay full while a search narrows the view |  |
+| pass | d | Konto dark 360px Who Owes Me: clearing the search returns both sections to 50 |  |
 | pass | a | gb-dark-360 History (today): exactly 50 rows render of 125 | rendered 50 |
 | pass | a | gb-dark-360 History (today): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-360 History (today): line reads "Showing 50 of 125" | Showing 50 of 125 |
@@ -308,9 +308,9 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-360 History (today): each tap adds 50 until all 125 show (2 taps) |  |
 | pass | b | gb-dark-360 History (today): the control and the count line go once everything shows |  |
 | pass | e | gb-dark-360 History (today): summary strip unchanged by paging | Period: Sat 5 Dec 2026 · Credit given: ₦94,850 · Payments received: ₦218,900 |
-| pass | e | GbeseBook dark 360px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
-| pass | d | GbeseBook dark 360px History: choosing the period again returns the list to 50 |  |
-| pass | e | GbeseBook dark 360px: Home hero and pivot counts identical after paging every list |  |
+| pass | e | Konto dark 360px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
+| pass | d | Konto dark 360px History: choosing the period again returns the list to 50 |  |
+| pass | e | Konto dark 360px: Home hero and pivot counts identical after paging every list |  |
 | pass | e | ClassRegister dark 360px: Home states the full class (170 students) |  |
 | pass | a | cr-dark-360 Students: exactly 50 rows render of 170 | rendered 50 |
 | pass | a | cr-dark-360 Students: one "Show More" control, labelled exactly that | controls 1 |
@@ -372,8 +372,8 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | e | ClassRegister dark 360px Subject page: the class-average footer and the "N of M students" line are unchanged by paging | Class average///////60.8%// |
 | pass | h | ClassRegister dark 360px Attendance register: lists every one of the 170 students, no cap | rendered 170 |
 | pass | e | ClassRegister dark 360px: Home figures identical after paging every list |  |
-| pass | e | GbeseBook dark 1280px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
-| pass | e | GbeseBook dark 1280px: Home Customers pivot counts the full book (138) |  |
+| pass | e | Konto dark 1280px: Home hero shows the full-book outstanding and advances | outstanding 3304350, advances 462900 |
+| pass | e | Konto dark 1280px: Home Customers pivot counts the full book (138) |  |
 | pass | a | gb-dark-1280 Customers: exactly 50 rows render of 138 | rendered 50 |
 | pass | a | gb-dark-1280 Customers: one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-1280 Customers: line reads "Showing 50 of 138" | Showing 50 of 138 |
@@ -381,11 +381,11 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-1280 Customers: each tap adds 50 until all 138 show (2 taps) |  |
 | pass | b | gb-dark-1280 Customers: the control and the count line go once everything shows |  |
 | pass | e | gb-dark-1280 Customers: summary strip unchanged by paging | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | e | GbeseBook dark 1280px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
-| pass | d | GbeseBook dark 1280px Customers: a sort change returns the full list to 50 |  |
-| pass | d | GbeseBook dark 1280px Customers: sort resets after one tap (100 → 50) |  |
-| pass | c | GbeseBook dark 1280px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
-| pass | d | GbeseBook dark 1280px Customers: clearing the search returns to 50 |  |
+| pass | e | Konto dark 1280px Customers: strip states 138 customers | 138 customers · ₦3,304,350 outstanding · ₦462,900 advance |
+| pass | d | Konto dark 1280px Customers: a sort change returns the full list to 50 |  |
+| pass | d | Konto dark 1280px Customers: sort resets after one tap (100 → 50) |  |
+| pass | c | Konto dark 1280px Customers: search finds Gen Cap128, beyond the first 50 | Gen Cap128 |
+| pass | d | Konto dark 1280px Customers: clearing the search returns to 50 |  |
 | pass | a | gb-dark-1280 Entries (orders): exactly 50 rows render of 137 | rendered 50 |
 | pass | a | gb-dark-1280 Entries (orders): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-1280 Entries (orders): line reads "Showing 50 of 137" | Showing 50 of 137 |
@@ -393,10 +393,10 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-1280 Entries (orders): each tap adds 50 until all 137 show (2 taps) |  |
 | pass | b | gb-dark-1280 Entries (orders): the control and the count line go once everything shows |  |
 | pass | e | gb-dark-1280 Entries (orders): summary strip unchanged by paging | 139 entries · ₦4,377,950 credit · ₦1,536,500 payments |
-| pass | d | GbeseBook dark 1280px Entries: a sort change returns to 50 |  |
-| pass | e | GbeseBook dark 1280px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
-| pass | e | GbeseBook dark 1280px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
-| pass | a | GbeseBook dark 1280px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
+| pass | d | Konto dark 1280px Entries: a sort change returns to 50 |  |
+| pass | e | Konto dark 1280px Who Owes Me: "Total owed" is the full sum | Total owed: ₦3,304,350 |
+| pass | e | Konto dark 1280px Who Owes Me: "Total in advance" is the full sum | Total in advance: ₦462,900 |
+| pass | a | Konto dark 1280px Who Owes Me: both controls share the kit control's text and base classes | {"owing":{"count":"P.sk-list-count.sk-owing-count","more":"BUTTON.btn.sk-list-more.sk-owing-more","text":"Show More","line":"Showing N of N"},"adv":{"count":"P.sk-advance-count.sk-list-count","more":"BUTTON.btn.sk-advance-more.sk-list-more","text":"Show More","line":"Showing N of N"}} |
 | pass | a | gb-dark-1280 Who Owes Me (debts): exactly 50 rows render of 75 | rendered 50 |
 | pass | a | gb-dark-1280 Who Owes Me (debts): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-1280 Who Owes Me (debts): line reads "Showing 50 of 75" | Showing 50 of 75 |
@@ -409,13 +409,13 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | f | gb-dark-1280 Who Owes Me (advance payments): no sideways scroll with the control open |  |
 | pass | b | gb-dark-1280 Who Owes Me (advance payments): each tap adds 50 until all 56 show (1 taps) |  |
 | pass | b | gb-dark-1280 Who Owes Me (advance payments): the control and the count line go once everything shows |  |
-| pass | e | GbeseBook dark 1280px Who Owes Me: both totals unchanged after paging to the end |  |
-| pass | d | GbeseBook dark 1280px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
-| pass | d | GbeseBook dark 1280px Who Owes Me: a debts sort change returns that section to 50 |  |
-| pass | c | GbeseBook dark 1280px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
-| pass | c | GbeseBook dark 1280px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
-| pass | e | GbeseBook dark 1280px Who Owes Me: totals stay full while a search narrows the view |  |
-| pass | d | GbeseBook dark 1280px Who Owes Me: clearing the search returns both sections to 50 |  |
+| pass | e | Konto dark 1280px Who Owes Me: both totals unchanged after paging to the end |  |
+| pass | d | Konto dark 1280px Who Owes Me: an advance sort change returns that section to 50 (debts unchanged at 75) |  |
+| pass | d | Konto dark 1280px Who Owes Me: a debts sort change returns that section to 50 |  |
+| pass | c | Konto dark 1280px Who Owes Me: search finds a debtor beyond the first 50 (Gen Cap068) |  |
+| pass | c | Konto dark 1280px Who Owes Me: search finds an advance beyond the first 50 (Gen Cap120) |  |
+| pass | e | Konto dark 1280px Who Owes Me: totals stay full while a search narrows the view |  |
+| pass | d | Konto dark 1280px Who Owes Me: clearing the search returns both sections to 50 |  |
 | pass | a | gb-dark-1280 History (today): exactly 50 rows render of 125 | rendered 50 |
 | pass | a | gb-dark-1280 History (today): one "Show More" control, labelled exactly that | controls 1 |
 | pass | a | gb-dark-1280 History (today): line reads "Showing 50 of 125" | Showing 50 of 125 |
@@ -423,9 +423,9 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | b | gb-dark-1280 History (today): each tap adds 50 until all 125 show (2 taps) |  |
 | pass | b | gb-dark-1280 History (today): the control and the count line go once everything shows |  |
 | pass | e | gb-dark-1280 History (today): summary strip unchanged by paging | Period: Sat 5 Dec 2026 · Credit given: ₦94,850 · Payments received: ₦218,900 |
-| pass | e | GbeseBook dark 1280px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
-| pass | d | GbeseBook dark 1280px History: choosing the period again returns the list to 50 |  |
-| pass | e | GbeseBook dark 1280px: Home hero and pivot counts identical after paging every list |  |
+| pass | e | Konto dark 1280px History: the strip holds the whole day's credit and payments | credit 94850, paid 218900 |
+| pass | d | Konto dark 1280px History: choosing the period again returns the list to 50 |  |
+| pass | e | Konto dark 1280px: Home hero and pivot counts identical after paging every list |  |
 | pass | e | ClassRegister dark 1280px: Home states the full class (170 students) |  |
 | pass | a | cr-dark-1280 Students: exactly 50 rows render of 170 | rendered 50 |
 | pass | a | cr-dark-1280 Students: one "Show More" control, labelled exactly that | controls 1 |

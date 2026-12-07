@@ -2,12 +2,12 @@
  * apps/classregister/tests/delete-cascade.js
  *
  * Phase 11 acceptance: the pupil DETAIL view can delete a pupil — the
- * same trap GbeseBook had. A pupil with no records deletes after a
+ * same trap Konto had. A pupil with no records deletes after a
  * plain confirm; a pupil with Attendance/Score rows gets a confirm
  * naming both counts, and only an explicit "yes" cascades (rows first,
  * then the pupil). Declining changes nothing. The data-layer guard in
  * kit/db.js still refuses a bare remove() — since Phase 32 it refuses
- * in plain words (see apps/gbesebook/tests/delete-guard.js). Phase 32:
+ * in plain words (see apps/konto/tests/delete-guard.js). Phase 32:
  * the Pupils LIST row Delete runs this same cascade (delete-paths.js).
  *
  * Drives the real app UI under jsdom + fake-indexeddb.

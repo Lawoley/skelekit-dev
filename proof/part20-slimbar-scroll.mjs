@@ -14,7 +14,7 @@
 //   * ClassRegister's pinned bar reads "3 of 3 present" over "Today's Attendance" and "3" over "Students"
 //
 // PROOF_VW sets the width (default 360); PROOF_VH the height (default 740).
-// Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig node proof/part20-slimbar-scroll.mjs [classregister|gbesebook]
+// Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig node proof/part20-slimbar-scroll.mjs [classregister|konto]
 // AUDIT_RIG holds lib.mjs (static server + launcher) and ../seeds/*.json. PROOF_SHOTS sets the screenshot folder.
 // The ClassRegister seed (3 students, today's attendance 3 of 3, no profile) is generated below.
 // Exit code 0 only when every check passes.
@@ -184,7 +184,7 @@ async function run(app, seedFile, label) {
   return { frames, pinned };
 }
 
-const gbSeed = path.join(SEEDS, 'gbesebook-rich.json');
+const gbSeed = path.join(SEEDS, 'konto-rich.json');
 fs.writeFileSync(path.join(os.tmpdir(), 'p20-cr.json'), JSON.stringify(crSeed));
 
 if (!only || only === 'classregister') {
@@ -195,8 +195,8 @@ if (!only || only === 'classregister') {
   report('CR: exactly two blocks on the bar', figs.length === 2, String(figs.length));
   fs.writeFileSync(path.join(SHOTS, 'CR-frames.json'), JSON.stringify(frames, null, 1));
 }
-if (!only || only === 'gbesebook') {
-  const { frames } = await run('gbesebook', gbSeed, 'GB');
+if (!only || only === 'konto') {
+  const { frames } = await run('konto', gbSeed, 'GB');
   fs.writeFileSync(path.join(SHOTS, 'GB-frames.json'), JSON.stringify(frames, null, 1));
 }
 

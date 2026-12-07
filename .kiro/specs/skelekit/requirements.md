@@ -8,7 +8,7 @@ The audience for apps built on the kit: Nigerian record-keepers who still run th
 
 Two proof apps are built on the kit, in two separate repo folders, to prove the skeleton is genuinely reusable:
 
-- **GbeseBook** (`apps/gbesebook/`) — a market trader's credit ledger.
+- **Konto** (`apps/konto/`) — a market trader's credit ledger.
 - **ClassRegister** (`apps/classregister/`) — a school teacher's attendance and scores register.
 
 ## Requirements

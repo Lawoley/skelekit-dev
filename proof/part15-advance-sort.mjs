@@ -1,6 +1,6 @@
 // proof/part15-advance-sort.mjs
 //
-// Part 15 — real-browser proof that GbeseBook's Who Owes Me screen gives the
+// Part 15 — real-browser proof that Konto's Who Owes Me screen gives the
 // Advance Payments section its own Sort by control, at 360px.
 // Seed: three owing customers and three advances of differing amounts and dates,
 // chosen so Biggest, Oldest Debt and Name give three different advance orders.
@@ -30,7 +30,7 @@ function report(name, ok, detail = '') {
 const cust = (id, f, l) => ({ id, firstName: f, lastName: l, phone: '080' + id, email: '', notes: '' });
 const credit = (id, c, amt, date) => ({ id, customer: c, kind: 'credit', item: 'Goods', quantity: 1, unitPrice: amt, amount: amt, date, orderId: 'o' + id, orderNo: id });
 const pay = (id, c, amt, date) => ({ id, customer: c, kind: 'payment', item: 'Payment', quantity: 1, unitPrice: amt, amount: amt, date, orderId: 'o' + id, orderNo: id });
-const book = (Customer, Entry) => ({ app: 'GbeseBook', version: 1, exportedAt: new Date().toISOString(), profile: { ownerName: 'Ada Owner', shopName: 'Okafor Stores', currency: 'NGN' }, data: { Customer, Entry } });
+const book = (Customer, Entry) => ({ app: 'Konto', version: 1, exportedAt: new Date().toISOString(), profile: { ownerName: 'Ada Owner', shopName: 'Okafor Stores', currency: 'NGN' }, data: { Customer, Entry } });
 
 const seeds = {
   mixed: book(
@@ -71,7 +71,7 @@ async function load(browser, key) {
   const file = path.join(os.tmpdir(), `p15-${key}.json`);
   fs.writeFileSync(file, JSON.stringify(seeds[key]));
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  const page = await openApp(ctx, '/apps/gbesebook/');
+  const page = await openApp(ctx, '/apps/konto/');
   page.on('dialog', (d) => d.accept());
   const skip = page.getByText('Skip for now').first();
   if (await skip.count()) { await skip.click(); await page.waitForTimeout(400); }

@@ -5,7 +5,7 @@ Date: 2026-12-05. Base commit: 8653b10. All measurements are from headless Chrom
 ## What changed
 
 - `kit/shell.css`: every field rule that set `background: #fff` on focus (`.sk-field` inputs, selects and textareas; `.sk-control`; `.sk-input`; `.sk-compact-input`; the list and picker search inputs) now uses the theme surface and text colour, so the focus state stays visible and readable in both themes. The Automatic backup time field is styled with the theme fill, border and colour scheme. The summary-strip cell sizes to its figure (`min-width: min-content`) and the figure does not wrap (`white-space: nowrap`), so a long figure moves its cell onto its own row instead of breaking.
-- `apps/gbesebook/app.js`: the History Period chooser is one control (`Period: Day ▾`) with its options hidden until tapped. Print History is built by `createPreparedPrint` while the list is painted, and the tap only calls `window.print()`. Print Summary moved above the summary document.
+- `apps/konto/app.js`: the History Period chooser is one control (`Period: Day ▾`) with its options hidden until tapped. Print History is built by `createPreparedPrint` while the list is painted, and the tap only calls `window.print()`. Print Summary moved above the summary document.
 - `apps/classregister/app.js`: Print Report, Print Annual Report, Print Class Report and Print Class Annual Report moved above the document they print.
 - `apps/classregister/tests/sessions-chooser.js`: the suite pinned the calendar date 2026-12-04 for the day session A's register was saved (the default day, today). It failed on any later day, on the base commit as well. It now reads that day from the saved record. No assertion was weakened.
 
@@ -32,4 +32,4 @@ Proof corrections made while running it (all in the script, none in the product)
 
 ## Battery
 
-Every suite file of both apps run sequentially with node. First run: 68 of 69 exit 0; `apps/classregister/tests/sessions-chooser.js` failed on a hard-coded date (it fails the same way on the base commit), fixed as above. Second run, after that fix and with all code in its final state (only documentation changed afterwards): 69 of 69 exit 0 (GbeseBook 41, ClassRegister 28).
+Every suite file of both apps run sequentially with node. First run: 68 of 69 exit 0; `apps/classregister/tests/sessions-chooser.js` failed on a hard-coded date (it fails the same way on the base commit), fixed as above. Second run, after that fix and with all code in its final state (only documentation changed afterwards): 69 of 69 exit 0 (Konto 41, ClassRegister 28).

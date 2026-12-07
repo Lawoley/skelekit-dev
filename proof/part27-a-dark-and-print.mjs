@@ -5,7 +5,7 @@
 // computed styles it asserts:
 //   (a) every text-like field renders on the theme surface, at rest and focused, with readable text
 //       (4.5:1) in both themes; the focus state stays visible; the Settings time field is themed;
-//       text typed into the GbeseBook item-name field in dark mode is read back from a screenshot
+//       text typed into the Konto item-name field in dark mode is read back from a screenshot
 //   (b) strip figures ("₦266,183,100", "₦1,317,600") sit whole on one line inside the strip, on
 //       the Entries strip and the History totals strip
 //   (c) the History Period chooser is one control showing the current period, with Day / Week /
@@ -15,8 +15,8 @@
 //
 // Run (repo root):
 //   AUDIT_REPO=$PWD AUDIT_RIG=/path/to/audit-v2/rig node proof/part27-a-dark-and-print.mjs
-// AUDIT_SEEDS (default: <rig>/../seeds) holds gbesebook-rich.json and classregister-rich.json;
-// AUDIT_BIG (default: <rig>/../p27/gbesebook-big.json) is the big-figure seed.
+// AUDIT_SEEDS (default: <rig>/../seeds) holds konto-rich.json and classregister-rich.json;
+// AUDIT_BIG (default: <rig>/../p27/konto-big.json) is the big-figure seed.
 // PROOF_SHOTS sets the screenshot folder (default proof/part27-a-shots). Exit 0 only when all pass.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +28,7 @@ const RIG = process.env.AUDIT_RIG;
 if (!RIG) { console.error('set AUDIT_RIG to the rig folder holding lib.mjs'); process.exit(2); }
 const { startServer, launch, BASE } = await import(path.join(RIG, 'lib.mjs'));
 const SEEDS = process.env.AUDIT_SEEDS || path.join(RIG, '..', 'seeds');
-const BIG = process.env.AUDIT_BIG || path.join(RIG, '..', 'p27', 'gbesebook-big.json');
+const BIG = process.env.AUDIT_BIG || path.join(RIG, '..', 'p27', 'konto-big.json');
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part27-a-shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -135,13 +135,13 @@ async function auditFields(tag, page, theme, screen, minFields) {
   }
 }
 
-const GB = path.join(SEEDS, 'gbesebook-rich.json');
+const GB = path.join(SEEDS, 'konto-rich.json');
 const CR = path.join(SEEDS, 'classregister-rich.json');
 
 // ======================= (a) fields =======================
 for (const width of [390, 360]) for (const theme of ['dark', 'light']) {
   const tag = `a-gb-${width}-${theme}`;
-  const { ctx, page } = await open('gbesebook', theme, width, GB);
+  const { ctx, page } = await open('konto', theme, width, GB);
   await pivot(page, 'Add Entries');
   // the customer filter's search box lives in its picker panel; open the panel so the field is rendered
   await page.locator('#view .sk-ref-picker-button').first().click(); await page.waitForTimeout(300);
@@ -205,10 +205,10 @@ for (const width of [390, 360]) for (const theme of ['dark', 'light']) {
   await ctx.close();
 }
 
-// ======================= (b)(c)(e) GbeseBook big figures, History, print =======================
+// ======================= (b)(c)(e) Konto big figures, History, print =======================
 for (const width of [390, 360]) for (const theme of ['light', 'dark']) {
   const tag = `b-gb-${width}-${theme}`;
-  const { ctx, page } = await open('gbesebook', theme, width, BIG);
+  const { ctx, page } = await open('konto', theme, width, BIG);
   await pivot(page, 'Add Entries');
   const strip = await page.evaluate(() => [...document.querySelectorAll('#view .sk-stat')].map((c) => {
     const v = c.querySelector('.sk-stat__value'); const r = document.createRange(); r.selectNodeContents(v);

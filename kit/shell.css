@@ -1765,7 +1765,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
 .sk-field-line { font-size:.9rem; color: var(--color-text-secondary); margin-bottom:2px; }
 
-/* Phase 35 S5 — rules for classes introduced when de-inlining gbesebook */
+/* Phase 35 S5 — rules for classes introduced when de-inlining konto */
 .sk-entry-date { color: var(--color-text-secondary); }
 .sk-row-edit { color: var(--color-text-secondary); font-weight:600; }
 .sk-picker-title { font-weight:600; font-size:.95rem; }

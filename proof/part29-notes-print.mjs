@@ -1,12 +1,12 @@
 // proof/part29-notes-print.mjs
 //
-// Real-browser proof that Notes and guardian details never print, GbeseBook and ClassRegister, 360px and
+// Real-browser proof that Notes and guardian details never print, Konto and ClassRegister, 360px and
 // 1280px, light and dark. Each check reads the rendered page under print media emulation:
-//   (a) GbeseBook customer page: the Notes block is hidden; name, phone, balance and the order list still print
+//   (a) Konto customer page: the Notes block is hidden; name, phone, balance and the order list still print
 //       (the same elements print as before the change: a customer name and phone are not marked no-print)
 //   (b) ClassRegister student page: the Notes block, the guardian name and phone lines and the Call / WhatsApp
 //       actions are hidden; Date of Birth, Age, the name and the score lines still print
-//   (c) the GbeseBook customer statement excludes Notes
+//   (c) the Konto customer statement excludes Notes
 //   (d) the individual student report excludes the guardian name, guardian phone and Notes
 //   (e) on screen, Notes and the guardian details are still shown in both themes
 //   plus: the expanded Customers row (Notes inside it) does not print, because the list is hidden in print.
@@ -82,10 +82,10 @@ const NOTE_GB = 'Pays every Friday after market';
 const CR = { first: 'Zainab', last: 'Printcheck', dob: '2015-06-15', gName: 'Mrs Printcheck', gPhone: '0803 111 2222', notes: 'Asthmatic, inhaler in bag' };
 
 for (const vw of [360, 1280]) for (const theme of ['light', 'dark']) {
-  // ---- GbeseBook ------------------------------------------------------------------------------------
+  // ---- Konto ------------------------------------------------------------------------------------
   {
     const tag = `gb ${vw}px ${theme}`;
-    const { ctx, page } = await openFresh('gbesebook', vw, theme, path.join(SEEDS, 'gbesebook-rich.json'));
+    const { ctx, page } = await openFresh('konto', vw, theme, path.join(SEEDS, 'konto-rich.json'));
     await pivot(page, 'customers'); await sleep(700);
     // expanded Customers row: open the row that carries Notes (rows carry their notes in the expansion)
     await page.evaluate((n) => { const rows = [...document.querySelectorAll('#view .sk-list-row')]; const r = rows.find((x) => x.textContent.includes('Ebunoluwa')) || rows[0]; r.click(); }, NOTE_GB);

@@ -97,7 +97,7 @@ async function cell(app, scheme) {
   report(`${tag}: (d) no page errors`, errors.length === 0, errors.join(' | '));
 }
 
-for (const app of ['gbesebook', 'classregister']) for (const scheme of ['light', 'dark']) await cell(app, scheme);
+for (const app of ['konto', 'classregister']) for (const scheme of ['light', 'dark']) await cell(app, scheme);
 
 await browser.close(); if (server) server.close();
 console.log(`\n${passed} passed, ${failed} failed`);

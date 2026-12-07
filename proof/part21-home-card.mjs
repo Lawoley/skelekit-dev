@@ -1,6 +1,6 @@
 // proof/part21-home-card.mjs
 //
-// Part 21 — real-browser proof of GbeseBook's Home summary card at 360px.
+// Part 21 — real-browser proof of Konto's Home summary card at 360px.
 // Scenario A: an advance of 5,000 from an earlier date plus a payment today that carries a customer
 // 2,000 past zero. Asserts: the hero total advances read 7,000; the card reads, in order, Goods Out
 // Today, Paid Today, Advances Today (2,000 only); Who Owes Me still totals 7,000.
@@ -32,7 +32,7 @@ const early = '2026-11-01';
 const cust = (id, f, l) => ({ id, firstName: f, lastName: l, phone: '080' + id, email: '', notes: '' });
 const credit = (id, c, amt, date, o) => ({ id, customer: c, kind: 'credit', item: 'Goods', quantity: 1, unitPrice: amt, amount: amt, date, orderId: 'o' + o, orderNo: 1 });
 const pay = (id, c, amt, date, o) => ({ id, customer: c, kind: 'payment', item: 'Payment', quantity: 1, unitPrice: amt, amount: amt, date, orderId: 'o' + o, orderNo: 2 });
-const book = (Customer, Entry) => ({ app: 'GbeseBook', version: 1, exportedAt: new Date().toISOString(), profile: { ownerName: 'Ada Owner', shopName: 'Okafor Stores', currency: 'NGN' }, data: { Customer, Entry } });
+const book = (Customer, Entry) => ({ app: 'Konto', version: 1, exportedAt: new Date().toISOString(), profile: { ownerName: 'Ada Owner', shopName: 'Okafor Stores', currency: 'NGN' }, data: { Customer, Entry } });
 const scenarios = {
   A: book([cust(1, 'Ada', 'One'), cust(2, 'Bola', 'Two')], [
     pay(1, 1, 5000, early, 1),               // earlier advance: 5,000
@@ -72,7 +72,7 @@ for (const [key, data] of Object.entries(scenarios)) {
   const file = path.join(os.tmpdir(), `p21-${key}.json`);
   fs.writeFileSync(file, JSON.stringify(data));
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  const page = await openApp(ctx, '/apps/gbesebook/');
+  const page = await openApp(ctx, '/apps/konto/');
   page.on('dialog', (d) => d.accept());
   const skip = page.getByText('Skip for now').first();
   if (await skip.count()) { await skip.click(); await page.waitForTimeout(400); }

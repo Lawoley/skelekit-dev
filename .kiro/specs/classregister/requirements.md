@@ -1,6 +1,6 @@
 # ClassRegister — Requirements
 
-Proof app 2 for SkeleKit (Skeleton Crew) — a genuinely different user, logic and output from GbeseBook, raised from the same skeleton. Built entirely from `schemas/classregister.schema.md` on the kit in `kit/`. The schema is the source of truth for entities, fields and rules.
+Proof app 2 for SkeleKit (Skeleton Crew) — a genuinely different user, logic and output from Konto, raised from the same skeleton. Built entirely from `schemas/classregister.schema.md` on the kit in `kit/`. The schema is the source of truth for entities, fields and rules.
 
 ## The user
 

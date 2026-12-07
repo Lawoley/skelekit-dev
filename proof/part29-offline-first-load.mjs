@@ -134,7 +134,7 @@ async function freshFirstLoad(app, prefix, scenario) {
   return { ctx, page, errors, cdp, shot, offlineReload, cacheName, ok };
 }
 
-for (const [app, prefix] of [['gbesebook', 'gb'], ['classregister', 'cr']]) {
+for (const [app, prefix] of [['konto', 'gb'], ['classregister', 'cr']]) {
   const graph = await walkGraph(app);
 
   // a and b — first load, cache listing diffed against the graph, then offline straight away

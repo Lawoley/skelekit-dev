@@ -48,7 +48,7 @@ cr.data.Attendance = cr.data.Pupil.map((p, i) => ({ id: i + 1, pupil: p.id, date
 const crFile = path.join(os.tmpdir(), 'p25-cr.json');
 fs.writeFileSync(crFile, JSON.stringify(cr));
 const apps = [
-  ['gbesebook', path.join(SEEDS, 'gbesebook-p16.json')],
+  ['konto', path.join(SEEDS, 'konto-p16.json')],
   ['classregister', crFile],
 ];
 

@@ -16,7 +16,7 @@
 skelekit/
 ├── .kiro/                  # specs, steering, hooks — NEVER gitignored
 ├── schemas/
-│   ├── gbesebook.schema.md
+│   ├── konto.schema.md
 │   └── classregister.schema.md
 ├── kit/
 │   ├── schema.js           # schema format: loader + validator (hand-written, the kit's core)
@@ -25,7 +25,7 @@ skelekit/
 │   ├── reports.js          # report renderer from schema report definitions
 │   └── shell.css           # shared app-shell styles (touch targets, offline banner)
 ├── apps/
-│   ├── gbesebook/          # proof app 1 — generated from schemas/gbesebook.schema.md
+│   ├── konto/          # proof app 1 — generated from schemas/konto.schema.md
 │   │   ├── index.html
 │   │   ├── app.js          # hand-written wiring (routes, views)
 │   │   ├── generated/      # GENERATED files only — never hand-edited
@@ -42,7 +42,7 @@ skelekit/
 ```
 
 Rules that follow from the layout:
-- The kit in `kit/` is **app-agnostic**. It never mentions GbeseBook or ClassRegister.
+- The kit in `kit/` is **app-agnostic**. It never mentions Konto or ClassRegister.
 - An app folder contains only: its hand-written wiring (`app.js`, `index.html`, PWA files) and its `generated/` folder.
 - `apps/<app>/generated/schema.js` must always mirror the YAML block in `schemas/<app>.schema.md` exactly — same entities, fields, rules. If they disagree, the schema file wins and `generated/` is regenerated.
 
@@ -51,8 +51,8 @@ Rules that follow from the layout:
 A schema file is Markdown with ONE fenced YAML block. The YAML block is the only part the kit reads.
 
 ```yaml
-app: gbesebook
-title: GbeseBook
+app: konto
+title: Konto
 version: 1
 entities:
   - name: Customer
@@ -91,7 +91,7 @@ Field definition keys: `name`, `type` (text | phone | number | money | date | bo
 - `renderForm(schema, entityName, record?)` → a `<form>` element with one labelled control per field, typed per the schema (select for enum, picker populated from the target table for ref, `inputmode="decimal"` for money/number).
 - On submit: validate → `db.<Entity>.add/update` → on failure, show every failed rule beside its field; never a silent failure.
 - `renderList(schema, entityName)` → newest-first list, tap to edit, delete asks for confirmation first.
-- A page that holds two sections carries one section switch beneath its page head (`createSectionSwitch` in `kit/pagehead.js`, styled by `.sk-section-switch` in `kit/shell.css`): both section names show at once as two equal halves, the current one marked, and one tap switches. Both panes stay built, so each section keeps its own search, sort and shown count; switching returns the page to its top; the switch does not print. Its labels keep their full text at every width: the bold current label is the widest case, so the stylesheet narrows the label size and side padding below 400px and again below 360px, never clipping or wrapping a label. Apps supply the section names and panes. GbeseBook Who Owes Me and ClassRegister Summary use it (design rule 72).
+- A page that holds two sections carries one section switch beneath its page head (`createSectionSwitch` in `kit/pagehead.js`, styled by `.sk-section-switch` in `kit/shell.css`): both section names show at once as two equal halves, the current one marked, and one tap switches. Both panes stay built, so each section keeps its own search, sort and shown count; switching returns the page to its top; the switch does not print. Its labels keep their full text at every width: the bold current label is the widest case, so the stylesheet narrows the label size and side padding below 400px and again below 360px, never clipping or wrapping a label. Apps supply the section names and panes. Konto Who Owes Me and ClassRegister Summary use it (design rule 72).
 - Every list renders 50 rows at a time with a "Showing X of Y" line and a "Show More" button (+50 per tap). Search, sort and filters run over the full list first; counts and totals stay full. The counter lives in `kit/listcap.js` (`createListCap`), shared by `renderList`, by `renderReport` and `gridTable` when called with `capRows` (on screen only; a print repaints every row), and by the apps' hand-built lists.
 
 ## Report engine design (`kit/reports.js`)

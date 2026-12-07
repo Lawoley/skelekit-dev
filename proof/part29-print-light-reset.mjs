@@ -73,7 +73,7 @@ const same = (got, want) => TOKENS.every((t) => got[t] === want[t]);
 const fmt = (got) => TOKENS.map((t) => `${t.replace('--color-', '')}=${got[t]}`).join(' ');
 
 let screenLight = null;
-for (const app of ['gbesebook', 'classregister']) {
+for (const app of ['konto', 'classregister']) {
   for (const theme of ['light', 'dark', 'device']) {
     for (const scheme of ['light', 'dark']) {
       const tag = `${app} theme=${theme} device=${scheme}`;

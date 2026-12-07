@@ -4,7 +4,7 @@
  * Phase 40 proofs for ClassRegister (the owner's live review, 3 Dec 2026):
  *  - Drive: fresh-session round trip on this app's own backup file name;
  *    failed upload refused (Item 1). The full duplicate/failure matrix is
- *    proven against the shared kit module in GbeseBook's build40.
+ *    proven against the shared kit module in Konto's build40.
  *  - Settings structure: one even Backup & Restore stack (Items 2/4).
  *  - Profile picture: form fields only; the page-top display + pencil is
  *    the one working picture (Items 5/6, the owner's corrected design).

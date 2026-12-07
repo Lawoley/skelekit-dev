@@ -9,7 +9,7 @@
 //       getReportData) is compared with an enumeration taken before the fix: the only difference is
 //       "Date Of Birth" -> "Date of Birth"
 //   (d) the first-word rule: a leading small word is still capitalised
-//   (e) the report views the apps actually draw (ClassRegister Summary, GbeseBook Reports) are unchanged
+//   (e) the report views the apps actually draw (ClassRegister Summary, Konto Reports) are unchanged
 //
 // Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig AUDIT_REPO=$PWD node proof/part29-reports-humanlabel.mjs
 //   PROOF_DUMP / PROOF_BEFORE   write the enumeration on the tree before the fix / read it back as the baseline
@@ -25,7 +25,7 @@ const { startServer, launch, openApp } = await import(path.join(RIG, 'lib.mjs'))
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SEEDS = process.env.AUDIT_SEEDS || path.join(RIG, '..', 'seeds');
 const CR_SEED = process.env.PROOF_SEED || path.join(SEEDS, 'classregister-rich.json');
-const GB_SEED = path.join(SEEDS, 'gbesebook-rich.json');
+const GB_SEED = path.join(SEEDS, 'konto-rich.json');
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part29-shots');
 const LIVE = process.env.PROOF_LIVE || '';
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -66,7 +66,7 @@ const enumerateReports = (page, app) => page.evaluate(async (a) => {
   const { createReportEngine } = await import(new URL('../../kit/reports.js', location.href).href);
   const engine = createReportEngine(db);
   const out = {};
-  const customers = a === 'gbesebook' ? await db.Customer.list() : [];
+  const customers = a === 'konto' ? await db.Customer.list() : [];
   for (const r of schema.reports) {
     const params = {};
     if (r.name === 'attendanceSummary') params.date = (await db.Attendance.list()).map((x) => x.date).sort().pop();
@@ -113,14 +113,14 @@ const enumerateReports = (page, app) => page.evaluate(async (a) => {
   await ctx.close();
 }
 
-// ---- GbeseBook ---------------------------------------------------------------------------------------------
+// ---- Konto ---------------------------------------------------------------------------------------------
 {
-  const { ctx, page } = await openFresh('gbesebook', GB_SEED);
-  dump.gb.reports = await enumerateReports(page, 'gbesebook');
+  const { ctx, page } = await openFresh('konto', GB_SEED);
+  dump.gb.reports = await enumerateReports(page, 'konto');
   await pivot(page, 'reports'); await sleep(1500);
   dump.gb.reportsView = await viewHeadings(page);
   await page.screenshot({ path: path.join(SHOTS, 'p29-f11-gb-reports-360.png') });
-  report('(a) GbeseBook reports carry no "Date Of Birth" (it has no such field)', Object.values(dump.gb.reports).every((r) => !r.hasWrongCase));
+  report('(a) Konto reports carry no "Date Of Birth" (it has no such field)', Object.values(dump.gb.reports).every((r) => !r.hasWrongCase));
   await ctx.close();
 }
 await browser.close(); if (server) server.close();

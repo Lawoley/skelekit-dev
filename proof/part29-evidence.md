@@ -1,7 +1,7 @@
 # Part 29 — Notes and guardian details never print: evidence
 
 Fix for audit finding F7 (Part 29 audit, 5 Dec 2026). The live audit found the
-GbeseBook customer-page Notes block printing: `section.sk-detail-notes` stayed
+Konto customer-page Notes block printing: `section.sk-detail-notes` stayed
 `display: block` in print media. ClassRegister renders the same Notes section
 on the student page, plus guardian name/phone as plain `.detail-meta` lines.
 
@@ -13,7 +13,7 @@ on the student page, plus guardian name/phone as plain `.detail-meta` lines.
 - `apps/classregister/app.js`: the guardian name line, the guardian phone line
   and the Call/WhatsApp actions on the student page carry `sk-no-print`.
   Date of Birth and Age lines are untouched and keep printing.
-- Tests: `apps/gbesebook/tests/build38.js` and
+- Tests: `apps/konto/tests/build38.js` and
   `apps/classregister/tests/build41.js` gained print assertions (Notes hidden in
   print; guardian lines and actions marked no-print; Date of Birth and Age not
   marked no-print; name, phone and entries not marked no-print).
@@ -34,7 +34,7 @@ directory, so a regeneration cannot remove this fix.
 apps, light and dark, 360px and 1280px). Result on the fixed tree: 96 passed,
 4 failed. The 4 failures are one rig error, repeated at all four width/theme
 combinations: the statement check looks for a `.sk-print-doc` element, which
-the GbeseBook statement does not use — it renders its table directly in the
+the Konto statement does not use — it renders its table directly in the
 view. The statement screenshot (`proof/part29-shots/gb-light-360-statement-print.png`,
 and the same at dark/1280px) shows the statement printing correctly with
 letterhead, the Customer Statement table (Kind, Order, Item, Amount, Date,
@@ -68,9 +68,9 @@ Script: `proof/part29-header-overlap.mjs` (AUDIT_RIG and AUDIT_REPO as in the ot
 
 | App, width | Disc (screen) | Pencil (screen) | Disc (print) |
 |---|---|---|---|
-| GbeseBook 320px | 2,415.8 | 1,091.4 | 1,992 |
-| GbeseBook 360px | 1,847.5 | 864.7 | 1,414.9 |
-| GbeseBook 1280px | 0 | 0 | 0 |
+| Konto 320px | 2,415.8 | 1,091.4 | 1,992 |
+| Konto 360px | 1,847.5 | 864.7 | 1,414.9 |
+| Konto 1280px | 0 | 0 | 0 |
 | ClassRegister 320px | 2,846.4 | 1,208.9 | 3,337.8 |
 | ClassRegister 360px | 2,640.6 | 1,227.3 | 2,831.1 |
 | ClassRegister 1280px | 562.9 | 332 | 0 |
@@ -79,7 +79,7 @@ Light and dark gave identical figures. The pencil button is not rendered in prin
 
 **After.** 100 passed, 0 failed (3 widths x 2 themes x 2 apps x screen and print): disc overlap 0, pencil overlap 0, picture root 84px = disc 84px, scrollWidth = innerWidth. Profile page picture and Add Student form picture at 360px: 84px disc with pencil, no overflow, both themes.
 
-**Regeneration check.** Scratch copy at `/tmp/f8-scratch`, `apps/gbesebook/generated/schema.js` rebuilt from the schema's YAML block (`db.js`, `forms.js` unchanged); proof run against it: 100 passed, 0 failed. The rebuilt `schema.js` differs from the committed one in JSON layout and profile-block placement only.
+**Regeneration check.** Scratch copy at `/tmp/f8-scratch`, `apps/konto/generated/schema.js` rebuilt from the schema's YAML block (`db.js`, `forms.js` unchanged); proof run against it: 100 passed, 0 failed. The rebuilt `schema.js` differs from the committed one in JSON layout and profile-block placement only.
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree.
 
@@ -103,13 +103,13 @@ Script: `proof/part29-save-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the other P
 
 ## F10 — the student form says "Date of Birth"
 
-Script: `proof/part29-date-of-birth.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the GbeseBook rich seed). Screenshots: `proof/part29-shots/p29-f10-*`.
+Script: `proof/part29-date-of-birth.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the Konto rich seed). Screenshots: `proof/part29-shots/p29-f10-*`.
 
 **What changed.** `kit/forms.js`, `humanLabel` only: small words (of, and, the, for, to, in, on, at, by, with, from, per, a, an) stay lowercase unless they are the first word. `dateOfBirth` renders "Date of Birth". Schemas, `generated/` output and the hand-written "Date of Birth: …" lines are untouched.
 
 **Before.** The Add Student form, the Edit Student form and every Add Several Students row read "Date Of Birth" (proof checks (a) and (b) fail on this label alone on the pre-fix tree). Enumerating every `humanLabel` output over both schemas (50 names: fields, enum values and computed names) showed `dateOfBirth` is the only name containing a small word.
 
-**After.** 7 passed, 0 failed (360px, light, local build): (a) Add Student labels read First Name, Last Name, Gender, Admission No, Email, Date of Birth, Guardian Name, Guardian Phone, Notes, with no asterisk and no "(optional)"; (b) an Add Several Students row carries "Date of Birth"; (c) the student page reads "Date of Birth: 15 Jun 2015" and "Age: 11" on separate lines; (d) of 142 label points compared with the dump taken before the fix, exactly four differ, all "Date Of Birth" to "Date of Birth" (Add Student form, Add Several Students form, its first row, and the `dateOfBirth` output of `humanLabel`); GbeseBook's labels are identical. A synthetic leading small word (`ofTheMonth`) renders "Of the Month".
+**After.** 7 passed, 0 failed (360px, light, local build): (a) Add Student labels read First Name, Last Name, Gender, Admission No, Email, Date of Birth, Guardian Name, Guardian Phone, Notes, with no asterisk and no "(optional)"; (b) an Add Several Students row carries "Date of Birth"; (c) the student page reads "Date of Birth: 15 Jun 2015" and "Age: 11" on separate lines; (d) of 142 label points compared with the dump taken before the fix, exactly four differ, all "Date Of Birth" to "Date of Birth" (Add Student form, Add Several Students form, its first row, and the `dateOfBirth` output of `humanLabel`); Konto's labels are identical. A synthetic leading small word (`ofTheMonth`) renders "Of the Month".
 
 **Regeneration check.** Scratch copy at `/tmp/f10/scratch`: `apps/classregister/generated/` deleted and `schema.js` rebuilt from the YAML block of the schema with `parseSchema`; `db.js` and `forms.js` copied unchanged. The rebuilt `schema.js` is deeply equal to the committed one (key order aside); `app.js` is byte-identical. The proof against the scratch copy: 6 passed, 0 failed, the Add Student form reads "Date of Birth".
 
@@ -119,7 +119,7 @@ Script: `proof/part29-date-of-birth.mjs` (AUDIT_RIG and AUDIT_REPO as in the oth
 
 ## F11 — report column headings say "Date of Birth" too
 
-Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the GbeseBook rich seed). Screenshots: `proof/part29-shots/p29-f11-*`.
+Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in the other Part 29 proofs; 170-student ClassRegister seed and the Konto rich seed). Screenshots: `proof/part29-shots/p29-f11-*`.
 
 **What changed.** New `kit/labels.js` holds the small-word list and `humanLabel` once; `kit/forms.js` and `kit/reports.js` import it, and their private copies are removed. `dateOfBirth` renders "Date of Birth" in report headings; a leading small word is still capitalised. Schemas, `generated/` output and the hand-written "Date of Birth" lines are untouched. No second word-by-word labeller exists (other `toUpperCase` sites are initials and first-letter caps; `kit/lock.js` capitalises a slug as the lock screen's fallback name).
 
@@ -135,7 +135,7 @@ Script: `proof/part29-reports-humanlabel.mjs` (AUDIT_RIG and AUDIT_REPO as in th
 
 **Battery.** 74 of 74 suite files exit 0 on the final tree (both apps, run sequentially with node).
 
-**Live.** After the push, the served `kit/labels.js` and `kit/reports.js` carried the shared rule. The same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in headless Chromium: 9 passed, 0 failed; the Class summary header reads "Date of Birth" and the four differing points against the before-fix enumeration are the same four as locally. GbeseBook headings are unchanged. (The script imports the app and kit modules relative to the page address, so it runs on both the local server and the Pages sub-path.)
+**Live.** After the push, the served `kit/labels.js` and `kit/reports.js` carried the shared rule. The same proof run against https://lawoley.github.io/skelekit-dev/ at 360px in headless Chromium: 9 passed, 0 failed; the Class summary header reads "Date of Birth" and the four differing points against the before-fix enumeration are the same four as locally. Konto headings are unchanged. (The script imports the app and kit modules relative to the page address, so it runs on both the local server and the Pages sub-path.)
 
 ## F12 — Score rows open and edit again
 
@@ -149,7 +149,7 @@ Script: `proof/part29-score-row-edit.mjs` (AUDIT_RIG and AUDIT_REPO as in the ot
 
 **After.** 25 passed, 0 failed. Scores view: tap expands the row (student, subject, assessment, 34/60); menu reads Edit, Delete (Delete danger, last); Edit opens the form with the record's student, subject, assessment, score and maxScore; saving 34 to 31 keeps the id and the count (942) and the list reads 31/60. Student page: same expansion and menu, the form sits between the "Scores" heading and the list; saving restores 34, the average moves 63.9% to 64.4% and the class summary row reads 64.4%. No inline Delete on any Score row in either view. Menu Delete names the assessment ("Delete "Exam"? …"); declining leaves the count at 942; accepting removes that one score (942 to 941); the in-form Delete score asks the same confirm. The Add Scores roster panel reopens a saved set in place and saves under the same id (7 to 6). The Subject edit form is unchanged.
 
-**Regeneration check.** Not needed: the fix is app code. `git diff --stat -- kit apps/classregister/generated apps/gbesebook` is empty, so no kit, generated or GbeseBook file changed, and Reanimate (which regenerates only `apps/<app>/generated/`) cannot overwrite it.
+**Regeneration check.** Not needed: the fix is app code. `git diff --stat -- kit apps/classregister/generated apps/konto` is empty, so no kit, generated or Konto file changed, and Reanimate (which regenerates only `apps/<app>/generated/`) cannot overwrite it.
 
 **Tests.** `edit-paths.js`: 27 of 27 pass. No assertion was weakened or removed.
 
@@ -183,9 +183,9 @@ Script: `proof/part29-attendance-race.mjs` (AUDIT_RIG and AUDIT_REPO as in the o
 
 Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact askAgent prompt from `.kiro/hooks/reanimate.json` was executed. The automatic save trigger is an IDE behaviour and is claimed only as such. Start state: clean tree, HEAD 622b478.
 
-**GbeseBook direction.** Added `nickname` (text) to Customer after `notes`. `git status --porcelain` showed only `schemas/gbesebook.schema.md`, `apps/gbesebook/generated/schema.js` and `apps/gbesebook/CHANGELOG.md` modified. `apps/classregister/` and all hand-written files were untouched. `generated/db.js` and `generated/forms.js` only bind the schema, so they did not change. The field was then removed and the prompt re-run. `git diff --stat -- schemas apps/gbesebook/generated apps/classregister/generated` was empty (byte-identical); only `apps/gbesebook/CHANGELOG.md` remained modified, with two dated 2026-12-06 entries.
+**Konto direction.** Added `nickname` (text) to Customer after `notes`. `git status --porcelain` showed only `schemas/konto.schema.md`, `apps/konto/generated/schema.js` and `apps/konto/CHANGELOG.md` modified. `apps/classregister/` and all hand-written files were untouched. `generated/db.js` and `generated/forms.js` only bind the schema, so they did not change. The field was then removed and the prompt re-run. `git diff --stat -- schemas apps/konto/generated apps/classregister/generated` was empty (byte-identical); only `apps/konto/CHANGELOG.md` remained modified, with two dated 2026-12-06 entries.
 
-**ClassRegister direction.** `guardianPhone` already exists as a permanent Student field (`schemas/classregister.schema.md`), so adding it again would have duplicated it. A temporary `nickname` (text) field was added after `notes` instead. `git status --porcelain` showed only `schemas/classregister.schema.md`, `apps/classregister/generated/schema.js`, `apps/classregister/CHANGELOG.md` (plus the earlier GbeseBook changelog). `apps/gbesebook/generated/` and every hand-written file were untouched. After removal and a second prompt run, the same `git diff --stat` was empty. Two dated 2026-12-06 entries remain in `apps/classregister/CHANGELOG.md`.
+**ClassRegister direction.** `guardianPhone` already exists as a permanent Student field (`schemas/classregister.schema.md`), so adding it again would have duplicated it. A temporary `nickname` (text) field was added after `notes` instead. `git status --porcelain` showed only `schemas/classregister.schema.md`, `apps/classregister/generated/schema.js`, `apps/classregister/CHANGELOG.md` (plus the earlier Konto changelog). `apps/konto/generated/` and every hand-written file were untouched. After removal and a second prompt run, the same `git diff --stat` was empty. Two dated 2026-12-06 entries remain in `apps/classregister/CHANGELOG.md`.
 
 **Rebuilder check** (hidden_files/part29-regen-build.mjs, check mode, after each round trip): 6 of 6 pass. `db.js` and `forms.js` are byte-identical to the canonical emission for both apps; each `schema.js` is deep-equal to its parsed schema.
 
@@ -193,11 +193,11 @@ Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact 
 
 **Battery.** 75 of 75 suite files exit 0 on the final tree (both apps, sequentially).
 
-**Live.** `curl` of `https://lawoley.github.io/skelekit-dev/apps/gbesebook/generated/schema.js` and `.../apps/classregister/generated/schema.js` is byte-identical (`cmp`) to the local files.
+**Live.** `curl` of `https://lawoley.github.io/skelekit-dev/apps/konto/generated/schema.js` and `.../apps/classregister/generated/schema.js` is byte-identical (`cmp`) to the local files.
 
 ## F14 — the first load is precached in full (6 Dec 2026)
 
-**What changed.** `kit/sw-shell.js` (new, a classic script loaded with `importScripts`) gives each service worker an install step that fetches the shell files and `app.js`, reads the import statements of every JavaScript file it fetches, follows relative imports until none remain, and stores each response; one failed fetch fails the whole install. Both `sw.js` files now list only the non-module shell files (`./`, `index.html`, manifest, icon, `kit/shell.css`) and name `./app.js` as the entry. The cache names move from `gbesebook-shell-v2` and `classregister-shell-v2` to `-v3`. The fetch handler, `activate`, `skipWaiting` and `clients.claim` are untouched; no generated file, schema or `app.js` changed.
+**What changed.** `kit/sw-shell.js` (new, a classic script loaded with `importScripts`) gives each service worker an install step that fetches the shell files and `app.js`, reads the import statements of every JavaScript file it fetches, follows relative imports until none remain, and stores each response; one failed fetch fails the whole install. Both `sw.js` files now list only the non-module shell files (`./`, `index.html`, manifest, icon, `kit/shell.css`) and name `./app.js` as the entry. The cache names move from `konto-shell-v2` and `classregister-shell-v2` to `-v3`. The fetch handler, `activate`, `skipWaiting` and `clients.claim` are untouched; no generated file, schema or `app.js` changed.
 
 **Why this mechanism.** A list derived from the import graph cannot drift, and the shared script keeps the two service workers from carrying two copies of the logic. A hand-kept list in both files was the fallback and was not needed. Cost: the install fetches each file with `cache: 'reload'` and reads JavaScript files as text, once per install.
 
@@ -210,7 +210,7 @@ Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact 
 **Proof, `proof/part29-offline-first-load.mjs`** (real Chromium, 360px, fresh profile for each of a and b, c, d; the scratch copy of the previous commit was served with `Cache-Control: max-age=600`, as Pages does).
 - Note on method: check c has its own profile, because an offline reload served from the HTTP cache makes the worker's runtime cache store those files, which would hide the gap. An earlier version of the script that ran c after b passed on the old tree, which is why the checks are separated.
 
-| Check | Old tree, gbesebook | Old tree, classregister | Fixed tree (local), both apps |
+| Check | Old tree, konto | Old tree, classregister | Fixed tree (local), both apps |
 |---|---|---|---|
 | a. cache holds the whole graph | FAIL, 23 of 31 missing | FAIL, 23 of 31 missing | PASS, 0 missing |
 | b. offline straight after first load | PASS | PASS | PASS, 0 errors |
@@ -219,7 +219,7 @@ Mechanism: the Kiro CLI has no file-watch trigger, so after each save the exact 
 
 Fixed tree: 14 of 14. Screenshots: `proof/part29-shots/p29-f14-*`.
 
-**Suite.** `apps/gbesebook/tests/sw-shell-graph.js` and `apps/classregister/tests/sw-shell-graph.js`, 11 assertions each, running the real `sw.js` in Node and diffing its cache against an independent walk of the files. The gbesebook file run against the previous commit's `sw.js` fails (5 failing lines). Nothing was weakened.
+**Suite.** `apps/konto/tests/sw-shell-graph.js` and `apps/classregister/tests/sw-shell-graph.js`, 11 assertions each, running the real `sw.js` in Node and diffing its cache against an independent walk of the files. The konto file run against the previous commit's `sw.js` fails (5 failing lines). Nothing was weakened.
 
 **Regeneration check.** Scratch copy with `apps/classregister/generated/` deleted and `schema.js` rebuilt from the schema's YAML block by `parseSchema` (`db.js` and `forms.js` unchanged). The regenerated app passes check a to d (14 of 14 over both apps in that copy), plus `sw-shell-graph.js` (11 of 11) and `fresh-boot.js` (10 of 10). The rebuilt `schema.js` differs from the committed one only in the order of the top-level `reports` and `profile` keys.
 
@@ -236,20 +236,20 @@ Kit-level fix (`kit/slimbar.js`, `kit/shell.css`), both apps. No steering rule w
 
 **Mechanism chosen.** The bar engages only where the page can scroll at least as far as the hero is tall. The hero (z-index 101) covers the bar (z-index 100) until it has left the screen, so the bar is fully revealed only at a scroll of the hero's own height. `updateSlimEngagement` compares the page's scroll range (`scrollHeight - clientHeight`) with the hero's height and toggles `app-slimbar--off` (`display: none`; the bar is pulled up by its own height, so removing it moves nothing). It runs from a `ResizeObserver` (page, body, hero) and the window `resize`, never on scroll. Why this one: (1) a forced scroll room or minimum view height is what rule 69 forbids and it leaves an empty tail on Home; (2) trimming the hero cannot help a page that is shorter than any hero (ClassRegister Home has no scroll at all); (3) this keeps rule 64 (native sticky, no scroll listener, no scroll-linked style) and rule 69 (no forced height, no snapping, nothing moves the page, footer directly after the last element). On a short page the hero scrolls like any block and nothing covers it.
 
-**Measured travel, Home, before and after** (real Chromium, rich seeds `gbesebook-138` and `classregister-170`, fresh profile each; bar top in px at scrollY 0 / mid-scroll / maximum scroll; before = tree at fc63d4a, after = this tree).
+**Measured travel, Home, before and after** (real Chromium, rich seeds `konto-138` and `classregister-170`, fresh profile each; bar top in px at scrollY 0 / mid-scroll / maximum scroll; before = tree at fc63d4a, after = this tree).
 
 | App, width | Scroll needed (hero height) | Maximum scroll | Before: bar top rest / mid / bottom | After |
 |---|---|---|---|---|
-| GbeseBook 360 light | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged; hero scrolls, nothing over it |
-| GbeseBook 320 light | 356 | 301 | 299.2 / 148.2 / 0 (hero still 54px on screen over it) | bar not engaged |
-| GbeseBook 1280 light | 155 | 42 | 98.3 / 77.3 / 56.3 | bar not engaged |
-| GbeseBook 360 dark | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged |
+| Konto 360 light | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged; hero scrolls, nothing over it |
+| Konto 320 light | 356 | 301 | 299.2 / 148.2 / 0 (hero still 54px on screen over it) | bar not engaged |
+| Konto 1280 light | 155 | 42 | 98.3 / 77.3 / 56.3 | bar not engaged |
+| Konto 360 dark | 334 | 240 | 277.6 / 157.6 / 37.6 | bar not engaged |
 | ClassRegister 360 light | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
 | ClassRegister 320 light | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
 | ClassRegister 1280 light | 155 | 0 | 98.3 / 98.3 / 98.3 | bar not engaged |
 | ClassRegister 360 dark | 179 | 0 | 122.2 / 122.2 / 122.2 | bar not engaged |
 
-On every view long enough, the bar stays engaged and, at maximum scroll, sits at top 0, 56px, opaque, square, with the hero fully off screen (check c). At 360px light these are GbeseBook Customers (maximum scroll 6271), Add Entries (176), Entries (7441) and Who Owes Me (9352), and ClassRegister Profile (197), Students (5321), Subjects (179), Attendance (21129) and Summary (4124); Record Payment, Reports and History (GbeseBook, range 0 to 64) and Scores (ClassRegister, range 0 with this seed) are short and leave the bar out. The values in the brief (GbeseBook needs 278 and has 240; bar top 38 at the bottom) match the 360px light measurement above.
+On every view long enough, the bar stays engaged and, at maximum scroll, sits at top 0, 56px, opaque, square, with the hero fully off screen (check c). At 360px light these are Konto Customers (maximum scroll 6271), Add Entries (176), Entries (7441) and Who Owes Me (9352), and ClassRegister Profile (197), Students (5321), Subjects (179), Attendance (21129) and Summary (4124); Record Payment, Reports and History (Konto, range 0 to 64) and Scores (ClassRegister, range 0 with this seed) are short and leave the bar out. The values in the brief (Konto needs 278 and has 240; bar top 38 at the bottom) match the 360px light measurement above.
 
 **Proof, `proof/part29-hero-travel.mjs`.** 8 cases (both apps at 360, 320, 1280 light and 360 dark), each on Home and on every other view reached from Home, five checks per view: (a) hero whole at scrollY 0 and no hero text under the bar (topmost element at each text rect's centre is inside the hero), (b) the same at mid-scroll, (travel) bar not engaged or range at least the hero's height, (c) at maximum scroll bar top 0, 56px, opaque, square and hero fully clear, or bar not engaged and hero uncovered, (d) back at 0 the layout equals the original. A page that cannot reach its pin point fails; nothing is skipped.
 - Pre-fix tree (scratch copy of fc63d4a): 256 passed, 44 failed. Every failure is a travel or maximum-scroll check, on all eight Home views and on short views (Record Payment, Reports, History at 360, 320 and dark; Add Entries and Record Payment at 1280; Scores at 320 in ClassRegister).
@@ -259,13 +259,13 @@ On every view long enough, the bar stays engaged and, at maximum scroll, sits at
 
 **Regeneration check.** Scratch copy in /tmp with `apps/classregister/generated/schema.js` deleted and rebuilt from `schemas/classregister.schema.md` by the kit's `parseSchema` (deep-equal to the committed file). The proof against it, ClassRegister only: 140 passed, 0 failed (Home bar not engaged at 360, 320, 1280 and dark; long views pinned). The live tree was not touched.
 
-**Suites.** Seven new assertions in each `home-design.js` (GbeseBook 68 passed, ClassRegister 62 passed): short page and fits-the-screen page leave the bar out, a page that scrolls as far as the hero is tall engages it, it leaves again when the page shrinks, no layout engine leaves it as it was, the CSS rule, no scroll listener.
+**Suites.** Seven new assertions in each `home-design.js` (Konto 68 passed, ClassRegister 62 passed): short page and fits-the-screen page leave the bar out, a page that scrolls as far as the hero is tall engages it, it leaves again when the page shrinks, no layout engine leaves it as it was, the CSS rule, no scroll listener.
 
 **Strengthened earlier proof, run.** `proof/part27-c-scroll-heads-height.mjs` at 360px on the fixed tree: 415 passed, 2 failed. Both failures are the ClassRegister `pupil-annual-report` view, which the script cannot reach with this rig's seed ("navigation step failed"); the same two fail identically on the tree at fc63d4a, so they are not caused by this change. The new bar-out assertions passed on every view they apply to.
 
 **Battery.** 77 of 77 suite files exit 0 on the final tree, run sequentially with node.
 
-**Live.** After GitHub Pages served the new `kit/slimbar.js` and `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profiles, real Chromium): 300 passed, 0 failed. Home travel numbers at 360px match the local run (GbeseBook hero 334px, maximum scroll 240, bar not engaged; ClassRegister maximum scroll 0, bar not engaged).
+**Live.** After GitHub Pages served the new `kit/slimbar.js` and `kit/shell.css`, the same proof ran against https://lawoley.github.io/skelekit-dev/ (fresh profiles, real Chromium): 300 passed, 0 failed. Home travel numbers at 360px match the local run (Konto hero 334px, maximum scroll 240, bar not engaged; ClassRegister maximum scroll 0, bar not engaged).
 
 ## F16 — the ClassRegister Scores lists state their own summary
 
@@ -293,7 +293,7 @@ Previous commit: 8 passed, 4 failed (the four strip readings). Fixed tree: 12 pa
 
 ## F17 — the annual report totals give each figure its own cell
 
-**Mechanism checked in source.** `buildAnnualPupilReport` (`apps/classregister/app.js`) built one string, "Annual Average: X% · grade — remark · Nth in class", and passed it as a single `printTotals` pair; `kit/printdoc.js` `printTotals` draws each pair's value in one `.sk-pd-totals__value` element. The attendance and promotion pairs were already single figures. Sibling callers pass one figure per cell: GbeseBook Credit given and Payments received, Total outstanding, and the ClassRegister attendance line. No suite or document asserted the joined line (a search for "Annual Average" found only the code and the new assertions).
+**Mechanism checked in source.** `buildAnnualPupilReport` (`apps/classregister/app.js`) built one string, "Annual Average: X% · grade — remark · Nth in class", and passed it as a single `printTotals` pair; `kit/printdoc.js` `printTotals` draws each pair's value in one `.sk-pd-totals__value` element. The attendance and promotion pairs were already single figures. Sibling callers pass one figure per cell: Konto Credit given and Payments received, Total outstanding, and the ClassRegister attendance line. No suite or document asserted the joined line (a search for "Annual Average" found only the code and the new assertions).
 
 **Fix.** Three pairs instead of one: "Annual Average: 60.7%", "B — Very Good", "39th in class". Same values; the attendance and promotion cells and the print footer are untouched.
 
@@ -328,8 +328,8 @@ Previous commit: 10 passed, 8 failed (the print copy there has three cells of 26
 
 | Pencil stroke on its own button background | Previous commit (00a48cb, scratch copy) | Fixed tree |
 |---|---|---|
-| Dark, setup screen, GbeseBook | rgb(0, 0, 0) on rgb(22, 29, 38): 1.24:1 | rgb(242, 245, 248): 15.5:1 |
-| Dark, customer page, GbeseBook | 1.24:1 | 15.5:1 |
+| Dark, setup screen, Konto | rgb(0, 0, 0) on rgb(22, 29, 38): 1.24:1 | rgb(242, 245, 248): 15.5:1 |
+| Dark, customer page, Konto | 1.24:1 | 15.5:1 |
 | Dark, setup screen, ClassRegister | 1.24:1 | 15.5:1 |
 | Dark, student page, ClassRegister | 1.24:1 | 15.5:1 |
 | Light, all four surfaces | rgb(0, 0, 0) on white: 21:1 | rgb(22, 25, 29) on white: 17.63:1 |
@@ -375,17 +375,17 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 
 | App, width | Before the fix | After the fix |
 |---|---|---|
-| GbeseBook 320px, Advance Payments current | 143 in 143, 144 in 142 | 143 in 143, 142 in 142 |
-| GbeseBook 320px, Who Owes Me current | 143 in 143, 142 in 142 | 143 in 143, 142 in 142 |
-| GbeseBook 360px | 163 in 163, 162 in 162 | 163 in 163, 162 in 162 |
-| GbeseBook 1280px | 303 in 303, 302 in 302 | 303 in 303, 302 in 302 |
+| Konto 320px, Advance Payments current | 143 in 143, 144 in 142 | 143 in 143, 142 in 142 |
+| Konto 320px, Who Owes Me current | 143 in 143, 142 in 142 | 143 in 143, 142 in 142 |
+| Konto 360px | 163 in 163, 162 in 162 | 163 in 163, 162 in 162 |
+| Konto 1280px | 303 in 303, 302 in 302 | 303 in 303, 302 in 302 |
 | ClassRegister 320px, Class summary current | 143 in 143, 148 in 142 | 143 in 143, 142 in 142 |
 | ClassRegister 320px, Attendance summary current | 143 in 143, 154 in 142 | 143 in 143, 142 in 142 |
 | ClassRegister 360px, Attendance summary current | 163 in 163, 164 in 162 | 163 in 163, 162 in 162 |
 | ClassRegister 360px, Class summary current | 163 in 163, 162 in 162 | 163 in 163, 162 in 162 |
 | ClassRegister 1280px | 303 in 303, 302 in 302 | 303 in 303, 302 in 302 |
 
-**Sibling switch.** The GbeseBook Who Owes Me switch shares the fault: with Advance Payments current, the bold label overran its half at 320px (144 in 142). It is fixed by the same kit rule. The ClassRegister switch also overran at 360px when Attendance summary was current (164 in 162), which a reading with the first half current does not show.
+**Sibling switch.** The Konto Who Owes Me switch shares the fault: with Advance Payments current, the bold label overran its half at 320px (144 in 142). It is fixed by the same kit rule. The ClassRegister switch also overran at 360px when Attendance summary was current (164 in 162), which a reading with the first half current does not show.
 
 **Proof.** Previous commit (scratch copy): 58 passed, 4 failed. Fixed tree: 62 passed, 0 failed; no page errors.
 
@@ -399,7 +399,7 @@ The pencil menu opens from the button in every case (inside the viewport on the 
 
 ## F21: print returns to light on a dark device too (kit level; both apps)
 
-**Token readings under print-media emulation (`proof/part29-print-light-reset.mjs`; `--color-text`, `--color-bg`, `--color-surface`, `--color-accent-tint`, `--color-border-strong`; identical in GbeseBook and ClassRegister).**
+**Token readings under print-media emulation (`proof/part29-print-light-reset.mjs`; `--color-text`, `--color-bg`, `--color-surface`, `--color-accent-tint`, `--color-border-strong`; identical in Konto and ClassRegister).**
 
 | Theme, device | Before the fix | After the fix |
 |---|---|---|
@@ -430,7 +430,7 @@ Script: `proof/part29-silent-drive-window.mjs` (AUDIT_RIG as in the other Part 2
 
 | Tree | Result | Windows opened on reload with a backup due (check c) |
 |---|---|---|
-| Previous commit (scratch copy at 136190f) | 10 passed, 2 failed | GbeseBook 2, ClassRegister 2, all to accounts.google.com, carrying each app's own client ID |
+| Previous commit (scratch copy at 136190f) | 10 passed, 2 failed | Konto 2, ClassRegister 2, all to accounts.google.com, carrying each app's own client ID |
 | Fixed tree (local serve) | 12 passed, 0 failed | 0 and 0 |
 | Fixed tree, apps regenerated from schema in a scratch copy | 12 passed, 0 failed | 0 and 0 |
 | Published build (https://lawoley.github.io/skelekit-dev/, after the push) | 12 passed, 0 failed | 0 and 0 |
@@ -447,7 +447,7 @@ Checks per app: (a) off by default at 18:00; (b) on and due with an empty book: 
 
 Fix for audit finding F23 (live check, 6 Dec 2026). The standard in rule 47 is a Secondary fill of at least 1.35:1 against the page and a border of at least 2:1, both themes. In the light theme `--color-btn2-bg` (#C7D5E1) measured 1.318:1 against `--color-bg` (#EDF1F5). The token is now #B9CCDC (1.453:1) and `--color-btn2-bg-hover` is now #A9BECF, in the light `:root` block and in the print light reset of `kit/shell.css`. Dark tokens, the border token, button sizes and every other colour are unchanged.
 
-Script: `proof/part29-secondary-fill.mjs` (AUDIT_RIG as in the other Part 29 proofs; AUDIT_REPO serves a chosen tree, PROOF_LIVE targets a published origin through the forwarder at 127.0.0.1:18080). Real headless Chromium, fresh profile per cell, 360px, both apps, light and dark. Each cell measures every visible secondary button (every `.btn` that is not primary, danger or quiet, plus the sort control) on the first-run setup, the first list, Profile and Settings. Only Settings carried secondary buttons on an empty book: 5 in GbeseBook, 10 in ClassRegister, per theme. The other views measured none, so the sort control is covered by the shared token, not by a measured instance.
+Script: `proof/part29-secondary-fill.mjs` (AUDIT_RIG as in the other Part 29 proofs; AUDIT_REPO serves a chosen tree, PROOF_LIVE targets a published origin through the forwarder at 127.0.0.1:18080). Real headless Chromium, fresh profile per cell, 360px, both apps, light and dark. Each cell measures every visible secondary button (every `.btn` that is not primary, danger or quiet, plus the sort control) on the first-run setup, the first list, Profile and Settings. Only Settings carried secondary buttons on an empty book: 5 in Konto, 10 in ClassRegister, per theme. The other views measured none, so the sort control is covered by the shared token, not by a measured instance.
 
 | Tree | Fill / page, light | Border / page, light | Label / fill, light | Fill / page, dark | Result |
 |---|---|---|---|---|---|

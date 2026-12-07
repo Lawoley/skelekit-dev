@@ -1,7 +1,7 @@
 /**
  * kit/money.js — the one owner of money formatting.
  *
- * The currency is the owner's setting (GbeseBook declares it in its profile;
+ * The currency is the owner's setting (Konto declares it in its profile;
  * kit/settings.js changes it); apps that declare no currency simply stay on
  * the default. Amounts are plain numbers in the owner's currency — there is
  * NO conversion and NO per-entry currency.

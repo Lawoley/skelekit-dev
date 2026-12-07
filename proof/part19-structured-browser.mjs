@@ -10,9 +10,9 @@
 //   * in the dark theme the same structure renders and its text keeps >= 4.5:1 contrast
 //
 // Run (from the repo root; needs playwright-core and a Chromium build, see the audit rig):
-//   AUDIT_RIG=/path/to/audit-v2/rig node proof/part19-structured-browser.mjs [gbesebook|classregister]
+//   AUDIT_RIG=/path/to/audit-v2/rig node proof/part19-structured-browser.mjs [konto|classregister]
 // AUDIT_RIG holds lib.mjs (static server + launcher); ../seeds/classregister-rich.json is the
-// ClassRegister seed. The GbeseBook seed is generated below. Exit code 0 only when every check passes.
+// ClassRegister seed. The Konto seed is generated below. Exit code 0 only when every check passes.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +33,7 @@ function report(name, ok, detail = '') {
 }
 
 // ---------- seeds ----------
-function gbeseSeed() {
+function kontoSeed() {
   const d = (n) => { const t = new Date(); t.setDate(t.getDate() - n); return t.toISOString().slice(0, 10); };
   const customers = [
     { id: 1, firstName: 'Adaeze', lastName: 'Okonkwo-Martins', phone: '08030000001', email: 'ada@example.com', notes: 'Pays on Fridays and prefers WhatsApp reminders' },
@@ -50,7 +50,7 @@ function gbeseSeed() {
   add({ customer: 2, kind: 'credit', item: 'Oil', quantity: 1, unitPrice: 2500, amount: 2500, date: d(0) });
   add({ customer: 3, kind: 'payment', amount: 150000, date: d(0), orderId: 'o3', orderNo: 1 });
   add({ customer: 3, kind: 'credit', item: 'Rice', quantity: 2, unitPrice: 5000, amount: 10000, date: d(6), orderId: 'o4', orderNo: 2 });
-  return { app: 'GbeseBook', version: 1, exportedAt: new Date().toISOString(),
+  return { app: 'Konto', version: 1, exportedAt: new Date().toISOString(),
     profile: { ownerName: 'Ngozi Eze', shopName: 'Ngozi Building Supplies', businessType: 'Provisions', shopAddress: '12 Market Road, Onitsha', businessPhone: '08011112222', currency: 'NGN' },
     data: { Customer: customers, Entry: e } };
 }
@@ -190,12 +190,12 @@ async function tableOk(page, tag, label) {
   report(`${tag}: ${label} renders as a real table inside the viewport`, info.found && info.right <= info.w + 1 && info.left >= -1 && info.rows > 0, JSON.stringify(info));
 }
 
-// ---------- GbeseBook ----------
-async function gbese(vp, theme) {
-  const name = `GbeseBook ${vp}px ${theme}`;
-  const seedFile = path.join(os.tmpdir(), 'part19-gbesebook-seed.json');
-  fs.writeFileSync(seedFile, JSON.stringify(gbeseSeed()));
-  const { ctx, page, errs } = await session('gbesebook', vp, theme, seedFile);
+// ---------- Konto ----------
+async function konto(vp, theme) {
+  const name = `Konto ${vp}px ${theme}`;
+  const seedFile = path.join(os.tmpdir(), 'part19-konto-seed.json');
+  fs.writeFileSync(seedFile, JSON.stringify(kontoSeed()));
+  const { ctx, page, errs } = await session('konto', vp, theme, seedFile);
   await check(page, name, 'Home', async (tag) => {
     report(`${tag}: stats sit in one panel of cells`, (await count(page, '.sk-home-stat')) >= 2);
   });
@@ -317,7 +317,7 @@ async function classreg(vp, theme) {
 
 try {
   for (const vp of [360, 1366]) for (const theme of ['light', 'dark']) {
-    if (!only || only === 'gbesebook') await gbese(vp, theme);
+    if (!only || only === 'konto') await konto(vp, theme);
     if (!only || only === 'classregister') await classreg(vp, theme);
   }
 } catch (e) { failed++; fails.push('rig error: ' + (e && e.stack || e)); console.error(e); }

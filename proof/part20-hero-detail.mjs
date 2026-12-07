@@ -2,7 +2,7 @@
 //
 // Part 20 hero detail — real-browser proof (360px) that the ClassRegister hero carries the
 // Attendance Rate block and the term attendance line, with no absent figure anywhere in the hero,
-// and that the pinned slim bar and GbeseBook's hero are unchanged.
+// and that the pinned slim bar and Konto's hero are unchanged.
 //
 // Scenarios (3 students; registers are seeded by restoring a backup file):
 //   A  today 3 of 3 present, one earlier register 3 of 3      -> "3 of 3 present", Attendance Rate 100%, "This term: 100%"
@@ -11,7 +11,7 @@
 //   D  no register saved at all                               -> "Not marked yet", no term line
 // Always: no absent wording or count in the hero; the pinned bar shows only the headline figure
 // ("3 of 3 present" over "Today's Attendance") and "3" over "Students", and never the rate.
-// GbeseBook: its hero is the same three-line shape as before (Total Outstanding + Customer Advances).
+// Konto: its hero is the same three-line shape as before (Total Outstanding + Customer Advances).
 //
 // Run (repo root): AUDIT_RIG=/path/to/audit-v2/rig node proof/part20-hero-detail.mjs
 // PROOF_SHOTS sets the screenshot folder. Exit code 0 only when every check passes.
@@ -133,23 +133,23 @@ for (const [key, data] of Object.entries(scenarios)) {
   await ctx.close();
 }
 
-// GbeseBook: hero unchanged — Total Outstanding + Customer Advances, no note, no attendance wording.
+// Konto: hero unchanged — Total Outstanding + Customer Advances, no note, no attendance wording.
 {
   const iso = (d) => d.toISOString().slice(0, 10);
-  const data = { app: 'GbeseBook', version: 1, exportedAt: new Date().toISOString(),
+  const data = { app: 'Konto', version: 1, exportedAt: new Date().toISOString(),
     profile: { ownerName: 'Ada Owner', shopName: 'Martins Stores', currency: 'NGN' },
     data: { Customer: [{ id: 1, firstName: 'Ada', lastName: 'One', phone: '0801', email: '', notes: '' }, { id: 2, firstName: 'Bola', lastName: 'Two', phone: '0802', email: '', notes: '' }],
       Entry: [{ id: 1, customer: 1, kind: 'credit', item: 'Rice', quantity: 1, unitPrice: 4000, amount: 4000, date: iso(new Date()), orderId: 'o1', orderNo: 1 },
         { id: 2, customer: 2, kind: 'payment', item: 'Payment', quantity: 1, unitPrice: 1500, amount: 1500, date: iso(new Date()), orderId: 'o2', orderNo: 1 }] } };
   const file = path.join(os.tmpdir(), 'p20h-gb.json');
   fs.writeFileSync(file, JSON.stringify(data));
-  const { ctx, page } = await restore(browser, '/apps/gbesebook/', file);
+  const { ctx, page } = await restore(browser, '/apps/konto/', file);
   const m = await page.evaluate(MEASURE);
-  console.log('    GbeseBook', JSON.stringify({ units: m.slotUnits, note: m.note, bar: m.barFigures }));
-  report('GbeseBook: hero is Total Outstanding then Customer Advances, nothing else', m.slotUnits.length === 2 && /^Total Outstanding\s*₦\s?4,000\s*1 customer owing$/i.test(m.slotUnits[0]) && /^Customer Advances\s*₦\s?1,500$/i.test(m.slotUnits[1]), m.slotUnits.join(' | '));
-  report('GbeseBook: no term line, no attendance wording, no clipping', m.note === null && !/attendance|term/i.test(m.heroText) && !m.clip && m.inside && !m.docOverflow, m.heroText);
-  report('GbeseBook: pinned bar is as before (Outstanding ₦4K and Advances ₦1.50K, glance wording)', m.barFigures.map((f) => f.v + ' ' + f.l).join('|') === '₦4K Outstanding|₦1.50K Advances', JSON.stringify(m.barFigures));
-  await page.locator('.app-header').screenshot({ path: path.join(SHOTS, 'gbesebook-hero-360.png') });
+  console.log('    Konto', JSON.stringify({ units: m.slotUnits, note: m.note, bar: m.barFigures }));
+  report('Konto: hero is Total Outstanding then Customer Advances, nothing else', m.slotUnits.length === 2 && /^Total Outstanding\s*₦\s?4,000\s*1 customer owing$/i.test(m.slotUnits[0]) && /^Customer Advances\s*₦\s?1,500$/i.test(m.slotUnits[1]), m.slotUnits.join(' | '));
+  report('Konto: no term line, no attendance wording, no clipping', m.note === null && !/attendance|term/i.test(m.heroText) && !m.clip && m.inside && !m.docOverflow, m.heroText);
+  report('Konto: pinned bar is as before (Outstanding ₦4K and Advances ₦1.50K, glance wording)', m.barFigures.map((f) => f.v + ' ' + f.l).join('|') === '₦4K Outstanding|₦1.50K Advances', JSON.stringify(m.barFigures));
+  await page.locator('.app-header').screenshot({ path: path.join(SHOTS, 'konto-hero-360.png') });
   await ctx.close();
 }
 await browser.close(); server.close();

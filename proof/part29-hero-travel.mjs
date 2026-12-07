@@ -1,7 +1,7 @@
 // proof/part29-hero-travel.mjs
 //
 // Real-browser proof that the collapsing hero completes its travel under the slim bar, or that the bar
-// is not engaged where the page is too short for the hero to clear it. For each app (GbeseBook Home
+// is not engaged where the page is too short for the hero to clear it. For each app (Konto Home
 // with a rich book, ClassRegister Home with a rich register) at 360, 320 and 1280px wide (light), and
 // at 360px dark, it measures the rendered boxes:
 //   (a) scrollY 0: the hero is whole (top 0, full height), and no hero text or figure is covered by the bar
@@ -28,7 +28,7 @@ const RIG = process.env.AUDIT_RIG;
 if (!RIG) { console.error('set AUDIT_RIG to the rig folder holding lib.mjs'); process.exit(2); }
 const { startServer, launch, openApp } = await import(path.join(RIG, 'lib.mjs'));
 const SEEDS = path.join(RIG, '..', 'seeds');
-const SEED = { gbesebook: process.env.PROOF_SEED_GB || path.join(SEEDS, 'gbesebook-rich.json'), classregister: process.env.PROOF_SEED_CR || path.join(SEEDS, 'classregister-rich.json') };
+const SEED = { konto: process.env.PROOF_SEED_GB || path.join(SEEDS, 'konto-rich.json'), classregister: process.env.PROOF_SEED_CR || path.join(SEEDS, 'classregister-rich.json') };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part29-shots');
 const BASE_ONLY = !!process.env.PROOF_BASE;
@@ -103,7 +103,7 @@ const probe = (page, y) => page.evaluate(async (y) => {
 
 const sameLayout = (a, b) => a.heroTop === b.heroTop && a.heroBottom === b.heroBottom && a.engaged === b.engaged && a.barTop === b.barTop && a.barH === b.barH;
 
-const CASES = [['gbesebook', 360, 'light'], ['gbesebook', 320, 'light'], ['gbesebook', 1280, 'light'], ['gbesebook', 360, 'dark'],
+const CASES = [['konto', 360, 'light'], ['konto', 320, 'light'], ['konto', 1280, 'light'], ['konto', 360, 'dark'],
                ['classregister', 360, 'light'], ['classregister', 320, 'light'], ['classregister', 1280, 'light'], ['classregister', 360, 'dark']];
 const table = [];
 // Wait until the page height has stopped changing (a view fills its list after it opens) and the bar has been evaluated.

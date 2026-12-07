@@ -1,6 +1,6 @@
 // proof/part27-c-scroll-heads-height.mjs
 //
-// Real-browser proof for scrolling, page heads and page height, GbeseBook and ClassRegister, 390px and
+// Real-browser proof for scrolling, page heads and page height, Konto and ClassRegister, 390px and
 // 360px, light and dark. Every view of both apps is opened from Home (and, to test the router, from a page
 // scrolled to its bottom). From rendered boxes and sampled scroll positions it asserts, per view:
 //   (a) scrolling: after a wheel to the bottom and a release, scrollY settles exactly at the bottom and does
@@ -36,7 +36,7 @@ const RIG = process.env.AUDIT_RIG;
 if (!RIG) { console.error('set AUDIT_RIG to the rig folder holding lib.mjs'); process.exit(2); }
 const { startServer, launch, openApp, REPO } = await import(path.join(RIG, 'lib.mjs'));
 const SEEDS = process.env.AUDIT_SEEDS || path.join(RIG, '..', 'seeds');
-const BIG = process.env.AUDIT_BIG || path.join(RIG, '..', 'p27', 'gbesebook-big.json');
+const BIG = process.env.AUDIT_BIG || path.join(RIG, '..', 'p27', 'konto-big.json');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part27-c-shots');
 const MEASURE_ONLY = process.env.PROOF_MODE === 'measure';
@@ -56,8 +56,8 @@ function report(tag, name, ok, detail = '') {
 }
 
 const DATASETS = [
-  ['gb', 'gbesebook', path.join(SEEDS, 'gbesebook-rich.json')],
-  ['gbbig', 'gbesebook', BIG],
+  ['gb', 'konto', path.join(SEEDS, 'konto-rich.json')],
+  ['gbbig', 'konto', BIG],
   ['cr', 'classregister', path.join(SEEDS, 'classregister-rich.json')],
 ].filter(([k]) => ONLY.includes(k));
 
@@ -142,7 +142,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const css = fs.readFileSync(path.join(REPO, 'kit/shell.css'), 'utf8');
   const slim = fs.readFileSync(path.join(REPO, 'kit/slimbar.js'), 'utf8');
   const nav = fs.readFileSync(path.join(REPO, 'kit/nav.js'), 'utf8');
-  const apps = ['gbesebook', 'classregister'].map((a) => fs.readFileSync(path.join(REPO, 'apps', a, 'app.js'), 'utf8')).join('\n');
+  const apps = ['konto', 'classregister'].map((a) => fs.readFileSync(path.join(REPO, 'apps', a, 'app.js'), 'utf8')).join('\n');
   const kitJs = fs.readdirSync(path.join(REPO, 'kit')).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, 'kit', f), 'utf8')).join('\n');
   report('kit', 'the stylesheet holds no scroll-snap rule', !/scroll-snap-(type|align)\s*:/.test(css));
   report('kit', 'the stylesheet gives the view no minimum height', !/\.view\s*\{[^}]*min-height\s*:\s*calc/.test(css));
@@ -184,7 +184,7 @@ for (const vw of WIDTHS) for (const [key, app, seed] of DATASETS) for (const the
     await page.waitForSelector('.sk-home');
   };
 
-  const RECIPES = app === 'gbesebook' ? [
+  const RECIPES = app === 'konto' ? [
     ['customers', [pivot('customers')]],
     ['customer', [pivot('customers'), () => clickSel('#view .sk-list-row'), () => clickSel('#view .sk-row-open')]],
     ['statement', [pivot('customers'), () => clickSel('#view .sk-list-row'), () => clickSel('#view .sk-row-open'), () => click('Statement', '#view .detail-actions')]],

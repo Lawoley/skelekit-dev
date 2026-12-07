@@ -1,7 +1,7 @@
 // proof/part28-new-customer-in-picker.mjs
 //
 // Real-browser proof that a new customer can be created from inside the customer picker of Add Entries and
-// Record Payment, GbeseBook, and that nothing else gained or lost the option. Light and dark, 360px and 1280px.
+// Record Payment, Konto, and that nothing else gained or lost the option. Light and dark, 360px and 1280px.
 //   (a) Add Entries, no preset customer: the picker offers "Add new customer" (also when a search finds nobody);
 //       choosing it shows a blank Customer form in place of the entry form; saving returns to the entry with the
 //       new customer selected and every other field exactly as typed; saving the entry writes it under the new
@@ -42,13 +42,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---- (f) the sweep, from the source ------------------------------------------------------------------
 if (!BASE_URL) {
   const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
-  const gb = read('apps/gbesebook/app.js'), cr = read('apps/classregister/app.js'), kit = read('kit/forms.js');
+  const gb = read('apps/konto/app.js'), cr = read('apps/classregister/app.js'), kit = read('kit/forms.js');
   const sites = (src) => [...src.matchAll(/createRefPicker\(\{([^}]*)\}/g)].map((m) => m[1]);
   const gbSites = sites(gb), crSites = sites(cr);
-  report('sweep', 'GbeseBook has exactly three picker call sites', gbSites.length === 3, String(gbSites.length));
-  report('sweep', 'GbeseBook: the create row is wired on Record Payment and Add Entries only',
+  report('sweep', 'Konto has exactly three picker call sites', gbSites.length === 3, String(gbSites.length));
+  report('sweep', 'Konto: the create row is wired on Record Payment and Add Entries only',
     gbSites.filter((s) => /createNew/.test(s)).length === 2 && gbSites.filter((s) => /pinnedOption/.test(s) && /createNew/.test(s)).length === 0);
-  report('sweep', 'GbeseBook: the Entries filter picker (pinned All customers) has no create row',
+  report('sweep', 'Konto: the Entries filter picker (pinned All customers) has no create row',
     gbSites.some((s) => /pinnedOption/.test(s) && !/createNew/.test(s)));
   report('sweep', 'ClassRegister has one picker call site, the Scores filter, with no create row',
     crSites.length === 1 && /pinnedOption/.test(crSites[0]) && !/createNew/.test(crSites[0]));
@@ -94,7 +94,7 @@ const goHome = async (page) => {
   await page.waitForSelector('.sk-home');
 };
 const dbRows = (page, store) => page.evaluate((s) => new Promise((res, rej) => {
-  const rq = indexedDB.open('skelekit-gbesebook');
+  const rq = indexedDB.open('skelekit-konto');
   rq.onsuccess = () => { const tx = rq.result.transaction(s, 'readonly').objectStore(s).getAll(); tx.onsuccess = () => { rq.result.close(); res(tx.result); }; tx.onerror = () => rej(tx.error); };
   rq.onerror = () => rej(rq.error);
 }), store);
@@ -132,12 +132,12 @@ const fillCustomer = async (page, first, last, phone) => {
 };
 const hScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
 
-// ---- GbeseBook: (a) (b) (c) (d) (e) -----------------------------------------------------------------
+// ---- Konto: (a) (b) (c) (d) (e) -----------------------------------------------------------------
 for (const vw of WIDTHS) for (const theme of THEMES) {
   const tag = `gb ${vw}px ${theme}`;
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, `gb-${theme}-${vw}-${n}.png`) });
-  const ctx = await makeContext(vw, theme, 'gbesebook');
-  var page = await open(ctx, 'gbesebook', path.join(SEEDS, 'gbesebook-rich.json'));
+  const ctx = await makeContext(vw, theme, 'konto');
+  var page = await open(ctx, 'konto', path.join(SEEDS, 'konto-rich.json'));
   const before = (await dbRows(page, 'Customer')).length;
   const entriesBefore = (await dbRows(page, 'Entry')).length;
 

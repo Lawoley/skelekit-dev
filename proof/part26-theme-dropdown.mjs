@@ -1,7 +1,7 @@
 // proof/part26-theme-dropdown.mjs
 //
 // Real-browser proof that every chooser in both apps is one control showing its current choice, with the options
-// hidden until it is tapped. Headless Chromium, 360px and 1280px, light and dark, GbeseBook and ClassRegister.
+// hidden until it is tapped. Headless Chromium, 360px and 1280px, light and dark, Konto and ClassRegister.
 //   a  every enumerated chooser is ONE control showing its current choice; no option rows are visible before the tap
 //   b  tapping opens the options (a search box where the set is searchable); rows are full-size (>= 48px, 16px)
 //   c  choosing applies and persists as before: the theme (localStorage skelekit-<app>-theme) re-applies after a
@@ -43,7 +43,7 @@ const PROXY = process.env.PROOF_PROXY || null;
 const WIDTHS = (process.env.PROOF_WIDTHS || '360,1280').split(',').map(Number);
 const THEMES = (process.env.PROOF_THEMES || 'light,dark').split(',');
 const LIVE = !!BASE_URL;
-const APPS = (process.env.PROOF_APPS || 'static,gbesebook,classregister').split(',');
+const APPS = (process.env.PROOF_APPS || 'static,konto,classregister').split(',');
 const RUN = (n) => APPS.includes(n);
 fs.mkdirSync(SHOTS, { recursive: true });
 
@@ -60,8 +60,8 @@ const readJSON = (f) => JSON.parse(fs.readFileSync(path.join(SEEDS, f), 'utf8'))
 
 // ---- seeds -------------------------------------------------------------------------------------------
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'p26-'));
-const gbSeed = path.join(SEEDS, 'gbesebook-rich.json');
-const gbData = readJSON('gbesebook-rich.json');
+const gbSeed = path.join(SEEDS, 'konto-rich.json');
+const gbData = readJSON('konto-rich.json');
 // ClassRegister with a second, earlier session so the session switch can be exercised.
 const crMultiData = readJSON('classregister-rich.json');
 const OLD_SESSION = '2025/2026';
@@ -92,7 +92,7 @@ const neverActive = gbData.data.Customer.filter((c) => !lastBy.has(c.id)).map(pe
 // ---- (s) the sweep, from the source -------------------------------------------------------------------
 if (!LIVE && RUN('static')) {
   const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
-  const gb = read('apps/gbesebook/app.js'), cr = read('apps/classregister/app.js'), kit = read('kit/forms.js'), st = read('kit/settings.js'), css = read('kit/shell.css');
+  const gb = read('apps/konto/app.js'), cr = read('apps/classregister/app.js'), kit = read('kit/forms.js'), st = read('kit/settings.js'), css = read('kit/shell.css');
   report('s', 'no createOptionList call in either app passes `current` without being a dropdown: every call site is the one kit dropdown',
     (cr.match(/forms\.createOptionList\(/g) || []).length === 6 && !/createOptionList/.test(gb));
   report('s', 'the always-open mechanism is only reached through createOptionRows (term banner panel and its Whole Session Report action)',
@@ -256,10 +256,10 @@ async function walk(page, tag, label, sel, kind, { expectText, searchable = fals
 }
 const closeAny = async (page) => { await page.mouse.click(2, 2); await sleep(250); };
 
-// ================================ GbeseBook ==================================================================
+// ================================ Konto ==================================================================
 for (const vw of WIDTHS) for (const theme of THEMES) {
-  if (!RUN('gbesebook')) break;
-  const app = 'gbesebook', tag = `gb ${vw}px ${theme}`;
+  if (!RUN('konto')) break;
+  const app = 'konto', tag = `gb ${vw}px ${theme}`;
   const ctx = await makeContext(vw, theme, app);
   const page = await open(ctx, app, gbSeed);
 
@@ -401,15 +401,15 @@ for (const vw of WIDTHS) for (const theme of THEMES) {
   await ctx.close();
 }
 
-// GbeseBook empty book: statement picker states what is missing
-if (!LIVE && RUN('gbesebook')) for (const vw of WIDTHS) {
+// Konto empty book: statement picker states what is missing
+if (!LIVE && RUN('konto')) for (const vw of WIDTHS) {
   const tag = `gb ${vw}px light (fresh book)`;
-  const ctx = await makeContext(vw, 'light', 'gbesebook'); const page = await open(ctx, 'gbesebook', null);
+  const ctx = await makeContext(vw, 'light', 'konto'); const page = await open(ctx, 'konto', null);
   await pivot(page, 'reports');
   const S = '#view .sk-ref-picker[aria-label="Customer"]';
   const e0 = await probe(page, S, 'ref'); await tapControl(page, S, 'ref'); const e1 = await rowsOf(page, S, 'ref');
   report(tag, '(f) no customers: the picker is still one control and says "No customers yet."', e0.n === 1 && e0.text === 'Choose a customer…' && e1.labels.length === 0 && e1.note.includes('No customers yet.'), JSON.stringify({ e0: e0.text, note: e1.note }));
-  await shot(page, 'gbesebook', 'light', vw, 'f1-no-customers');
+  await shot(page, 'konto', 'light', vw, 'f1-no-customers');
   await ctx.close();
 }
 

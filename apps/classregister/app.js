@@ -3,7 +3,7 @@
  *
  * All data access flows through generated/db.js and generated/forms.js.
  * Reports render through kit/reports.js. No direct Dexie imports.
- * This app never imports anything from apps/gbesebook.
+ * This app never imports anything from apps/konto.
  * Fully offline: IndexedDB only, no fetch of app data.
  */
 

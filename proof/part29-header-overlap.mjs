@@ -1,7 +1,7 @@
 // proof/part29-header-overlap.mjs
 //
 // Real-browser proof that the picture in a detail head never covers the name or the meta lines.
-// GbeseBook customer page (seed customer "Ebunoluwa Adebimpe", whose name wraps to three lines at 360px) and
+// Konto customer page (seed customer "Ebunoluwa Adebimpe", whose name wraps to three lines at 360px) and
 // ClassRegister student page (a student registered through the Add Student form with a long name, email,
 // date of birth and guardian details). Widths 320, 360 and 1280px, light and dark, screen and print media.
 // Each page is read from the rendered DOM:
@@ -118,7 +118,7 @@ const CR = { first: 'Oluwadamilolatemiloluwa', last: 'Adewumi-Chukwuemeka', dob:
 for (const vw of [320, 360, 1280]) for (const theme of ['light', 'dark']) {
   {
     const tag = `gb ${vw}px ${theme}`;
-    const { ctx, page } = await openFresh('gbesebook', vw, theme, LIVE ? null : path.join(SEEDS, 'gbesebook-rich.json'));
+    const { ctx, page } = await openFresh('konto', vw, theme, LIVE ? null : path.join(SEEDS, 'konto-rich.json'));
     if (LIVE) {
       await pivot(page, 'customers'); await sleep(500);
       await clickText(page, 'Add Customer'); await sleep(700);

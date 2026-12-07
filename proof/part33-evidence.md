@@ -13,7 +13,7 @@ A whole-row tap expands the row (the description, as before) and the quiet Open 
 ## Sweep
 
 - Changed: ClassRegister Subjects.
-- Examined and left: ClassRegister Students (Open to the student page); GbeseBook Customers (Open to the customer page); GbeseBook entries on the customer page and the Entries view (the row menu's Edit Order or Edit Entry opens the whole order, the entry's only detail); ClassRegister score rows (no detail page by design, entry lives in the class flow); attendance marks (edit form from the menu); marks-setup rows (per-row edit from the menu).
+- Examined and left: ClassRegister Students (Open to the student page); Konto Customers (Open to the customer page); Konto entries on the customer page and the Entries view (the row menu's Edit Order or Edit Entry opens the whole order, the entry's only detail); ClassRegister score rows (no detail page by design, entry lives in the class flow); attendance marks (edit form from the menu); marks-setup rows (per-row edit from the menu).
 
 ## Proof (proof/part33-subject-page.mjs): 342 passed, 0 failed
 
@@ -28,9 +28,9 @@ A whole-row tap expands the row (the description, as before) and the quiet Open 
 | g subject without scores, 0 of 40 | 1/1 | 1/1 | 1/1 | 1/1 |
 | h order, layout, not found, delete from page | 19/19 | 18/18 | 18/18 | 18/18 |
 
-Sweep (s), both apps and both GbeseBook seeds: 13 of 13. Screenshots: proof/part33-shots/.
+Sweep (s), both apps and both Konto seeds: 13 of 13. Screenshots: proof/part33-shots/.
 Evidence correction: the subject-page screenshots were re-taken on a scored subject at 360px and 1280px, light and dark (the first run shot them on the empty subject); proof re-run after the fix: 342 passed, 0 failed; battery 69 of 69.
 
 ## Battery
 
-All 69 suite files (GbeseBook 41, ClassRegister 28) run sequentially with node on the final tree: 69 of 69 exit 0.
+All 69 suite files (Konto 41, ClassRegister 28) run sequentially with node on the final tree: 69 of 69 exit 0.

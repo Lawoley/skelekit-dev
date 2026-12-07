@@ -37,7 +37,7 @@ cr.data.Attendance = cr.data.Pupil.map((p, i) => ({ id: i + 1, pupil: p.id, date
 const crFile = path.join(os.tmpdir(), 'p19-cr.json');
 fs.writeFileSync(crFile, JSON.stringify(cr));
 const apps = [
-  ['gbesebook', path.join(SEEDS, 'gbesebook-p16.json')],
+  ['konto', path.join(SEEDS, 'konto-p16.json')],
   ['classregister', crFile],
 ];
 
@@ -92,7 +92,7 @@ for (const vw of [360, 320]) for (const [app, seed] of apps) for (const theme of
   report(`${tag}: picture sits at the bar's right padding`, Math.abs(m.barRight - m.padRight - m.discRight) <= 1);
   // A school name of 77 characters needs more than the bar's three lines at the smallest step: it ends in an ellipsis (the full name stays on the hero and Profile). Never cut mid-word sideways, never taller than the bar.
   report(`${tag}: name inside the bar, no sideways cut`, !m.nameClip && m.nameFits, `${m.nameLines} line(s), ${m.nameSize}${m.ellipsised ? ', ends in an ellipsis' : ''}`);
-  if (app === 'gbesebook') report(`${tag}: owner's figures shown`, m.texts.some((x) => x.includes('2.70M')) && m.texts.some((x) => x.includes('199.75B')), m.texts.join(' | '));
+  if (app === 'konto') report(`${tag}: owner's figures shown`, m.texts.some((x) => x.includes('2.70M')) && m.texts.some((x) => x.includes('199.75B')), m.texts.join(' | '));
   else report(`${tag}: two blocks`, m.texts.length === 2, m.texts.join(' | '));
   console.log('   ', JSON.stringify({ name: m.name, gaps: m.gaps }));
   if (vw === 360) await page.screenshot({ path: path.join(SHOTS, `${app}-${theme}-360.png`), clip: { x: 0, y: 0, width: 360, height: 90 } });

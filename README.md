@@ -8,22 +8,22 @@ Version: v2.0 · 3 Dec 2026.
 
 Both apps are raised from the same kit, from their own schema files, with no shared app code.
 
-**[GbeseBook](apps/gbesebook/)** is the market trader's credit ledger. Customers, credit and payment entries; balances computed from entries and never typed; the who-owes-me view; a daily summary; and a printable customer statement.
+**[Konto](apps/konto/)** is the market trader's credit ledger. Customers, credit and payment entries; balances computed from entries and never typed; the who-owes-me view; a daily summary; and a printable customer statement.
 
 **[ClassRegister](apps/classregister/)** is the rural teacher's register. It holds the class roster of students, daily attendance saved with an explicit Save, scores with averages and grade bands computed at read time, and a class summary.
 
 ## Screenshot
 
-GbeseBook home screen, light theme (the other showcase images are in [`assets/`](assets/)):
+Konto home screen, light theme (the other showcase images are in [`assets/`](assets/)):
 
-![GbeseBook home screen in the light theme](assets/gbesebook-home-light.png)
+![Konto home screen in the light theme](assets/konto-home-light.png)
 
 ## Documentation
 
-- Specs: [`.kiro/specs/`](.kiro/specs/) (SkeleKit, GbeseBook and ClassRegister requirements, design and tasks)
-- Schemas: [`schemas/gbesebook.schema.md`](schemas/gbesebook.schema.md) and [`schemas/classregister.schema.md`](schemas/classregister.schema.md)
+- Specs: [`.kiro/specs/`](.kiro/specs/) (SkeleKit, Konto and ClassRegister requirements, design and tasks)
+- Schemas: [`schemas/konto.schema.md`](schemas/konto.schema.md) and [`schemas/classregister.schema.md`](schemas/classregister.schema.md)
 - Steering rules: [`.kiro/steering/`](.kiro/steering/)
-- Changelogs: [GbeseBook](apps/gbesebook/CHANGELOG.md) and [ClassRegister](apps/classregister/CHANGELOG.md)
+- Changelogs: [Konto](apps/konto/CHANGELOG.md) and [ClassRegister](apps/classregister/CHANGELOG.md)
 - Evidence record: [`VERIFY.md`](VERIFY.md)
 
 ## Run it
@@ -37,7 +37,7 @@ python3 -m http.server 8000
 Then open:
 
 - http://localhost:8000/ (the showcase page)
-- http://localhost:8000/apps/gbesebook/
+- http://localhost:8000/apps/konto/
 - http://localhost:8000/apps/classregister/
 
 Any static file server works. After first load, the apps keep working without internet: on install the service worker caches the page, the stylesheet and every module the app imports (it reads the module list from the import statements), and the records live in IndexedDB.
@@ -56,13 +56,13 @@ The agent hook lives in `.kiro/hooks/` (definition `reanimate.json`, design `rea
 
 ## Verify it yourself
 
-The balance invariant test (`apps/gbesebook/tests/balance-invariant.js`) performs 300 randomised operations (adds, edits, kind flips, deletes and re-saves). After every operation it asserts that every customer's computed balance equals the sum of their entries, and that no stored row ever carries a balance field. It also attacks the validation layer (a credit without an item, and zero or negative amounts, must be rejected without touching the balance).
+The balance invariant test (`apps/konto/tests/balance-invariant.js`) performs 300 randomised operations (adds, edits, kind flips, deletes and re-saves). After every operation it asserts that every customer's computed balance equals the sum of their entries, and that no stored row ever carries a balance field. It also attacks the validation layer (a credit without an item, and zero or negative amounts, must be rejected without touching the balance).
 
 In Node it needs an IndexedDB shim: install `fake-indexeddb` in a scratch copy (or with `node_modules` where Node can resolve it), then:
 
 ```bash
 npm i -D fake-indexeddb
-node apps/gbesebook/tests/balance-invariant.js
+node apps/konto/tests/balance-invariant.js
 ```
 
 In a browser it runs as-is. Expected result: `BALANCE INVARIANT: PASS`, reporting 300 operations, 1806 assertions and 0 mismatches.
@@ -74,7 +74,7 @@ skelekit/
 ├── .kiro/                      # specs, steering, hooks, never gitignored
 │   └── hooks/reanimate.json    # the Reanimate hook definition
 ├── schemas/
-│   ├── gbesebook.schema.md
+│   ├── konto.schema.md
 │   └── classregister.schema.md
 ├── kit/
 │   ├── schema.js               # schema loader + validator
@@ -84,7 +84,7 @@ skelekit/
 │   ├── shell.css               # shared app-shell styles
 │   └── vendor/dexie.mjs        # vendored Dexie (no CDN)
 ├── apps/
-│   ├── gbesebook/              # proof app 1: the credit ledger
+│   ├── konto/              # proof app 1: the credit ledger
 │   │   ├── index.html
 │   │   ├── app.js              # hand-written wiring
 │   │   ├── generated/          # schema.js, db.js, forms.js (generated)

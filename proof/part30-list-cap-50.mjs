@@ -55,7 +55,7 @@ const TODAY = `${nowD.getFullYear()}-${p2(nowD.getMonth() + 1)}-${p2(nowD.getDat
 const pad3 = (n) => String(n).padStart(3, '0');
 const NEW = 130; // generated people per app
 
-const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'gbesebook-rich.json'), 'utf8'));
+const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'konto-rich.json'), 'utf8'));
 {
   let cid = Math.max(...gb.data.Customer.map((c) => c.id)), eid = Math.max(...gb.data.Entry.map((e) => e.id));
   for (let i = 1; i <= NEW; i++) {
@@ -219,11 +219,11 @@ async function pageWalk(page, spec, ctxTag) {
   return stripBefore;
 }
 
-// ---- GbeseBook ---------------------------------------------------------------------------------------------------
+// ---- Konto ---------------------------------------------------------------------------------------------------
 async function runGb(vw, theme) {
-  const tag = `GbeseBook ${theme} ${vw}px`;
-  const ctx = await makeContext(vw, theme, 'gbesebook');
-  const page = await open(ctx, 'gbesebook', gbFile, Object.fromEntries(Object.entries(gb.data).map(([k, v]) => [k, v.length])));
+  const tag = `Konto ${theme} ${vw}px`;
+  const ctx = await makeContext(vw, theme, 'konto');
+  const page = await open(ctx, 'konto', gbFile, Object.fromEntries(Object.entries(gb.data).map(([k, v]) => [k, v.length])));
   const fileTag = `gb-${theme}-${vw}`;
   await page.waitForFunction(() => /[1-9]/.test((document.querySelector('.app-hero__headline-value') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
   const homeBefore = await homeSnap(page);
@@ -416,7 +416,7 @@ md.push(`Widths: ${WIDTHS.join(', ')} px. Themes: ${THEMES.join(', ')}. Both app
 md.push('');
 md.push('## Seeds');
 md.push('');
-md.push(`- GbeseBook: the rig's rich seed plus ${NEW} generated customers (${gbExpect.customers} in all). ${gbExpect.owing} owe, ${gbExpect.ahead} are ahead, ${gbExpect.orders} order groups, ${gbExpect.histRows} entries dated today (the History day). Outstanding ${gbExpect.outstanding}, advances ${gbExpect.advances}.`);
+md.push(`- Konto: the rig's rich seed plus ${NEW} generated customers (${gbExpect.customers} in all). ${gbExpect.owing} owe, ${gbExpect.ahead} are ahead, ${gbExpect.orders} order groups, ${gbExpect.histRows} entries dated today (the History day). Outstanding ${gbExpect.outstanding}, advances ${gbExpect.advances}.`);
 md.push(`- ClassRegister: the rig's rich seed plus ${NEW} generated students (${crExpect.pupils} in all), 55 generated subjects (${crExpect.subjects} in all), ${crExpect.scores} scores, and today's attendance saved for the ${NEW} generated students (${crExpect.attToday} marked today).`);
 md.push('');
 md.push('## Result');

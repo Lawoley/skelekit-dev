@@ -1,7 +1,7 @@
 // proof/part31-section-switch.mjs
 //
 // Real-browser proof that each page holding two sections carries one section switch at its top, in both apps:
-// GbeseBook "Who Owes Me" (Who Owes Me | Advance Payments) and ClassRegister "Summary" (Class summary |
+// Konto "Who Owes Me" (Who Owes Me | Advance Payments) and ClassRegister "Summary" (Class summary |
 // Attendance summary). Headless Chromium through the audit rig, 360px and 1280px, light and dark. The seeds are
 // the rig's rich seeds plus records generated here (more than 50 on every list); nothing generated is written
 // to the repo.
@@ -59,7 +59,7 @@ const TODAY = `${nowD.getFullYear()}-${p2(nowD.getMonth() + 1)}-${p2(nowD.getDat
 const pad3 = (n) => String(n).padStart(3, '0');
 const NEW = 130; // generated people per app
 
-const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'gbesebook-rich.json'), 'utf8'));
+const gb = JSON.parse(fs.readFileSync(path.join(SEEDS, 'konto-rich.json'), 'utf8'));
 {
   let cid = Math.max(...gb.data.Customer.map((c) => c.id)), eid = Math.max(...gb.data.Entry.map((e) => e.id));
   for (let i = 1; i <= NEW; i++) {
@@ -234,12 +234,12 @@ const sortChange = async (page, paneSel) => {
   await sleep(450); return ok;
 };
 
-// ---- GbeseBook: Who Owes Me --------------------------------------------------------------------------------------
+// ---- Konto: Who Owes Me --------------------------------------------------------------------------------------
 async function runGb(vw, theme) {
-  const tag = `GbeseBook ${theme} ${vw}px`;
+  const tag = `Konto ${theme} ${vw}px`;
   const fileTag = `gb-${theme}-${vw}`;
-  const ctx = await makeContext(vw, theme, 'gbesebook');
-  const page = await open(ctx, 'gbesebook', gbFile, Object.fromEntries(Object.entries(gb.data).map(([k, v]) => [k, v.length])));
+  const ctx = await makeContext(vw, theme, 'konto');
+  const page = await open(ctx, 'konto', gbFile, Object.fromEntries(Object.entries(gb.data).map(([k, v]) => [k, v.length])));
   await pivot(page, 'owing'); await page.waitForSelector('#view .sk-section-switch'); await sleep(500);
   const OWE = '#view .sk-owing-pane', ADV = '#view .sk-advance-pane';
   const owingRows = `${OWE} .balance-card`, advRows = `${ADV} .sk-advance-card`;
@@ -430,7 +430,7 @@ md.push(`Widths: ${WIDTHS.join(', ')} px. Themes: ${THEMES.join(', ')}. Both app
 md.push('');
 md.push('## Seeds');
 md.push('');
-md.push(`- GbeseBook: the rig's rich seed plus ${NEW} generated customers (${gbExpect.customers} in all). ${gbExpect.owing} owe and ${gbExpect.ahead} are ahead. Outstanding ${gbExpect.outstanding}, advances ${gbExpect.advances}.`);
+md.push(`- Konto: the rig's rich seed plus ${NEW} generated customers (${gbExpect.customers} in all). ${gbExpect.owing} owe and ${gbExpect.ahead} are ahead. Outstanding ${gbExpect.outstanding}, advances ${gbExpect.advances}.`);
 md.push(`- ClassRegister: the rig's rich seed plus ${NEW} generated students (${crExpect.pupils} in all), today's attendance saved for the generated students (${crExpect.attToday} marked today) and a second day (${YESTISO}) with ${crExpect.attYest} marked students.`);
 md.push('');
 md.push('## Result');

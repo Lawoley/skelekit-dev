@@ -41,7 +41,7 @@ const server = LIVE ? null : await startServer();
 const browser = await launch();
 
 const APPS = {
-  gbesebook: {
+  konto: {
     seed: SEED_GB, pivot: 'Who Owes Me', group: 'Section', labels: ['Who Owes Me', 'Advance Payments'],
     expect: (c) => c.Customer === 138 && c.Entry === 196, short: 'gb',
   },

@@ -5,7 +5,7 @@
 //   (a) the Add Student form labels read exactly the nine expected names, with no asterisk and no "(optional)"
 //   (b) an Add Several Students row carries "Date of Birth"
 //   (c) the student page still reads "Date of Birth: ..." and "Age: ..." on separate lines
-//   (d) the label set of both apps (add forms, batch rows, GbeseBook entry and payment forms, list and report
+//   (d) the label set of both apps (add forms, batch rows, Konto entry and payment forms, list and report
 //       headings) and a node-level enumeration of every humanLabel output over both schemas, compared with a
 //       dump taken before the fix: the only difference is "Date Of Birth" -> "Date of Birth"
 //
@@ -27,7 +27,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
 const SEEDS = process.env.AUDIT_SEEDS || path.join(RIG, '..', 'seeds');
 const CR_SEED = process.env.PROOF_SEED || path.join(SEEDS, 'classregister-rich.json');
-const GB_SEED = path.join(SEEDS, 'gbesebook-rich.json');
+const GB_SEED = path.join(SEEDS, 'konto-rich.json');
 const SHOTS = process.env.PROOF_SHOTS || path.join(HERE, 'part29-shots');
 const LIVE = process.env.PROOF_LIVE || '';
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -81,7 +81,7 @@ const dump = { gb: {}, cr: {}, humanLabel: {} };
   const small = (src.match(/const LABEL_SMALL_WORDS = [^\n]*\n/) || [''])[0]; // present after the fix only
   const humanLabel = new Function(`${small}${m[0]}; return humanLabel;`)();
   const { parseSchema } = await import(path.join(REPO, 'kit/schema.js'));
-  for (const app of ['gbesebook', 'classregister']) {
+  for (const app of ['konto', 'classregister']) {
     const s = parseSchema(fs.readFileSync(path.join(REPO, 'schemas', `${app}.schema.md`), 'utf8'));
     const names = new Set();
     for (const e of s.entities || []) {
@@ -90,7 +90,7 @@ const dump = { gb: {}, cr: {}, humanLabel: {} };
     }
     for (const n of [...names].sort()) dump.humanLabel[`${app}:${n}`] = humanLabel(n);
     // first-word rule: a leading small word is still capitalised
-    if (app === 'gbesebook') { dump.firstWord = humanLabel('ofTheMonth'); dump.small = humanLabel('dateOfBirth'); }
+    if (app === 'konto') { dump.firstWord = humanLabel('ofTheMonth'); dump.small = humanLabel('dateOfBirth'); }
   }
 }
 
@@ -143,9 +143,9 @@ const dump = { gb: {}, cr: {}, humanLabel: {} };
   await ctx.close();
 }
 
-// ---- GbeseBook ---------------------------------------------------------------------------------------------
+// ---- Konto ---------------------------------------------------------------------------------------------
 {
-  const { ctx, page } = await openFresh('gbesebook', GB_SEED);
+  const { ctx, page } = await openFresh('konto', GB_SEED);
   await pivot(page, 'customers'); await sleep(700);
   dump.gb.customersList = await headings(page);
   await clickText(page, 'Add Customer'); await sleep(700);

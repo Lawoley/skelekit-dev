@@ -4,7 +4,7 @@
 
 Reanimate is the kit's signature Kiro agent hook. When a schema file in `schemas/` is **saved**, Kiro automatically:
 
-1. Works out which app the schema belongs to (from the filename: `gbesebook.schema.md` → `apps/gbesebook/`).
+1. Works out which app the schema belongs to (from the filename: `konto.schema.md` → `apps/konto/`).
 2. Regenerates that app's `generated/` folder from the new schema:
    - `generated/schema.js` — the schema as a JS object, mirroring the YAML block exactly;
    - `generated/db.js` — the data layer instantiated for the new schema (via `kit/db.js` `createDb`);
@@ -68,6 +68,6 @@ Create the file `.kiro/hooks/reanimate.json` with this content, then restart Kir
 
 ## Verification (do this once, on build day)
 
-1. Open `schemas/gbesebook.schema.md`, add one harmless field to Customer: `- { name: nickname, type: text }`. Save.
-2. Expected: within a few seconds Kiro starts the Reanimate task; afterwards `apps/gbesebook/generated/schema.js`, `db.js` and `forms.js` mention `nickname`, and `apps/gbesebook/CHANGELOG.md` has a new dated entry. **Screenshot the chat summary and the changelog entry — this is demo-video material.**
+1. Open `schemas/konto.schema.md`, add one harmless field to Customer: `- { name: nickname, type: text }`. Save.
+2. Expected: within a few seconds Kiro starts the Reanimate task; afterwards `apps/konto/generated/schema.js`, `db.js` and `forms.js` mention `nickname`, and `apps/konto/CHANGELOG.md` has a new dated entry. **Screenshot the chat summary and the changelog entry — this is demo-video material.**
 3. Remove the `nickname` field, save again, and confirm Reanimate regenerates it back out.

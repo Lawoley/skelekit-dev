@@ -5,7 +5,7 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 
 ## Seeds
 
-- GbeseBook: the rig's rich seed plus 130 generated customers (138 in all). 75 owe and 56 are ahead. Outstanding 3304350, advances 462900.
+- Konto: the rig's rich seed plus 130 generated customers (138 in all). 75 owe and 56 are ahead. Outstanding 3304350, advances 462900.
 - ClassRegister: the rig's rich seed plus 130 generated students (170 in all), today's attendance saved for the generated students (130 marked today) and a second day (2026-12-04) with 33 marked students.
 
 ## Result
@@ -29,42 +29,42 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 
 | Result | Check | Name | Detail |
 | --- | --- | --- | --- |
-| pass | a | GbeseBook light 360px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
-| pass | a | GbeseBook light 360px: the switch sits above both sections and above the first row, inside the first screen | top 386, bottom 436, viewport 844 |
-| pass | a | GbeseBook light 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
-| pass | a | GbeseBook light 360px: the page header is still Who Owes Me | Who Owes Me |
-| pass | g | GbeseBook light 360px: Who Owes Me is the current section by default |  |
-| pass | g | GbeseBook light 360px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | g | GbeseBook light 360px: 50 debts of 75 show, the search keeps its placeholder |  |
-| pass | b | GbeseBook light 360px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | b | GbeseBook light 360px: "Total in advance" is visible in the first screen before switching |  |
-| pass | h | GbeseBook light 360px: no sideways scroll on first show |  |
-| pass | e | GbeseBook light 360px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
-| pass | e | GbeseBook light 360px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
-| pass | c | GbeseBook light 360px: one tap on Advance Payments makes it current |  |
-| pass | c | GbeseBook light 360px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | c | GbeseBook light 360px: the page returned to its top after the tap (from 400px) | scrollY 0 |
-| pass | b | GbeseBook light 360px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | h | GbeseBook light 360px: no sideways scroll after switching |  |
-| pass | f | GbeseBook light 360px: the debts list kept its full shown count while hidden |  |
-| pass | d | GbeseBook light 360px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
-| pass | d | GbeseBook light 360px: the advances search has its own placeholder |  |
-| pass | d | GbeseBook light 360px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
-| pass | d | GbeseBook light 360px: totals stay the full sums while the advances search narrows the view |  |
-| pass | f | GbeseBook light 360px: switching to the debts leaves their search empty and the list at its shown count |  |
-| pass | f | GbeseBook light 360px: the advances search text and its one result survived the round trip |  |
-| pass | d | GbeseBook light 360px: clearing the advances search returns that section to 50 |  |
-| pass | e | GbeseBook light 360px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
-| pass | e | GbeseBook light 360px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
-| pass | e | GbeseBook light 360px: an advances sort change returns that section to 50 |  |
-| pass | f | GbeseBook light 360px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
-| pass | f | GbeseBook light 360px: the debts are still fully shown, untouched by the advances sort |  |
-| pass | e | GbeseBook light 360px: a debts sort change returns that section to 50 |  |
-| pass | f | GbeseBook light 360px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
-| pass | h | GbeseBook light 360px: no sideways scroll after the whole sequence |  |
-| pass | i | GbeseBook light 360px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
-| pass | i | GbeseBook light 360px: the switch is back on screen after printing |  |
-| pass | g | GbeseBook light 360px: a fresh visit opens on Who Owes Me again, 50 debts |  |
+| pass | a | Konto light 360px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
+| pass | a | Konto light 360px: the switch sits above both sections and above the first row, inside the first screen | top 386, bottom 436, viewport 844 |
+| pass | a | Konto light 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
+| pass | a | Konto light 360px: the page header is still Who Owes Me | Who Owes Me |
+| pass | g | Konto light 360px: Who Owes Me is the current section by default |  |
+| pass | g | Konto light 360px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | g | Konto light 360px: 50 debts of 75 show, the search keeps its placeholder |  |
+| pass | b | Konto light 360px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | b | Konto light 360px: "Total in advance" is visible in the first screen before switching |  |
+| pass | h | Konto light 360px: no sideways scroll on first show |  |
+| pass | e | Konto light 360px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
+| pass | e | Konto light 360px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
+| pass | c | Konto light 360px: one tap on Advance Payments makes it current |  |
+| pass | c | Konto light 360px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | c | Konto light 360px: the page returned to its top after the tap (from 400px) | scrollY 0 |
+| pass | b | Konto light 360px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | h | Konto light 360px: no sideways scroll after switching |  |
+| pass | f | Konto light 360px: the debts list kept its full shown count while hidden |  |
+| pass | d | Konto light 360px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
+| pass | d | Konto light 360px: the advances search has its own placeholder |  |
+| pass | d | Konto light 360px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
+| pass | d | Konto light 360px: totals stay the full sums while the advances search narrows the view |  |
+| pass | f | Konto light 360px: switching to the debts leaves their search empty and the list at its shown count |  |
+| pass | f | Konto light 360px: the advances search text and its one result survived the round trip |  |
+| pass | d | Konto light 360px: clearing the advances search returns that section to 50 |  |
+| pass | e | Konto light 360px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
+| pass | e | Konto light 360px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
+| pass | e | Konto light 360px: an advances sort change returns that section to 50 |  |
+| pass | f | Konto light 360px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
+| pass | f | Konto light 360px: the debts are still fully shown, untouched by the advances sort |  |
+| pass | e | Konto light 360px: a debts sort change returns that section to 50 |  |
+| pass | f | Konto light 360px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
+| pass | h | Konto light 360px: no sideways scroll after the whole sequence |  |
+| pass | i | Konto light 360px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
+| pass | i | Konto light 360px: the switch is back on screen after printing |  |
+| pass | g | Konto light 360px: a fresh visit opens on Who Owes Me again, 50 debts |  |
 | pass | a | ClassRegister light 360px: the switch offers Class summary and Attendance summary, both showing at once | ["Class summary","Attendance summary"] |
 | pass | a | ClassRegister light 360px: the switch sits above both sections and above the first row, inside the first screen | top 457, bottom 507, viewport 844 |
 | pass | a | ClassRegister light 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
@@ -92,42 +92,42 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | i | ClassRegister light 360px: print (attendance summary): the switch, the class heading and the date control are gone; the list prints whole (130 rows) | {"switchPrints":false,"attShows":true,"classHidden":true,"headingPrints":false,"dateControlPrints":false,"rows":130} |
 | pass | i | ClassRegister light 360px: after printing the class heading is back on screen when Class summary shows |  |
 | pass | g | ClassRegister light 360px: a fresh visit opens on Class summary again, 50 students |  |
-| pass | a | GbeseBook light 1280px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
-| pass | a | GbeseBook light 1280px: the switch sits above both sections and above the first row, inside the first screen | top 370, bottom 420, viewport 800 |
-| pass | a | GbeseBook light 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |
-| pass | a | GbeseBook light 1280px: the page header is still Who Owes Me | Who Owes Me |
-| pass | g | GbeseBook light 1280px: Who Owes Me is the current section by default |  |
-| pass | g | GbeseBook light 1280px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | g | GbeseBook light 1280px: 50 debts of 75 show, the search keeps its placeholder |  |
-| pass | b | GbeseBook light 1280px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | b | GbeseBook light 1280px: "Total in advance" is visible in the first screen before switching |  |
-| pass | h | GbeseBook light 1280px: no sideways scroll on first show |  |
-| pass | e | GbeseBook light 1280px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
-| pass | e | GbeseBook light 1280px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
-| pass | c | GbeseBook light 1280px: one tap on Advance Payments makes it current |  |
-| pass | c | GbeseBook light 1280px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | c | GbeseBook light 1280px: the page returned to its top after the tap (from 400px) | scrollY 0 |
-| pass | b | GbeseBook light 1280px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | h | GbeseBook light 1280px: no sideways scroll after switching |  |
-| pass | f | GbeseBook light 1280px: the debts list kept its full shown count while hidden |  |
-| pass | d | GbeseBook light 1280px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
-| pass | d | GbeseBook light 1280px: the advances search has its own placeholder |  |
-| pass | d | GbeseBook light 1280px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
-| pass | d | GbeseBook light 1280px: totals stay the full sums while the advances search narrows the view |  |
-| pass | f | GbeseBook light 1280px: switching to the debts leaves their search empty and the list at its shown count |  |
-| pass | f | GbeseBook light 1280px: the advances search text and its one result survived the round trip |  |
-| pass | d | GbeseBook light 1280px: clearing the advances search returns that section to 50 |  |
-| pass | e | GbeseBook light 1280px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
-| pass | e | GbeseBook light 1280px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
-| pass | e | GbeseBook light 1280px: an advances sort change returns that section to 50 |  |
-| pass | f | GbeseBook light 1280px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
-| pass | f | GbeseBook light 1280px: the debts are still fully shown, untouched by the advances sort |  |
-| pass | e | GbeseBook light 1280px: a debts sort change returns that section to 50 |  |
-| pass | f | GbeseBook light 1280px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
-| pass | h | GbeseBook light 1280px: no sideways scroll after the whole sequence |  |
-| pass | i | GbeseBook light 1280px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
-| pass | i | GbeseBook light 1280px: the switch is back on screen after printing |  |
-| pass | g | GbeseBook light 1280px: a fresh visit opens on Who Owes Me again, 50 debts |  |
+| pass | a | Konto light 1280px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
+| pass | a | Konto light 1280px: the switch sits above both sections and above the first row, inside the first screen | top 370, bottom 420, viewport 800 |
+| pass | a | Konto light 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |
+| pass | a | Konto light 1280px: the page header is still Who Owes Me | Who Owes Me |
+| pass | g | Konto light 1280px: Who Owes Me is the current section by default |  |
+| pass | g | Konto light 1280px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | g | Konto light 1280px: 50 debts of 75 show, the search keeps its placeholder |  |
+| pass | b | Konto light 1280px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | b | Konto light 1280px: "Total in advance" is visible in the first screen before switching |  |
+| pass | h | Konto light 1280px: no sideways scroll on first show |  |
+| pass | e | Konto light 1280px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
+| pass | e | Konto light 1280px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
+| pass | c | Konto light 1280px: one tap on Advance Payments makes it current |  |
+| pass | c | Konto light 1280px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | c | Konto light 1280px: the page returned to its top after the tap (from 400px) | scrollY 0 |
+| pass | b | Konto light 1280px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | h | Konto light 1280px: no sideways scroll after switching |  |
+| pass | f | Konto light 1280px: the debts list kept its full shown count while hidden |  |
+| pass | d | Konto light 1280px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
+| pass | d | Konto light 1280px: the advances search has its own placeholder |  |
+| pass | d | Konto light 1280px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
+| pass | d | Konto light 1280px: totals stay the full sums while the advances search narrows the view |  |
+| pass | f | Konto light 1280px: switching to the debts leaves their search empty and the list at its shown count |  |
+| pass | f | Konto light 1280px: the advances search text and its one result survived the round trip |  |
+| pass | d | Konto light 1280px: clearing the advances search returns that section to 50 |  |
+| pass | e | Konto light 1280px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
+| pass | e | Konto light 1280px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
+| pass | e | Konto light 1280px: an advances sort change returns that section to 50 |  |
+| pass | f | Konto light 1280px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
+| pass | f | Konto light 1280px: the debts are still fully shown, untouched by the advances sort |  |
+| pass | e | Konto light 1280px: a debts sort change returns that section to 50 |  |
+| pass | f | Konto light 1280px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
+| pass | h | Konto light 1280px: no sideways scroll after the whole sequence |  |
+| pass | i | Konto light 1280px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
+| pass | i | Konto light 1280px: the switch is back on screen after printing |  |
+| pass | g | Konto light 1280px: a fresh visit opens on Who Owes Me again, 50 debts |  |
 | pass | a | ClassRegister light 1280px: the switch offers Class summary and Attendance summary, both showing at once | ["Class summary","Attendance summary"] |
 | pass | a | ClassRegister light 1280px: the switch sits above both sections and above the first row, inside the first screen | top 383, bottom 433, viewport 800 |
 | pass | a | ClassRegister light 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |
@@ -155,42 +155,42 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | i | ClassRegister light 1280px: print (attendance summary): the switch, the class heading and the date control are gone; the list prints whole (130 rows) | {"switchPrints":false,"attShows":true,"classHidden":true,"headingPrints":false,"dateControlPrints":false,"rows":130} |
 | pass | i | ClassRegister light 1280px: after printing the class heading is back on screen when Class summary shows |  |
 | pass | g | ClassRegister light 1280px: a fresh visit opens on Class summary again, 50 students |  |
-| pass | a | GbeseBook dark 360px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
-| pass | a | GbeseBook dark 360px: the switch sits above both sections and above the first row, inside the first screen | top 386, bottom 436, viewport 844 |
-| pass | a | GbeseBook dark 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
-| pass | a | GbeseBook dark 360px: the page header is still Who Owes Me | Who Owes Me |
-| pass | g | GbeseBook dark 360px: Who Owes Me is the current section by default |  |
-| pass | g | GbeseBook dark 360px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | g | GbeseBook dark 360px: 50 debts of 75 show, the search keeps its placeholder |  |
-| pass | b | GbeseBook dark 360px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | b | GbeseBook dark 360px: "Total in advance" is visible in the first screen before switching |  |
-| pass | h | GbeseBook dark 360px: no sideways scroll on first show |  |
-| pass | e | GbeseBook dark 360px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
-| pass | e | GbeseBook dark 360px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
-| pass | c | GbeseBook dark 360px: one tap on Advance Payments makes it current |  |
-| pass | c | GbeseBook dark 360px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | c | GbeseBook dark 360px: the page returned to its top after the tap (from 400px) | scrollY 0 |
-| pass | b | GbeseBook dark 360px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | h | GbeseBook dark 360px: no sideways scroll after switching |  |
-| pass | f | GbeseBook dark 360px: the debts list kept its full shown count while hidden |  |
-| pass | d | GbeseBook dark 360px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
-| pass | d | GbeseBook dark 360px: the advances search has its own placeholder |  |
-| pass | d | GbeseBook dark 360px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
-| pass | d | GbeseBook dark 360px: totals stay the full sums while the advances search narrows the view |  |
-| pass | f | GbeseBook dark 360px: switching to the debts leaves their search empty and the list at its shown count |  |
-| pass | f | GbeseBook dark 360px: the advances search text and its one result survived the round trip |  |
-| pass | d | GbeseBook dark 360px: clearing the advances search returns that section to 50 |  |
-| pass | e | GbeseBook dark 360px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
-| pass | e | GbeseBook dark 360px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
-| pass | e | GbeseBook dark 360px: an advances sort change returns that section to 50 |  |
-| pass | f | GbeseBook dark 360px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
-| pass | f | GbeseBook dark 360px: the debts are still fully shown, untouched by the advances sort |  |
-| pass | e | GbeseBook dark 360px: a debts sort change returns that section to 50 |  |
-| pass | f | GbeseBook dark 360px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
-| pass | h | GbeseBook dark 360px: no sideways scroll after the whole sequence |  |
-| pass | i | GbeseBook dark 360px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
-| pass | i | GbeseBook dark 360px: the switch is back on screen after printing |  |
-| pass | g | GbeseBook dark 360px: a fresh visit opens on Who Owes Me again, 50 debts |  |
+| pass | a | Konto dark 360px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
+| pass | a | Konto dark 360px: the switch sits above both sections and above the first row, inside the first screen | top 386, bottom 436, viewport 844 |
+| pass | a | Konto dark 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
+| pass | a | Konto dark 360px: the page header is still Who Owes Me | Who Owes Me |
+| pass | g | Konto dark 360px: Who Owes Me is the current section by default |  |
+| pass | g | Konto dark 360px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | g | Konto dark 360px: 50 debts of 75 show, the search keeps its placeholder |  |
+| pass | b | Konto dark 360px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | b | Konto dark 360px: "Total in advance" is visible in the first screen before switching |  |
+| pass | h | Konto dark 360px: no sideways scroll on first show |  |
+| pass | e | Konto dark 360px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
+| pass | e | Konto dark 360px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
+| pass | c | Konto dark 360px: one tap on Advance Payments makes it current |  |
+| pass | c | Konto dark 360px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | c | Konto dark 360px: the page returned to its top after the tap (from 400px) | scrollY 0 |
+| pass | b | Konto dark 360px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | h | Konto dark 360px: no sideways scroll after switching |  |
+| pass | f | Konto dark 360px: the debts list kept its full shown count while hidden |  |
+| pass | d | Konto dark 360px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
+| pass | d | Konto dark 360px: the advances search has its own placeholder |  |
+| pass | d | Konto dark 360px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
+| pass | d | Konto dark 360px: totals stay the full sums while the advances search narrows the view |  |
+| pass | f | Konto dark 360px: switching to the debts leaves their search empty and the list at its shown count |  |
+| pass | f | Konto dark 360px: the advances search text and its one result survived the round trip |  |
+| pass | d | Konto dark 360px: clearing the advances search returns that section to 50 |  |
+| pass | e | Konto dark 360px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
+| pass | e | Konto dark 360px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
+| pass | e | Konto dark 360px: an advances sort change returns that section to 50 |  |
+| pass | f | Konto dark 360px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
+| pass | f | Konto dark 360px: the debts are still fully shown, untouched by the advances sort |  |
+| pass | e | Konto dark 360px: a debts sort change returns that section to 50 |  |
+| pass | f | Konto dark 360px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
+| pass | h | Konto dark 360px: no sideways scroll after the whole sequence |  |
+| pass | i | Konto dark 360px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
+| pass | i | Konto dark 360px: the switch is back on screen after printing |  |
+| pass | g | Konto dark 360px: a fresh visit opens on Who Owes Me again, 50 debts |  |
 | pass | a | ClassRegister dark 360px: the switch offers Class summary and Attendance summary, both showing at once | ["Class summary","Attendance summary"] |
 | pass | a | ClassRegister dark 360px: the switch sits above both sections and above the first row, inside the first screen | top 457, bottom 507, viewport 844 |
 | pass | a | ClassRegister dark 360px: the two halves are equal and each at least 44px tall | 163,163 / 48,48 |
@@ -218,42 +218,42 @@ Widths: 360, 1280 px. Themes: light, dark. Both apps. Screenshots are in `proof/
 | pass | i | ClassRegister dark 360px: print (attendance summary): the switch, the class heading and the date control are gone; the list prints whole (130 rows) | {"switchPrints":false,"attShows":true,"classHidden":true,"headingPrints":false,"dateControlPrints":false,"rows":130} |
 | pass | i | ClassRegister dark 360px: after printing the class heading is back on screen when Class summary shows |  |
 | pass | g | ClassRegister dark 360px: a fresh visit opens on Class summary again, 50 students |  |
-| pass | a | GbeseBook dark 1280px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
-| pass | a | GbeseBook dark 1280px: the switch sits above both sections and above the first row, inside the first screen | top 370, bottom 420, viewport 800 |
-| pass | a | GbeseBook dark 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |
-| pass | a | GbeseBook dark 1280px: the page header is still Who Owes Me | Who Owes Me |
-| pass | g | GbeseBook dark 1280px: Who Owes Me is the current section by default |  |
-| pass | g | GbeseBook dark 1280px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | g | GbeseBook dark 1280px: 50 debts of 75 show, the search keeps its placeholder |  |
-| pass | b | GbeseBook dark 1280px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | b | GbeseBook dark 1280px: "Total in advance" is visible in the first screen before switching |  |
-| pass | h | GbeseBook dark 1280px: no sideways scroll on first show |  |
-| pass | e | GbeseBook dark 1280px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
-| pass | e | GbeseBook dark 1280px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
-| pass | c | GbeseBook dark 1280px: one tap on Advance Payments makes it current |  |
-| pass | c | GbeseBook dark 1280px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
-| pass | c | GbeseBook dark 1280px: the page returned to its top after the tap (from 400px) | scrollY 0 |
-| pass | b | GbeseBook dark 1280px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
-| pass | h | GbeseBook dark 1280px: no sideways scroll after switching |  |
-| pass | f | GbeseBook dark 1280px: the debts list kept its full shown count while hidden |  |
-| pass | d | GbeseBook dark 1280px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
-| pass | d | GbeseBook dark 1280px: the advances search has its own placeholder |  |
-| pass | d | GbeseBook dark 1280px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
-| pass | d | GbeseBook dark 1280px: totals stay the full sums while the advances search narrows the view |  |
-| pass | f | GbeseBook dark 1280px: switching to the debts leaves their search empty and the list at its shown count |  |
-| pass | f | GbeseBook dark 1280px: the advances search text and its one result survived the round trip |  |
-| pass | d | GbeseBook dark 1280px: clearing the advances search returns that section to 50 |  |
-| pass | e | GbeseBook dark 1280px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
-| pass | e | GbeseBook dark 1280px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
-| pass | e | GbeseBook dark 1280px: an advances sort change returns that section to 50 |  |
-| pass | f | GbeseBook dark 1280px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
-| pass | f | GbeseBook dark 1280px: the debts are still fully shown, untouched by the advances sort |  |
-| pass | e | GbeseBook dark 1280px: a debts sort change returns that section to 50 |  |
-| pass | f | GbeseBook dark 1280px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
-| pass | h | GbeseBook dark 1280px: no sideways scroll after the whole sequence |  |
-| pass | i | GbeseBook dark 1280px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
-| pass | i | GbeseBook dark 1280px: the switch is back on screen after printing |  |
-| pass | g | GbeseBook dark 1280px: a fresh visit opens on Who Owes Me again, 50 debts |  |
+| pass | a | Konto dark 1280px: the switch offers Who Owes Me and Advance Payments, both showing at once | ["Who Owes Me","Advance Payments"] |
+| pass | a | Konto dark 1280px: the switch sits above both sections and above the first row, inside the first screen | top 370, bottom 420, viewport 800 |
+| pass | a | Konto dark 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |
+| pass | a | Konto dark 1280px: the page header is still Who Owes Me | Who Owes Me |
+| pass | g | Konto dark 1280px: Who Owes Me is the current section by default |  |
+| pass | g | Konto dark 1280px: the debts show, the advances are hidden by default | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | g | Konto dark 1280px: 50 debts of 75 show, the search keeps its placeholder |  |
+| pass | b | Konto dark 1280px: "Total owed" and "Total in advance" both read in full above the switch | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | b | Konto dark 1280px: "Total in advance" is visible in the first screen before switching |  |
+| pass | h | Konto dark 1280px: no sideways scroll on first show |  |
+| pass | e | Konto dark 1280px Who Owes Me: 50 rows of 75 on first show, one "Show More", line "Showing 50 of 75" | rendered 50 |
+| pass | e | Konto dark 1280px Who Owes Me: each tap adds 50 until all 75 show (1 taps), control and line go | shown 75 |
+| pass | c | Konto dark 1280px: one tap on Advance Payments makes it current |  |
+| pass | c | Konto dark 1280px: the advances show and the debts are hidden (attribute, display none, no layout) | [{"hiddenAttr":false,"display":"block","rendered":true},{"hiddenAttr":true,"display":"none","rendered":false}] |
+| pass | c | Konto dark 1280px: the page returned to its top after the tap (from 400px) | scrollY 0 |
+| pass | b | Konto dark 1280px: both totals still read in full on the advances view | Total owed: ₦3,304,350 / Total in advance: ₦462,900 |
+| pass | h | Konto dark 1280px: no sideways scroll after switching |  |
+| pass | f | Konto dark 1280px: the debts list kept its full shown count while hidden |  |
+| pass | d | Konto dark 1280px: Gen Cap072 is beyond the first 50 advances (not on screen yet) |  |
+| pass | d | Konto dark 1280px: the advances search has its own placeholder |  |
+| pass | d | Konto dark 1280px: the advances search finds Gen Cap072 beyond the first 50 | Gen Cap072₦3,720Advance since 5 Dec 2026 |
+| pass | d | Konto dark 1280px: totals stay the full sums while the advances search narrows the view |  |
+| pass | f | Konto dark 1280px: switching to the debts leaves their search empty and the list at its shown count |  |
+| pass | f | Konto dark 1280px: the advances search text and its one result survived the round trip |  |
+| pass | d | Konto dark 1280px: clearing the advances search returns that section to 50 |  |
+| pass | e | Konto dark 1280px Advance Payments: 50 rows of 56 on first show, one "Show More", line "Showing 50 of 56" | rendered 50 |
+| pass | e | Konto dark 1280px Advance Payments: each tap adds 50 until all 56 show (1 taps), control and line go | shown 56 |
+| pass | e | Konto dark 1280px: an advances sort change returns that section to 50 |  |
+| pass | f | Konto dark 1280px: the advances sort choice shows as its own label | Sort by: Oldest Debt ▾ |
+| pass | f | Konto dark 1280px: the debts are still fully shown, untouched by the advances sort |  |
+| pass | e | Konto dark 1280px: a debts sort change returns that section to 50 |  |
+| pass | f | Konto dark 1280px: the advances kept their sort choice and shown count (56) across switches | Sort by: Oldest Debt ▾ |
+| pass | h | Konto dark 1280px: no sideways scroll after the whole sequence |  |
+| pass | i | Konto dark 1280px: in print media the switch is gone, the section shown prints, the hidden one stays hidden | {"switchPrints":false,"advShows":true,"oweHidden":true} |
+| pass | i | Konto dark 1280px: the switch is back on screen after printing |  |
+| pass | g | Konto dark 1280px: a fresh visit opens on Who Owes Me again, 50 debts |  |
 | pass | a | ClassRegister dark 1280px: the switch offers Class summary and Attendance summary, both showing at once | ["Class summary","Attendance summary"] |
 | pass | a | ClassRegister dark 1280px: the switch sits above both sections and above the first row, inside the first screen | top 383, bottom 433, viewport 800 |
 | pass | a | ClassRegister dark 1280px: the two halves are equal and each at least 44px tall | 303,303 / 48,48 |

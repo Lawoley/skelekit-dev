@@ -159,7 +159,7 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
-const KNOWN_NAMES = { gbesebook: 'GbeseBook', classregister: 'ClassRegister' };
+const KNOWN_NAMES = { konto: 'Konto', classregister: 'ClassRegister' };
 
 function presentName(slug) {
   const raw = String(slug || '').trim();
