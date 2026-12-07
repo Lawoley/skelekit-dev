@@ -2045,3 +2045,13 @@ At the owner's direction, three faults found on a real phone are fixed at kit le
 - **Battery.** All 78 suite files of both apps exit 0 on the final tree, run sequentially with node. The add-flow suites and home-design suites were rewritten to the new design and pass (Konto add flow 7, ClassRegister add flow 20, home-design 63 and 57).
 - **Live.** The same proof against the pushed build at https://lawoley.github.io/skelekit-dev/apps/konto/ and https://lawoley.github.io/skelekit-dev/apps/classregister/: 31 passed, 0 failed, with the same frame counts and readings as local.
 - **Verdict.** Pass. A real-device confirmation on the owner's phone remains the owner's to give; the headless rig does not outrank it.
+
+## The collapsing bar restored — 7 Dec 2026
+
+At the owner's direction, the header collapse removed by the two-state fix is restored properly. Kit level, both apps; no schema change; no generated file changed.
+
+- **Mechanism (`kit/shell.css`, `kit/slimbar.js`).** One bar transforms. The header is sticky with a negative top offset (its measured height minus the 56px slim height), so scrolling shrinks its visible height continuously from the full hero to the slim bar, the 24px curved bottom edge rising with it, then it pins. The slim row lives inside the same header along its bottom edge and crossfades in as the greeting and headline fade and shrink away; scrolling back up expands the same bar. No second bar sits underneath cancelling the curve, nothing half-shows, nothing pops in. The geometry is native sticky; a passive scroll listener throttled by requestAnimationFrame writes only the `--collapse` progress property, never height, margin or transform on the header, so it cannot fight iOS Safari scrolling. The slim row takes taps only once fully collapsed.
+- **Frame proof (390 by 844, tall hero 178px, both apps identical readings).** Visible bar height at 0, 25, 50, 75, 100 percent collapse: 178, 147, 117, 86, 56px, intermediate at every partial position; slim row opacity 0, 0, 0.11, 0.67, 1; curved radius 24px throughout; past full collapse the bar stays pinned at 56px; scrolling back to the top restores 178px with progress 0. Overlap: none, there is only one bar element.
+- **Battery.** All 78 suite files of both apps exit 0; home-design suites rewritten to the collapsing mechanism pass (Konto 63, ClassRegister 57).
+- **Live.** Pushed to the dev copy; the served `kit/shell.css`, `kit/slimbar.js` and both app index pages hash-identical to the proofed tree. A real-device confirmation on the owner's phone remains the owner's to give.
+- **Verdict.** Pass.
