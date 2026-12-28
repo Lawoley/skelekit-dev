@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.1 · 28 Dec 2026';
+const BUILD = 'v2.2 · 28 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -2857,11 +2857,44 @@ async function boot() {
       onUnlock: () => { viewEl.innerHTML = ''; startApp(); },
       onErased: () => { viewEl.innerHTML = ''; startApp(true); },
     }));
+    window.__kontoBooted = true;
     return;
   }
   await startApp();
+  window.__kontoBooted = true;
 }
-boot();
+// If the database upgrade is blocked by an older Konto tab still open,
+// say so instead of hanging on a blank page.
+try {
+  db._dexie.on('blocked', () => {
+    if (window.__kontoBooted) return;
+    viewEl.innerHTML = '<div style="padding:32px 20px;text-align:center">'
+      + '<p style="font-size:18px;font-weight:600">Konto is open in another tab.</p>'
+      + '<p>Close the other Konto tab or window, then reload this page. Your records are safe.</p></div>';
+  });
+} catch (e) { /* never block boot on this */ }
+boot().catch((err) => {
+  console.error('Konto boot failed', err);
+  window.__kontoBooted = true; // watchdog stands down; we show the way out
+  viewEl.innerHTML = '<div style="padding:32px 20px;text-align:center">'
+    + '<p style="font-size:18px;font-weight:600">Konto could not open.</p>'
+    + '<p>Your records are safe on this phone. Reload to try again.</p>'
+    + '<button id="kontoBootReload" style="padding:14px 28px;font-size:16px;border-radius:12px;border:0;background:#2563eb;color:#fff">Reload Konto</button></div>';
+  const btn = document.getElementById('kontoBootReload');
+  if (btn) btn.addEventListener('click', async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (e) { /* reload anyway */ }
+    location.replace(location.pathname + '?fresh=' + Date.now());
+  });
+});
 
 // Register the service worker (app shell only; data is IndexedDB)
 try {

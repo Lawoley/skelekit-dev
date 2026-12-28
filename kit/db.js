@@ -532,6 +532,10 @@ export function createDb(schema) {
     stores[entity.name] = storeDef;
   }
   db.version(Math.max(1, Number(schema.version) || 1)).stores(stores);
+  // Never block a newer tab's database upgrade: when another tab opens a
+  // newer schema version, close this connection so the upgrade proceeds
+  // instead of the new tab hanging on a blank page.
+  db.on('versionchange', () => { try { db.close(); } catch (e) { /* already closed */ } });
 
   // Build a lookup: entityName → entity schema definition
   const entitySchemas = {};
