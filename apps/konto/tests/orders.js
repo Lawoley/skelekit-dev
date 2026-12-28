@@ -231,7 +231,7 @@ click(btnByText('+ Add Item', batchForm));
 inputs = rowsHolder.children[1].querySelectorAll('input');
 type(inputs[0], 'Beans'); type(inputs[1], '5'); type(inputs[2], '50000');
 check('the invoice create form renders an empty optional Paid Now field (Part 4; edit forms still hold none)',
-  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
+  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
 submitForm(batchForm);
 await until(() => !document.querySelector('#view form')
   && $$('.sk-list-row.sk-list-group').length === 1, 'the save renders as one order card');
@@ -311,7 +311,7 @@ check('the edit form is the invoice form (batch rows present)',
 const cRows = $$('.sk-batch-rows > div', cForm);
 check('both item lines are pre-filled as rows', cRows.length === 2);
 check('the edit form renders no payment field (Phase 36)',
-  !$$('label', cForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+  !$$('label', cForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash'));
 const cPayBefore = (await db.Entry.list({ customer: custId }))
   .find(e => e.kind === 'payment' && e.orderId);
 const cBeansRow = cRows.find(r => $$('input', r)[0].value === 'Beans');
@@ -416,7 +416,7 @@ check('the tap opened the payment form, not just toggled the card',
 const fForm = document.querySelector('#view form');
 check('the payment form holds no item fields', !fForm.querySelector('.sk-batch-rows'));
 const fAmount = $$('label', fForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input');
 check('the payment form opens pre-filled with the ₦200,000 payment',
   fAmount.value === '200000');
@@ -440,7 +440,7 @@ check('balance after deleting the payment is 142000', afterPaidDelete.balance ==
 // ---------------------------------------------------------------------------
 
 const amountInputOf = (form) => $$('label', form)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input');
 const rowsOf = (form) => $$('.sk-batch-rows > div', form);
 
@@ -484,7 +484,7 @@ gRows = rowsOf(gForm);
 const [gSItem, gSQty, gSPrice] = $$('input', gRows[gRows.length - 1]);
 type(gSItem, 'Sugar'); type(gSQty, '2'); type(gSPrice, '1000');
 check('the full-edit form renders no payment field (Phase 36)',
-  !$$('label', gForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+  !$$('label', gForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash'));
 const gDate = gForm.querySelector('input[type="date"]');
 check('the order date sits in an editable date field', !!gDate && !gDate.disabled);
 gDate.value = '2026-12-02';
@@ -583,7 +583,7 @@ const [iItem, iQty, iPrice] = $$('input', rowsOf(iForm)[0]);
 check('the bare legacy credit pre-fills as 1 × its amount',
   iItem.value === 'Garri' && iQty.value === '1' && iPrice.value === '9000');
 check('a credit-only order opens with no payment field in the form',
-  !$$('label', iForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+  !$$('label', iForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash'));
 click(btnByText('Save Changes', iForm));
 await until(() => !document.querySelector('#view form'), 'the legacy edit saves');
 const iStored = await db.Entry.get(iId);
@@ -672,7 +672,7 @@ click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'the create form opens');
 const lForm = document.querySelector('#view form');
 check('a fresh create form renders Paid Now, empty (Part 4: leaving it blank writes no payment)',
-  $$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
+  $$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
 check('the summary is one line — Total for goods only',
   !!lForm.querySelector('.sk-batch-summary')
   && !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));

@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 1,
+  "version": 2,
   "entities": [
     {
       "name": "Customer",
@@ -89,6 +89,16 @@ export const schema = {
           "min": 1
         },
         {
+          "name": "cashAmount",
+          "type": "money",
+          "min": 0
+        },
+        {
+          "name": "transferAmount",
+          "type": "money",
+          "min": 0
+        },
+        {
           "name": "date",
           "type": "date",
           "required": true,
@@ -108,6 +118,31 @@ export const schema = {
       "validation": [
         "item is required when kind = credit (a payment needs no item)",
         "amount must be greater than 0"
+      ]
+    },
+    {
+      "name": "StockDay",
+      "title": "Stock Day",
+      "fields": [
+        { "name": "date", "type": "date", "required": true, "default": "today" },
+        { "name": "item", "type": "text", "required": true },
+        { "name": "morningStock", "type": "number", "required": true, "min": 0 },
+        { "name": "additions", "type": "number", "min": 0 },
+        { "name": "eveningStock", "type": "number", "min": 0 },
+        { "name": "sold", "type": "number", "min": 0 },
+        { "name": "unitPrice", "type": "money", "min": 0 },
+        { "name": "salesAmount", "type": "money", "min": 0 },
+        { "name": "notes", "type": "text", "showOptional": true }
+      ]
+    },
+    {
+      "name": "Good",
+      "title": "Good",
+      "fields": [
+        { "name": "name", "type": "text", "required": true },
+        { "name": "costPrice", "type": "money", "required": true, "min": 0 },
+        { "name": "sellingPrice", "type": "money", "required": true, "min": 0 },
+        { "name": "notes", "type": "text", "showOptional": true }
       ]
     }
   ],

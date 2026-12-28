@@ -140,8 +140,8 @@ report('the card no longer repeats the all-time advance total (it lives on the h
 report('Advances Today is ₦0 (the ₦2,000 advance was taken on an earlier date; the hero keeps it)',
   stat('Advances Today').querySelector('.sk-home-stat__value').textContent === '₦0'
   && document.querySelector('.app-hero__second-value').textContent === '₦2,000');
-report('the card orders Goods Out Today, Paid Today, Advances Today',
-  [...view.querySelectorAll('.sk-home-stat__label')].map(l => l.textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today');
+report('the card orders the today stats',
+  [...view.querySelectorAll('.sk-home-stat__label')].map(l => l.textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today|Cash Today|Transfer Today|Stock Sales Today');
 report('Goods Out Today is ₦5,000',
   stat('Goods Out Today').querySelector('.sk-home-stat__value').textContent === '₦5,000');
 report('Paid Today is ₦1,000',

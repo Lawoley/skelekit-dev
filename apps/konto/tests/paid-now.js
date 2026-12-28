@@ -79,7 +79,7 @@ function btnByText(text, root = document) {
 }
 const view = document.getElementById('view');
 const amountInputOf = (form) => $$('label', form)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input');
 
 
@@ -120,7 +120,7 @@ async function addOrder(name, items, paid) {
     const inp = rows.children[i].querySelectorAll('input');
     type(inp[0], it); type(inp[1], String(q)); type(inp[2], String(p));
   });
-  if (paid !== null) type(labelInput(form, 'Paid Now'), paid);
+  if (paid !== null) type(labelInput(form, 'Paid Now Cash'), paid);
   submitForm(form);
   await until(() => !document.querySelector('#view form') && btnByText('Add Entries'), 'order saved and back on the customer page');
 }
@@ -131,7 +131,7 @@ click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), 'form');
 {
   const f = document.querySelector('#view form.sk-form');
-  report('the create form carries a Paid Now field, empty', labelInput(f, 'Paid Now') && labelInput(f, 'Paid Now').value === '');
+  report('the create form carries a Paid Now field, empty', labelInput(f, 'Paid Now Cash') && labelInput(f, 'Paid Now Cash').value === '');
   report('its label has no asterisk or (optional) marker', !f.textContent.includes('Paid Now *') && !f.textContent.includes('Paid Now (optional)'));
   click(btnByText('Cancel', f));
   await until(() => !document.querySelector('#view form') && btnByText('Add Entries') && !document.querySelector('#view .sk-batch-rows'), 'cancelled and back on the customer page');
@@ -196,7 +196,7 @@ await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), '
   const f = document.querySelector('#view form.sk-form');
   const inp = f.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
   type(inp[0], 'Oil'); type(inp[1], '1'); type(inp[2], '400');
-  const paid = labelInput(f, 'Paid Now');
+  const paid = labelInput(f, 'Paid Now Cash');
   type(paid, 'abc');
   const before = (await db.Entry.list({ customer: idC })).length;
   submitForm(f);
@@ -233,7 +233,7 @@ click(groups()[0].querySelector('.sk-order-line-text'));
 await until(() => document.querySelector('#view h1') && document.querySelector('#view h1').textContent === 'Edit Order #1', 'edit form');
 {
   const f = document.querySelector('#view form.sk-form');
-  report('E: the edit form holds no Paid Now field', !labelInput(f, 'Paid Now') && !f.textContent.includes('Paid Now'));
+  report('E: the edit form holds no Paid Now field', !labelInput(f, 'Paid Now Cash') && !f.textContent.includes('Paid Now'));
   const pre = JSON.stringify((await db.Entry.list({ customer: idA })).filter(e => e.kind === 'payment'));
   const inp = f.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
   type(inp[1], '3');

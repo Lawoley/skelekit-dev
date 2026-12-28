@@ -256,7 +256,7 @@ check('third (empty) row added', rowsHolder.children.length === 3);
 // Part 4: the create form carries an optional Paid Now field (empty here);
 // the summary stays the goods line alone. (Re-pointed from Phase 36's "no payment field".)
 check('the batch form renders an empty optional Paid Now field',
-  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
+  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
 check('the summary is the goods line alone',
   summaryValue('Paid Now: ') === null && summaryValue("Added to What's Owed: ") === null);
 
@@ -277,7 +277,7 @@ await until(() => document.querySelector('#view form'), 'payment form opens');
 const aPayForm = document.querySelector('#view form');
 check('the payment form holds no item rows', !aPayForm.querySelector('.sk-batch-rows'));
 type($$('label', aPayForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input'), '60000');
 submitForm(aPayForm);
 await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000'),
@@ -400,7 +400,7 @@ await until(() => document.querySelector('#view form'), 'global payment form ope
 const bPayForm = document.querySelector('#view form');
 await pickCustomer(bPayForm, 'Bala Musa');
 type($$('label', bPayForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input'), '13000');
 submitForm(bPayForm);
 await until(() => !document.querySelector('#view form'), 'Bala payment form closes');
@@ -422,7 +422,7 @@ const pForm = document.querySelector('#view form');
 await pickCustomer(pForm, 'Chidi Eze');
 check('the payment form holds no item rows', !pForm.querySelector('.sk-batch-rows'));
 type($$('label', pForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash')
   .querySelector('input'), '1000000');
 submitForm(pForm);
 await until(() => !document.querySelector('#view form'), 'payment-only save completes');
@@ -511,7 +511,7 @@ check('the Oil row pre-fills name, quantity and price',
   oilRowInputs[0].value === 'Cartons of Oil' && oilRowInputs[1].value === '2'
   && oilRowInputs[2].value === '30000');
 check('the edit form renders no payment field (Phase 36)',
-  !$$('label', editForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+  !$$('label', editForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash'));
 const editPicker = editForm.querySelector('.sk-ref-picker');
 check('the customer picker shows Adaeze and is locked',
   !!editPicker && editPicker.value === String(custId)

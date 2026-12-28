@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 1
+version: 2
 
 entities:
   - name: Customer
@@ -36,12 +36,35 @@ entities:
       - { name: quantity, type: number }
       - { name: unitPrice, type: money }
       - { name: amount, type: money, required: true, min: 1 }
+      - { name: cashAmount, type: money, min: 0 }
+      - { name: transferAmount, type: money, min: 0 }
       - { name: date, type: date, required: true, default: today }
       - { name: orderId, type: text, system: true }
       - { name: orderNo, type: number, system: true }
     validation:
       - "item is required when kind = credit (a payment needs no item)"
       - "amount must be greater than 0"
+
+  - name: StockDay
+    title: Stock Day
+    fields:
+      - { name: date, type: date, required: true, default: today }
+      - { name: item, type: text, required: true }
+      - { name: morningStock, type: number, required: true, min: 0 }
+      - { name: additions, type: number, min: 0 }
+      - { name: eveningStock, type: number, min: 0 }
+      - { name: sold, type: number, min: 0 }
+      - { name: unitPrice, type: money, min: 0 }
+      - { name: salesAmount, type: money, min: 0 }
+      - { name: notes, type: text, showOptional: true }
+
+  - name: Good
+    title: Good
+    fields:
+      - { name: name, type: text, required: true }
+      - { name: costPrice, type: money, required: true, min: 0 }
+      - { name: sellingPrice, type: money, required: true, min: 0 }
+      - { name: notes, type: text, showOptional: true }
 
 relations:
   - { from: Entry.customer, to: Customer }
@@ -78,6 +101,9 @@ reports:
 ## Notes for the builder
 
 - **Money correctness is the whole product.** A customer's balance must always equal the sum of their entries. The balance is a computed field — it is never typed in and never stored as an editable value.
+- A **payment** may be part cash, part transfer: `cashAmount` and `transferAmount` each have their own box, either or both may be used, and `amount` is always their total. Debtor balances are computed from entries, so they update the moment a payment or credit is saved, edited or deleted.
+- **Stock book:** one StockDay record per item per day — morning stock, evening stock, sold, sales amount. Checks are computed at read time, never stored: sold is auto-calculated as morning plus additions minus evening, and sales is auto-calculated as sold times the editable unit price; neither is typed. A legacy record that disagrees is flagged, never silently corrected.
+- **Owner section:** cost price and selling price per good, and the profit audit, live behind a separate owner PIN (salted hash on the device, never in the backup). Workers see stock and sales only, never cost or profit. The owner section locks the moment it is left.
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.
 - The defaulter view is the trader's most-used screen: who owes, how much, and for how long.
 - The currency is the owner's setting, not part of the schema: the Naira (NGN, ₦) is the default, and the app renders every `money` value with the configured currency symbol. A book holds one currency, and amounts are plain numbers with no conversion.

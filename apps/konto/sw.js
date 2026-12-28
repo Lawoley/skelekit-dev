@@ -1,7 +1,7 @@
 // Konto service worker — caches the app shell only.
 // Record data lives in IndexedDB and is NEVER cached here.
 
-const CACHE = 'konto-shell-v3';
+const CACHE = 'konto-shell-v4';
 
 // Paths are relative to the service worker's location (apps/konto/)
 importScripts('../../kit/sw-shell.js');

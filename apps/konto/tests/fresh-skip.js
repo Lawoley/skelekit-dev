@@ -74,7 +74,7 @@ report('with no profile set, Home has no identity heading and the setup prompt i
   && !!view.querySelector('.sk-home-setup'));
 const values = [...view.querySelectorAll('.sk-home-stat__value')].map(v => v.textContent);
 report('a fresh Home shows zero figures, cleanly',
-  values.length === 3 && values.every(v => v === '₦0')
+  values.length === 6 && values.every(v => v === '₦0')
   && document.querySelector('.app-hero__headline-value').textContent === '₦0', JSON.stringify(values));
 const headerLine = document.querySelector('.app-header__profile');
 report('no profile line shows in the header when nothing is set',

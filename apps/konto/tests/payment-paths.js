@@ -133,7 +133,7 @@ report('the payment form has no item rows (no invoice grid)', !payForm.querySele
 report('the payment form names the customer, preset',
   payForm.textContent.includes('Ebunoluwa Ojo'));
 const amountInput = $$('label', payForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount').querySelector('input');
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash').querySelector('input');
 const dateInput = payForm.querySelector('input[type="date"]');
 report('the payment form asks only for Amount and Date',
   !!amountInput && !!dateInput && dateInput.value === today);
@@ -155,7 +155,7 @@ click(btnByText('Record Payment'));
 await until(() => document.querySelector('#view form.sk-form'), 'payment form again');
 const payForm2 = document.querySelector('#view form.sk-form');
 type($$('label', payForm2)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount').querySelector('input'), '40000');
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash').querySelector('input'), '40000');
 submitForm(payForm2);
 await until(() => figure() === 'Advance: ₦10,000', 'advance of ₦10,000');
 report('paying ₦40,000 against ₦30,000 owed lands as Advance: ₦10,000', true);
@@ -187,7 +187,7 @@ click([...picker.querySelectorAll('.sk-ref-picker-option')]
 await until(() => picker.querySelector('.sk-ref-picker-button').textContent.includes('Ebunoluwa Ojo'),
   'customer chosen in the picker');
 type($$('label', gForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount').querySelector('input'), '5000');
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Cash').querySelector('input'), '5000');
 submitForm(gForm);
 await until(() => !document.querySelector('#view form.sk-form')
   && $$('.sk-list-row').length > 0
@@ -221,7 +221,7 @@ if (invPicker) {
     'invoice customer chosen');
 }
 report('the invoice create form renders an optional Paid Now field (Part 4)',
-  $$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+  $$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash'));
 const before = (await db.Entry.list({ customer: custId })).length;
 submitForm(invForm);
 await until(() => {

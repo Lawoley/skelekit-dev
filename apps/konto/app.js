@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.0 · 3 Dec 2026';
+const BUILD = 'v2.1 · 28 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -96,6 +96,36 @@ async function nextOrderStamp(customerId) {
 }
 
 const looseNum = (s) => { const c = String(s ?? '').replace(/[,\s]/g, ''); return c === '' ? NaN : Number(c); };
+
+/** Cash/transfer split of a payment, for display. Legacy payments have no split. */
+function paymentSplitText(record) {
+  if (!record || record.kind !== 'payment') return null;
+  const cash = Number(record.cashAmount) || 0, transfer = Number(record.transferAmount) || 0;
+  if (!cash && !transfer) return null;
+  const parts = [];
+  if (cash) parts.push('Cash ' + formatMoney(cash));
+  if (transfer) parts.push('Transfer ' + formatMoney(transfer));
+  return parts.join(' · ');
+}
+
+/**
+ * Stock checks, computed at read time, never stored. Expected sold is
+ * morning minus evening; expected sales is sold x unit price. A difference
+ * is flagged with its size, never silently corrected.
+ */
+function stockChecks(r) {
+  const morning = Number(r.morningStock), evening = r.eveningStock == null ? null : Number(r.eveningStock);
+  const sold = r.sold == null ? null : Number(r.sold);
+  const price = r.unitPrice == null ? null : Number(r.unitPrice);
+  const sales = r.salesAmount == null ? null : Number(r.salesAmount);
+  const additions = Number(r.additions) || 0;
+  const expectedSold = (Number.isFinite(morning) && evening != null) ? morning + additions - evening : null;
+  const soldDiff = (expectedSold != null && sold != null) ? sold - expectedSold : null;
+  const expectedSales = (sold != null && price != null) ? sold * price : null;
+  const salesDiff = (expectedSales != null && sales != null) ? sales - expectedSales : null;
+  return { expectedSold, soldDiff, expectedSales, salesDiff,
+    ok: (soldDiff == null || soldDiff === 0) && (salesDiff == null || salesDiff === 0) };
+}
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -174,7 +204,17 @@ function showRegenerationShimmer() {
 
 let currentView = 'home';
 
+// Owner section: separate PIN, salted hash on this device only (kit/lock.js),
+// never in the backup. Unlocked state lives in memory only and locks the
+// moment the owner section is left or the app is hidden.
+const ownerLock = createLock({ app: 'konto-owner' });
+let ownerUnlocked = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) ownerUnlocked = false;
+});
+
 async function renderView(viewName, params = {}) {
+  if (viewName !== 'owner') ownerUnlocked = false; // owner section locks on leave
   currentView = viewName;
   clearHeroHeadline();
   clearView();
@@ -192,6 +232,8 @@ async function renderView(viewName, params = {}) {
     case 'owing':       return renderOwingView();
     case 'reports':     return renderReportsView(params);
     case 'history':     return renderHistoryView();
+    case 'stock':       return renderStockView(params);
+    case 'owner':       return renderOwnerView(params);
     default:            return renderHomeView();
   }
 }
@@ -251,11 +293,12 @@ async function renderHomeView() {
   const { outstanding, owingCount, advanceTotal } = totalsFromEnriched(enrichedAll);
   const todays = await db.Entry.list({ date: todayISO() });
   const advanceToday = await advancesToday(todayISO());
-  let goodsOut = 0, paidToday = 0;
+  let goodsOut = 0, paidToday = 0, cashToday = 0, transferToday = 0;
   for (const e of todays) {
     if (e.kind === 'credit') goodsOut += Number(e.amount) || 0;
-    if (e.kind === 'payment') paidToday += Number(e.amount) || 0;
+    if (e.kind === 'payment') { paidToday += Number(e.amount) || 0; cashToday += Number(e.cashAmount) || 0; transferToday += Number(e.transferAmount) || 0; }
   }
+  const stockToday = (await db.StockDay.list({ date: todayISO() })).reduce((sum, r) => sum + (Number(r.salesAmount) || 0), 0);
   const moneyNode = (x) => { const v = document.createElement('span'); fillMoney(v, formatMoney(x)); return v; };
   setHeroHeadline({
     label: 'Total Outstanding',
@@ -269,6 +312,9 @@ async function renderHomeView() {
     { label: 'Goods Out Today', value: moneyNode(goodsOut) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
     { label: 'Advances Today', value: moneyNode(advanceToday) },
+    { label: 'Cash Today', value: moneyNode(cashToday) },
+    { label: 'Transfer Today', value: moneyNode(transferToday) },
+    { label: 'Stock Sales Today', value: moneyNode(stockToday) },
   ];
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
@@ -278,6 +324,8 @@ async function renderHomeView() {
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
     { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
+    { label: 'Stock Book', view: 'stock', icon: 'chart', detail: stockToday ? 'Sales today ' + formatMoney(stockToday) : 'Morning, evening, sold, sales' },
+    { label: 'Owner', view: 'owner', icon: 'chart', detail: 'PIN required' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
@@ -581,7 +629,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
     summary: entriesSummary,
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount)]),
+    expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), paymentSplitText(record)]),
     onEdit: editEntry,
     groupBy: entryGroupBy,
     groupRepresentative: entryGroupRepresentative,
@@ -826,7 +874,7 @@ async function renderEntriesView(params = {}) {
       filter: currentFilter(),
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount)]),
+    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), paymentSplitText(record)]),
       onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
@@ -917,6 +965,8 @@ function entryContent(record, customerName) {
     wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
+  const split = paymentSplitText(record);
+  if (split) wrapper.appendChild(el('div', 'sk-entry-detail', split));
   return wrapper;
 }
 
@@ -956,7 +1006,7 @@ function entryGroupContent(records, helpers, customerName) {
     const paidLine = el('div', 'sk-order-paid');
     const paidWord = el('span', 'sk-kind sk-kind--payment', 'Paid');
     paidLine.appendChild(paidWord);
-    paidLine.appendChild(document.createTextNode(` — ${formatMoney(pay.amount)}`));
+    paidLine.appendChild(document.createTextNode(` — ${formatMoney(pay.amount)}` + (paymentSplitText(pay) ? ` (${paymentSplitText(pay)})` : '')));
     paidLine.addEventListener('click', (event) => {
       event.stopPropagation();
       helpers.edit(pay);
@@ -1010,7 +1060,7 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') payments += Number(r.amount) || 0; } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }, { value: formatMoney(credit), label: 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }]; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }, { value: formatMoney(credit), label: 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }]; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -1027,7 +1077,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   form.noValidate = true;
   wrap.appendChild(form);
 
-  const errorBox = el('div', 'sk-error-summary');
+  const errorBox = el('div', 'sk-form-errors');
   errorBox.setAttribute('role', 'alert');
   errorBox.classList.add('sk-error-box');
   errorBox.style.display = 'none';
@@ -1055,17 +1105,48 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     return label;
   }
 
-  const amountInput = document.createElement('input');
-  amountInput.type = 'text';
-  amountInput.setAttribute('inputmode', 'decimal');
-  amountInput.className = 'sk-compact-input';
-  if (editing) amountInput.value = String(editPayment.amount);
-  form.appendChild(labelledInput('Amount', amountInput));
+  // Cash and transfer each have their own box; either or both may be used.
+  // The payment total is always cash + transfer. A legacy payment with no
+  // recorded split opens with its total in Cash, ready to be split properly.
+  const legacyCash = editing && !(Number(editPayment.cashAmount) || Number(editPayment.transferAmount)) ? editPayment.amount : null;
+  const cashInput = document.createElement('input');
+  cashInput.type = 'text'; cashInput.setAttribute('inputmode', 'decimal'); cashInput.className = 'sk-input';
+  if (editing) cashInput.value = String(legacyCash != null ? legacyCash : (editPayment.cashAmount || ''));
+  form.appendChild(labelledInput('Cash', cashInput));
+
+  const transferInput = document.createElement('input');
+  transferInput.type = 'text'; transferInput.setAttribute('inputmode', 'decimal'); transferInput.className = 'sk-input';
+  if (editing && editPayment.transferAmount) transferInput.value = String(editPayment.transferAmount);
+  form.appendChild(labelledInput('Transfer', transferInput));
+
+  const totalLine = el('div', 'sk-muted-line');
+  form.appendChild(totalLine);
+  const balanceLine = el('div', 'sk-muted-line');
+  form.appendChild(balanceLine);
+
+  const partValue = (input) => input.value.trim() === '' ? 0 : looseNum(input.value.trim());
+  async function updateTotals() {
+    const cash = partValue(cashInput), transfer = partValue(transferInput);
+    const total = (Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer);
+    totalLine.textContent = 'Total: ' + formatMoney(total);
+    const targetId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
+    if (!targetId) { balanceLine.textContent = ''; return; }
+    const customer = await db.Customer.get(targetId);
+    if (!customer) { balanceLine.textContent = ''; return; }
+    const before = (await db.Customer.withComputed(customer)).balance;
+    const base = editing ? before + (Number(editPayment.amount) || 0) : before;
+    const after = base - total;
+    balanceLine.textContent = 'Balance after this payment: ' + (after === 0 ? 'Settled' : formatBalance(after));
+  }
+  cashInput.addEventListener('input', updateTotals);
+  transferInput.addEventListener('input', updateTotals);
+  if (customerPicker) customerPicker.addEventListener('change', updateTotals);
+  updateTotals();
 
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
   dateInput.value = editing ? editPayment.date : todayISO();
-  dateInput.className = 'sk-compact-input';
+  dateInput.className = 'sk-input';
   dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
   dateLabel.className = 'sk-date-label';
@@ -1082,10 +1163,13 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   cancelBtn.addEventListener('click', () => onCancel());
   const resetBtn = el('button', 'btn', editing ? 'Reset' : 'Clear');
   resetBtn.type = 'button';
+  const initialCash = cashInput.value, initialTransfer = transferInput.value;
   resetBtn.addEventListener('click', () => {
-    amountInput.value = editing ? String(editPayment.amount) : '';
+    cashInput.value = editing ? initialCash : '';
+    transferInput.value = editing ? initialTransfer : '';
     dateInput.value = editing ? editPayment.date : todayISO();
     showErrors([]);
+    updateTotals();
   });
   btns.append(saveBtn, resetBtn, cancelBtn);
   form.appendChild(btns);
@@ -1096,7 +1180,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     errorBox.style.display = problems.length ? '' : 'none';
   }
 
-  const snapPay = () => [amountInput.value, dateInput.value, customerPicker ? String(customerPicker.value || '') : String(customerId || '')].join('|');
+  const snapPay = () => [cashInput.value, transferInput.value, dateInput.value, customerPicker ? String(customerPicker.value || '') : String(customerId || '')].join('|');
   let cleanPay = snapPay();
   registerDirtyCheck(() => wrap.isConnected && snapPay() !== cleanPay);
 
@@ -1106,16 +1190,20 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     const targetCustomerId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
     const problems = [];
     if (!targetCustomerId) problems.push('Choose the customer first.');
-    const amount = looseNum(amountInput.value.trim());
-    if (Number.isNaN(amount) || amount <= 0) problems.push('Amount must be a number above 0.');
+    const cash = partValue(cashInput), transfer = partValue(transferInput);
+    if (Number.isNaN(cash) || cash < 0) problems.push('Cash must be a number, 0 or more.');
+    if (Number.isNaN(transfer) || transfer < 0) problems.push('Transfer must be a number, 0 or more.');
+    const amount = (Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer);
+    if (!problems.length && amount <= 0) problems.push('Enter cash, transfer, or both. The total must be above 0.');
     if (problems.length) { showErrors(problems); return; }
     saveBtn.disabled = true;
     try {
+      const fields = { amount, cashAmount: cash, transferAmount: transfer, date: dateInput.value || todayISO() };
       if (editing) {
-        await db.Entry.update(editPayment.id, { amount, date: dateInput.value || todayISO() });
+        await db.Entry.update(editPayment.id, fields);
       } else {
         const stamp = await nextOrderStamp(targetCustomerId);
-        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount, date: dateInput.value || todayISO(), orderId: stamp.orderId, orderNo: stamp.orderNo });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', ...fields, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
     } catch (err) {
       saveBtn.disabled = false;
@@ -1314,32 +1402,53 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   form.appendChild(addRowBtn);
 
   // Paid Now: create mode only, optional, part of the draft until Save.
-  let paidInput = null;
-  let paidErrorEl = null;
+  // Cash and transfer each have their own box; either or both may be used.
+  let paidCashInput = null, paidTransferInput = null, paidErrorEl = null, paidTotalEl = null;
   if (!editing) {
-    paidInput = document.createElement('input');
-    paidInput.type = 'text';
-    paidInput.setAttribute('inputmode', 'decimal');
-    paidInput.className = 'sk-compact-input';
-    paidInput.style.width = '160px';
-    const paidLabel = document.createElement('label');
-    paidLabel.className = 'sk-date-label';
-    paidLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
-    paidLabel.appendChild(document.createTextNode('Paid Now'));
-    paidLabel.appendChild(paidInput);
-    form.appendChild(paidLabel);
+    const makePaid = (labelText) => {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.setAttribute('inputmode', 'decimal');
+      input.className = 'sk-input';
+      input.style.width = '160px';
+      const label = document.createElement('label');
+      label.className = 'sk-date-label';
+      label.style.cssText = 'display:flex;align-items:center;gap:10px;';
+      label.appendChild(document.createTextNode(labelText));
+      label.appendChild(input);
+      form.appendChild(label);
+      return input;
+    };
+    paidCashInput = makePaid('Paid Now Cash');
+    paidTransferInput = makePaid('Paid Now Transfer');
+    paidTotalEl = el('div', 'sk-muted-line', 'Paid Now Total: ' + formatMoney(0));
+    form.appendChild(paidTotalEl);
     paidErrorEl = el('div', 'sk-inline-error');
     paidErrorEl.style.display = 'none';
     form.appendChild(paidErrorEl);
     const paidProblem = () => {
-      const raw = paidInput.value.trim();
-      if (raw === '') return null;
-      const n = looseNum(raw);
-      return (Number.isNaN(n) || n < 0) ? 'Paid Now must be a number, 0 or more.' : null;
+      for (const input of [paidCashInput, paidTransferInput]) {
+        const raw = input.value.trim();
+        if (raw === '') continue;
+        const n = looseNum(raw);
+        if (Number.isNaN(n) || n < 0) return 'Paid Now must be a number, 0 or more.';
+      }
+      return null;
     };
-    paidInput.addEventListener('blur', () => { const m = paidProblem(); paidErrorEl.textContent = m || ''; paidErrorEl.style.display = m ? '' : 'none'; });
-    paidInput.addEventListener('input', () => { if (!paidProblem()) { paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; } });
-    paidInput.paidProblem = paidProblem;
+    const paidParts = () => ({
+      cash: paidCashInput.value.trim() === '' ? 0 : looseNum(paidCashInput.value.trim()),
+      transfer: paidTransferInput.value.trim() === '' ? 0 : looseNum(paidTransferInput.value.trim()),
+    });
+    const updatePaidTotal = () => {
+      const { cash, transfer } = paidParts();
+      paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney((Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer));
+    };
+    for (const input of [paidCashInput, paidTransferInput]) {
+      input.addEventListener('blur', () => { const m = paidProblem(); paidErrorEl.textContent = m || ''; paidErrorEl.style.display = m ? '' : 'none'; });
+      input.addEventListener('input', () => { updatePaidTotal(); if (!paidProblem()) { paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; } });
+    }
+    paidCashInput.paidProblem = paidProblem;
+    paidCashInput.paidParts = paidParts;
   }
 
   const summary = el('div', 'sk-batch-summary');
@@ -1384,7 +1493,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
       : todayISO();
     if (customerPicker && !editing) customerPicker.value = '';
-    if (paidInput) { paidInput.value = ''; paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
+    if (paidCashInput) { paidCashInput.value = ''; paidTransferInput.value = ''; paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney(0); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     showErrors([]);
     updateSummary();
   });
@@ -1406,7 +1515,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     goodsEl.textContent = formatMoney(goods);
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidInput ? paidInput.value : ''].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : ''].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -1472,10 +1581,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price, entryId: row.entryId || null });
     });
     if (problems.length === 0 && completed.length === 0) problems.push('Add at least one item before saving.');
-    let paidNow = 0;
-    if (paidInput) {
-      const pp = paidInput.paidProblem();
-      if (pp) problems.push(pp); else if (paidInput.value.trim() !== '') paidNow = looseNum(paidInput.value.trim());
+    let paidNow = 0, paidCash = 0, paidTransfer = 0;
+    if (paidCashInput) {
+      const pp = paidCashInput.paidProblem();
+      if (pp) problems.push(pp);
+      else { const parts = paidCashInput.paidParts(); paidCash = parts.cash; paidTransfer = parts.transfer; paidNow = paidCash + paidTransfer; }
     }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
@@ -1495,7 +1605,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         else await db.Entry.add(fields);
       }
       if (!editing && paidNow > 0) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (editing) {
         const keptIds = new Set(completed.map(c => c.entryId).filter(id => id != null));
@@ -1528,6 +1638,474 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   }
 
   return wrap;
+}
+
+// ---------------------------------------------------------------------------
+// Stock book — daily records: morning, evening, sold, sales, with checks
+// ---------------------------------------------------------------------------
+
+async function renderStockView(params = {}) {
+  viewEl.appendChild(viewHeader('Stock Book', () => nav.backTo('home'), '← Home'));
+
+  const records = (await db.StockDay.list()).sort((a, b) =>
+    String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
+  const entries = await db.Entry.list();
+  const customers = await db.Customer.list();
+  let owingTotal = 0;
+  for (const c of customers) { const b = (await db.Customer.withComputed(c)).balance; if (b > 0) owingTotal += b; }
+
+  const today = todayISO();
+  const salesToday = records.filter(r => r.date === today).reduce((sum, r) => sum + (Number(r.salesAmount) || 0), 0);
+  const soldToday = records.filter(r => r.date === today).reduce((sum, r) => sum + (Number(r.sold) || 0), 0);
+  const flagged = records.filter(r => !stockChecks(r).ok).length;
+  viewEl.appendChild(statStrip([
+    { label: 'Sales today', value: formatMoney(salesToday), valueFirst: true },
+    { label: 'Sold today', value: String(soldToday), valueFirst: true },
+    { label: 'Who owes me', value: formatMoney(owingTotal), valueFirst: true },
+    { label: 'Checks flagged', value: String(flagged), valueFirst: true },
+  ]));
+
+  let formEl = null;
+  const addBtn = el('button', 'btn btn-primary', "Add Today's Stock");
+  const openForm = (record) => {
+    if (formEl) formEl.remove();
+    formEl = makeStockForm({
+      record: record || null,
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = "Add Today's Stock"; },
+      onSaved: () => navigate('stock'),
+    });
+    addBtn.after(formEl);
+    addBtn.textContent = 'Close Form';
+  };
+  addBtn.addEventListener('click', () => {
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = "Add Today's Stock"; return; }
+    openForm(null);
+  });
+  viewEl.appendChild(headRow(addBtn));
+
+  if (!records.length) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'No stock records yet. Add the morning stock, then fill the evening stock, sold and sales at close.'));
+    return;
+  }
+
+  // Money recorded per day, for the reconciliation check: stock sales for a
+  // day should match cash + transfer payments plus credit given that day.
+  const moneyByDay = new Map();
+  for (const e of entries) {
+    const d = String(e.date || '');
+    const t = moneyByDay.get(d) || { cash: 0, transfer: 0, credit: 0 };
+    if (e.kind === 'payment') { t.cash += Number(e.cashAmount) || 0; t.transfer += Number(e.transferAmount) || 0; }
+    if (e.kind === 'credit') t.credit += Number(e.amount) || 0;
+    moneyByDay.set(d, t);
+  }
+  const salesByDay = new Map();
+  for (const r of records) salesByDay.set(r.date, (salesByDay.get(r.date) || 0) + (Number(r.salesAmount) || 0));
+
+  let lastDate = null;
+  for (const r of records) {
+    if (r.date !== lastDate) {
+      lastDate = r.date;
+      const daySales = salesByDay.get(r.date) || 0;
+      const m = moneyByDay.get(r.date) || { cash: 0, transfer: 0, credit: 0 };
+      const recorded = m.cash + m.transfer + m.credit;
+      const diff = daySales - recorded;
+      const head = el('h2', null, formatDateDisplay(r.date) + ' — Sales ' + formatMoney(daySales));
+      viewEl.appendChild(head);
+      viewEl.appendChild(el('p', 'sk-muted-line',
+        'Recorded that day: Cash ' + formatMoney(m.cash) + ' · Transfer ' + formatMoney(m.transfer) +
+        ' · Credit given ' + formatMoney(m.credit) + ' = ' + formatMoney(recorded) +
+        (diff === 0 ? ' · Balanced ✓' : ' · Difference ' + formatMoney(diff) + ' ⚠')));
+    }
+    const checks = stockChecks(r);
+    const card = el('section', 'sk-detail-notes');
+    card.appendChild(el('div', 'sk-detail-notes__label', r.item));
+    const lines = [
+      'Morning stock: ' + r.morningStock + (Number(r.additions) ? ' + additions ' + r.additions : ''),
+      'Evening stock: ' + (r.eveningStock == null ? 'not counted yet' : r.eveningStock),
+      'Sold: ' + (checks.expectedSold != null ? checks.expectedSold : (r.sold == null ? '—' : r.sold)) + ' (morning + additions − evening)',
+      'Sales: ' + (checks.expectedSales != null ? formatMoney(checks.expectedSales) : (r.salesAmount == null ? '—' : formatMoney(r.salesAmount))) + ' (sold × price)',
+    ];
+    if (checks.soldDiff) lines.push('⚠ Sold check: ' + (checks.soldDiff > 0 ? checks.soldDiff + ' more sold than stock movement' : (-checks.soldDiff) + ' less sold than stock movement'));
+    if (checks.salesDiff) lines.push('⚠ Sales check: ' + formatMoney(Math.abs(checks.salesDiff)) + (checks.salesDiff > 0 ? ' more than sold × price' : ' less than sold × price'));
+    if (checks.ok && r.eveningStock != null) lines.push('Checks balanced ✓');
+    if (r.notes) lines.push('Notes: ' + r.notes);
+    for (const line of lines) card.appendChild(el('div', null, line));
+    const actions = el('div', 'sk-btn-row');
+    const editBtn = el('button', 'btn', 'Edit');
+    editBtn.addEventListener('click', () => openForm(r));
+    const delBtn = el('button', 'btn-text btn-text-danger', 'Delete');
+    delBtn.addEventListener('click', async () => {
+      if (!confirm('Delete the stock record for ' + r.item + ' on ' + formatDateDisplay(r.date) + '?')) return;
+      await db.StockDay.remove(r.id);
+      navigate('stock');
+    });
+    actions.append(editBtn, delBtn);
+    card.appendChild(actions);
+    viewEl.appendChild(card);
+  }
+}
+
+function makeStockForm({ record = null, onCancel, onSaved }) {
+  const editing = record != null;
+  const form = document.createElement('form');
+  form.className = 'sk-form';
+  form.noValidate = true;
+  const errorBox = el('div', 'sk-form-errors sk-error-box');
+  errorBox.setAttribute('role', 'alert');
+  errorBox.style.display = 'none';
+  form.appendChild(errorBox);
+
+  const fields = {};
+  const addField = (key, labelText, type = 'text', inputmode = null) => {
+    const input = document.createElement('input');
+    input.type = type;
+    if (inputmode) input.setAttribute('inputmode', inputmode);
+    input.className = 'sk-input';
+    if (type === 'date') input.style.width = '160px';
+    const label = document.createElement('label');
+    label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode(labelText));
+    label.appendChild(input);
+    form.appendChild(label);
+    fields[key] = input;
+    return input;
+  };
+  addField('date', 'Date', 'date').value = editing ? record.date : todayISO();
+  addField('item', 'Item').value = editing ? record.item : '';
+  addField('morningStock', 'Morning Stock', 'text', 'decimal').value = editing ? String(record.morningStock) : '';
+  addField('additions', 'Additions', 'text', 'decimal').value = editing && record.additions ? String(record.additions) : '';
+  addField('eveningStock', 'Evening Stock', 'text', 'decimal').value = editing && record.eveningStock != null ? String(record.eveningStock) : '';
+  addField('unitPrice', 'Unit Price', 'text', 'decimal').value = editing && record.unitPrice != null ? String(record.unitPrice) : '';
+  addField('notes', 'Notes').value = editing ? (record.notes || '') : '';
+
+  // Sold and Sales are auto-calculated, never typed:
+  //   sold  = morning stock + additions − evening stock
+  //   sales = sold × unit price (price stays editable)
+  const soldLine = el('div', 'sk-muted-line');
+  const salesLine = el('div', 'sk-muted-line');
+  form.append(soldLine, salesLine);
+  const checkLine = el('div', 'sk-muted-line');
+  form.appendChild(checkLine);
+
+  const numOrNull = (input) => input.value.trim() === '' ? null : looseNum(input.value.trim());
+  const computed = () => {
+    const morning = numOrNull(fields.morningStock);
+    const additions = numOrNull(fields.additions) || 0;
+    const evening = numOrNull(fields.eveningStock);
+    const price = numOrNull(fields.unitPrice);
+    const sold = (morning != null && evening != null && !Number.isNaN(morning) && !Number.isNaN(evening) && !Number.isNaN(additions))
+      ? morning + additions - evening : null;
+    const sales = (sold != null && price != null && !Number.isNaN(price)) ? sold * price : null;
+    return { morning, additions, evening, price, sold, sales };
+  };
+  function refresh() {
+    const c = computed();
+    soldLine.textContent = 'Sold: ' + (c.sold == null ? '— (enter morning and evening stock)' : c.sold);
+    salesLine.textContent = 'Sales: ' + (c.sales == null ? '— (enter unit price)' : formatMoney(c.sales));
+    checkLine.textContent = (c.sold != null && c.sold < 0)
+      ? '⚠ Evening stock is more than morning + additions. Check the counts or add the additions.'
+      : (c.sold != null && c.sales != null ? 'Balanced ✓' : '');
+  }
+  for (const input of Object.values(fields)) input.addEventListener('input', refresh);
+  // Selling price fills from the owner's price list when the item matches a
+  // good. Cost price is never read here: workers see stock and sales only.
+  let priceTouched = editing && record.unitPrice != null;
+  fields.unitPrice.addEventListener('input', () => { priceTouched = true; });
+  fields.item.addEventListener('input', async () => {
+    if (priceTouched) return;
+    const name = fields.item.value.trim().toLowerCase();
+    if (!name) return;
+    const goods = await db.Good.list();
+    const good = goods.find(g => String(g.name).trim().toLowerCase() === name);
+    if (good && !priceTouched) { fields.unitPrice.value = String(good.sellingPrice); refresh(); }
+  });
+  refresh();
+
+  const btns = el('div', 'sk-btn-row');
+  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : 'Save Stock Record');
+  saveBtn.type = 'submit';
+  const cancelBtn = el('button', 'btn', 'Cancel');
+  cancelBtn.type = 'button';
+  cancelBtn.addEventListener('click', () => onCancel());
+  btns.append(saveBtn, cancelBtn);
+  form.appendChild(btns);
+
+  const snap = () => Object.values(fields).map(i => i.value).join('|');
+  let clean = snap();
+  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const problems = [];
+    const item = fields.item.value.trim();
+    if (!item) problems.push('Give the item a name.');
+    const values = {};
+    for (const key of ['morningStock', 'additions', 'eveningStock', 'unitPrice']) {
+      const v = numOrNull(fields[key]);
+      if (v != null && (Number.isNaN(v) || v < 0)) problems.push(key + ' must be a number, 0 or more.');
+      values[key] = v;
+    }
+    if (values.morningStock == null) problems.push('Morning stock is required.');
+    if (values.eveningStock != null && values.unitPrice == null) problems.push('Unit price is required so sales can be calculated.');
+    const c = computed();
+    if (c.sold != null && c.sold < 0) problems.push('Evening stock is more than morning + additions. Check the counts or add the additions.');
+    if (problems.length) {
+      errorBox.innerHTML = '';
+      problems.forEach(p => errorBox.appendChild(el('div', null, p)));
+      errorBox.style.display = '';
+      return;
+    }
+    const data = {
+      date: fields.date.value || todayISO(), item,
+      morningStock: values.morningStock, additions: values.additions || 0, eveningStock: values.eveningStock,
+      sold: c.sold, unitPrice: values.unitPrice, salesAmount: c.sales,
+      notes: fields.notes.value.trim() || null,
+    };
+    saveBtn.disabled = true;
+    try {
+      if (editing) await db.StockDay.update(record.id, data);
+      else await db.StockDay.add(data);
+    } catch (err) {
+      saveBtn.disabled = false;
+      errorBox.innerHTML = '';
+      errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
+      errorBox.style.display = '';
+      return;
+    }
+    clean = snap();
+    onSaved();
+  });
+  return form;
+}
+
+// ---------------------------------------------------------------------------
+// Owner section — cost price, selling price, profit audit. PIN-gated.
+// Workers see stock and sales only; cost and profit render nowhere else.
+// ---------------------------------------------------------------------------
+
+async function renderOwnerView() {
+  viewEl.appendChild(viewHeader('Owner', () => nav.backTo('home'), '← Home'));
+
+  if (!ownerLock.isSet()) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'Set an owner PIN. Cost prices and profit will sit behind it. Workers will see stock and sales only.'));
+    const form = document.createElement('form'); form.className = 'sk-form'; form.noValidate = true;
+    const mk = (labelText) => {
+      const input = document.createElement('input');
+      input.type = 'password'; input.setAttribute('inputmode', 'numeric'); input.maxLength = 4;
+      input.className = 'sk-input'; input.autocomplete = 'off';
+      const label = document.createElement('label'); label.className = 'sk-form-label';
+      label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+      form.appendChild(label); return input;
+    };
+    const pin1 = mk('Owner PIN'), pin2 = mk('Confirm PIN');
+    const err = el('div', 'sk-form-errors sk-error-box'); err.style.display = 'none'; form.appendChild(err);
+    const btn = el('button', 'btn btn-primary', 'Set Owner PIN'); btn.type = 'submit'; form.appendChild(btn);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fail = (m) => { err.innerHTML = ''; err.appendChild(el('div', null, m)); err.style.display = ''; };
+      if (!/^\d{4}$/.test(pin1.value)) return fail('Enter a 4-digit PIN.');
+      if (pin1.value !== pin2.value) return fail('PINs do not match.');
+      const problem = ownerLock.setPin(pin1.value);
+      if (problem) return fail(problem);
+      ownerUnlocked = true;
+      navigate('owner');
+    });
+    viewEl.appendChild(form);
+    return;
+  }
+
+  if (!ownerUnlocked) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'Owner PIN required.'));
+    const form = document.createElement('form'); form.className = 'sk-form'; form.noValidate = true;
+    const input = document.createElement('input');
+    input.type = 'password'; input.setAttribute('inputmode', 'numeric'); input.maxLength = 4;
+    input.className = 'sk-input'; input.autocomplete = 'off'; input.setAttribute('aria-label', 'Owner PIN');
+    const label = document.createElement('label'); label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode('Owner PIN')); label.appendChild(input);
+    form.appendChild(label);
+    const err = el('div', 'sk-form-errors sk-error-box'); err.style.display = 'none'; form.appendChild(err);
+    const btn = el('button', 'btn btn-primary', 'Unlock Owner Section'); btn.type = 'submit'; form.appendChild(btn);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = ownerLock.tryUnlock(input.value);
+      if (r.ok) { ownerUnlocked = true; navigate('owner'); return; }
+      err.innerHTML = '';
+      err.appendChild(el('div', null, r.reason === 'wait' ? `Too many tries. Wait ${r.seconds} seconds.` : 'Incorrect PIN'));
+      err.style.display = '';
+      input.value = '';
+    });
+    viewEl.appendChild(form);
+    return;
+  }
+
+  // --- Unlocked: goods, prices, profit audit ---
+  const lockBtn = el('button', 'btn', 'Lock Owner Section');
+  lockBtn.addEventListener('click', () => { ownerUnlocked = false; navigate('home'); });
+  viewEl.appendChild(headRow(lockBtn));
+
+  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const stock = await db.StockDay.list();
+  const norm = (x) => String(x || '').trim().toLowerCase();
+
+  let totalSales = 0, totalCost = 0, totalSold = 0;
+  const rows = goods.map((g) => {
+    const recs = stock.filter(r => norm(r.item) === norm(g.name));
+    const sold = recs.reduce((sum, r) => sum + (stockChecks(r).expectedSold ?? Number(r.sold) ?? 0), 0);
+    const sales = recs.reduce((sum, r) => sum + (stockChecks(r).expectedSales ?? Number(r.salesAmount) ?? 0), 0);
+    const cost = sold * (Number(g.costPrice) || 0);
+    const profit = sales - cost;
+    const latest = recs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id))[0];
+    const onHand = latest && latest.eveningStock != null ? Number(latest.eveningStock) : null;
+    totalSales += sales; totalCost += cost; totalSold += sold;
+    return { g, sold, sales, cost, profit, onHand,
+      margin: sales > 0 ? (profit / sales) * 100 : null,
+      priceMismatch: recs.some(r => r.unitPrice != null && Number(r.unitPrice) !== Number(g.sellingPrice)) };
+  });
+  const unknownItems = [...new Set(stock.map(r => r.item).filter(item => !goods.some(g => norm(g.name) === norm(item))))];
+
+  viewEl.appendChild(el('h2', null, 'Profit Audit'));
+  viewEl.appendChild(statStrip([
+    { label: 'Total sales', value: formatMoney(totalSales), valueFirst: true },
+    { label: 'Cost of goods sold', value: formatMoney(totalCost), valueFirst: true },
+    { label: 'Profit', value: formatMoney(totalSales - totalCost), valueFirst: true },
+    { label: 'Units sold', value: String(totalSold), valueFirst: true },
+  ]));
+  if (unknownItems.length) {
+    viewEl.appendChild(el('p', 'sk-muted-line', '⚠ Stock items with no cost price yet: ' + unknownItems.join(', ') + '. Their profit is not counted.'));
+  }
+
+  let formEl = null;
+  const addBtn = el('button', 'btn btn-primary', 'Add Good');
+  const openForm = (good) => {
+    if (formEl) formEl.remove();
+    formEl = makeGoodForm({ good: good || null, goods,
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Good'; },
+      onSaved: () => navigate('owner') });
+    addBtn.after(formEl);
+    addBtn.textContent = 'Close Form';
+  };
+  addBtn.addEventListener('click', () => {
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Good'; return; }
+    openForm(null);
+  });
+  viewEl.appendChild(headRow(addBtn));
+
+  if (!goods.length) viewEl.appendChild(el('p', 'sk-muted-line', 'No goods yet. Add each good with its cost price and selling price.'));
+  for (const row of rows) {
+    const card = el('section', 'sk-detail-notes');
+    card.appendChild(el('div', 'sk-detail-notes__label', row.g.name));
+    const lines = [
+      'Cost price: ' + formatMoney(row.g.costPrice) + ' · Selling price: ' + formatMoney(row.g.sellingPrice) +
+        ' · Margin per unit: ' + formatMoney((Number(row.g.sellingPrice) || 0) - (Number(row.g.costPrice) || 0)),
+      'Sold: ' + row.sold + ' · Sales: ' + formatMoney(row.sales) + ' · Cost of goods sold: ' + formatMoney(row.cost),
+      'Profit: ' + formatMoney(row.profit) + (row.margin != null ? ' (' + row.margin.toFixed(1) + '% of sales)' : ''),
+    ];
+    if (row.onHand != null) lines.push('Stock on hand: ' + row.onHand + ' · Value at cost: ' + formatMoney(row.onHand * (Number(row.g.costPrice) || 0)) + ' · Value at selling price: ' + formatMoney(row.onHand * (Number(row.g.sellingPrice) || 0)));
+    if (row.priceMismatch) lines.push('⚠ Some stock records used a different unit price than the selling price.');
+    if (row.g.notes) lines.push('Notes: ' + row.g.notes);
+    for (const line of lines) card.appendChild(el('div', null, line));
+    const actions = el('div', 'sk-btn-row');
+    const editBtn = el('button', 'btn', 'Edit Prices');
+    editBtn.addEventListener('click', () => openForm(row.g));
+    const delBtn = el('button', 'btn-text btn-text-danger', 'Delete');
+    delBtn.addEventListener('click', async () => {
+      if (!confirm('Delete ' + row.g.name + ' from the owner section? Stock records stay.')) return;
+      await db.Good.remove(row.g.id);
+      navigate('owner');
+    });
+    actions.append(editBtn, delBtn);
+    card.appendChild(actions);
+    viewEl.appendChild(card);
+  }
+
+  // Change PIN
+  const pinForm = document.createElement('form'); pinForm.className = 'sk-form'; pinForm.noValidate = true;
+  pinForm.appendChild(el('h2', null, 'Change Owner PIN'));
+  const mkPin = (labelText) => {
+    const input = document.createElement('input');
+    input.type = 'password'; input.setAttribute('inputmode', 'numeric'); input.maxLength = 4;
+    input.className = 'sk-input'; input.autocomplete = 'off';
+    const label = document.createElement('label'); label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+    pinForm.appendChild(label); return input;
+  };
+  const curPin = mkPin('Current PIN'), newPin = mkPin('New PIN');
+  const pinMsg = el('div', 'sk-muted-line'); pinForm.appendChild(pinMsg);
+  const pinBtn = el('button', 'btn', 'Change PIN'); pinBtn.type = 'submit'; pinForm.appendChild(pinBtn);
+  pinForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = ownerLock.changePin(curPin.value, newPin.value);
+    pinMsg.textContent = r.ok ? 'Owner PIN changed.' : r.error;
+    curPin.value = ''; newPin.value = '';
+  });
+  viewEl.appendChild(pinForm);
+}
+
+function makeGoodForm({ good = null, goods = [], onCancel, onSaved }) {
+  const editing = good != null;
+  const form = document.createElement('form');
+  form.className = 'sk-form'; form.noValidate = true;
+  const errorBox = el('div', 'sk-form-errors sk-error-box');
+  errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
+  form.appendChild(errorBox);
+  const fields = {};
+  const addField = (key, labelText, value = '') => {
+    const input = document.createElement('input');
+    input.type = 'text'; input.setAttribute('inputmode', key === 'name' || key === 'notes' ? 'text' : 'decimal');
+    input.className = 'sk-input'; input.value = value;
+    const label = document.createElement('label'); label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+    form.appendChild(label); fields[key] = input; return input;
+  };
+  addField('name', 'Good', editing ? good.name : '');
+  addField('costPrice', 'Cost Price', editing ? String(good.costPrice) : '');
+  addField('sellingPrice', 'Selling Price', editing ? String(good.sellingPrice) : '');
+  addField('notes', 'Notes', editing ? (good.notes || '') : '');
+  const marginLine = el('div', 'sk-muted-line'); form.appendChild(marginLine);
+  const refresh = () => {
+    const cost = looseNum(fields.costPrice.value), sell = looseNum(fields.sellingPrice.value);
+    marginLine.textContent = (!Number.isNaN(cost) && !Number.isNaN(sell) && fields.costPrice.value.trim() && fields.sellingPrice.value.trim())
+      ? 'Margin per unit: ' + formatMoney(sell - cost) + (sell > 0 ? ' (' + (((sell - cost) / sell) * 100).toFixed(1) + '%)' : '')
+      : '';
+  };
+  for (const input of Object.values(fields)) input.addEventListener('input', refresh);
+  refresh();
+  const btns = el('div', 'sk-btn-row');
+  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Prices' : 'Save Good'); saveBtn.type = 'submit';
+  const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
+  cancelBtn.addEventListener('click', () => onCancel());
+  btns.append(saveBtn, cancelBtn); form.appendChild(btns);
+  const snap = () => Object.values(fields).map(i => i.value).join('|');
+  let clean = snap();
+  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const problems = [];
+    const name = fields.name.value.trim();
+    if (!name) problems.push('Give the good a name.');
+    if (goods.some(g => (!editing || g.id !== good.id) && String(g.name).trim().toLowerCase() === name.toLowerCase())) {
+      problems.push('That good already exists. Edit its prices instead.');
+    }
+    const costPrice = looseNum(fields.costPrice.value), sellingPrice = looseNum(fields.sellingPrice.value);
+    if (Number.isNaN(costPrice) || costPrice < 0) problems.push('Cost price must be a number, 0 or more.');
+    if (Number.isNaN(sellingPrice) || sellingPrice < 0) problems.push('Selling price must be a number, 0 or more.');
+    if (problems.length) {
+      errorBox.innerHTML = ''; problems.forEach(p => errorBox.appendChild(el('div', null, p)));
+      errorBox.style.display = ''; return;
+    }
+    saveBtn.disabled = true;
+    try {
+      const data = { name, costPrice, sellingPrice, notes: fields.notes.value.trim() || null };
+      if (editing) await db.Good.update(good.id, data); else await db.Good.add(data);
+    } catch (err) {
+      saveBtn.disabled = false;
+      errorBox.innerHTML = ''; errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
+      errorBox.style.display = ''; return;
+    }
+    clean = snap();
+    onSaved();
+  });
+  return form;
 }
 
 // ---------------------------------------------------------------------------

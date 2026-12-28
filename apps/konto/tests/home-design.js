@@ -128,11 +128,11 @@ report('the app name appears only in the app bar, never twice on Home',
 const panels = view.querySelectorAll('.sk-home-panel');
 report('the KPIs live in exactly ONE panel', panels.length === 1);
 const stats = $$('.sk-home-stat', panels[0]);
-report('the panel holds the three remaining stats (the headline figure lives in the hero)', stats.length === 3, `${stats.length}`);
+report('the panel holds the six today stats (the headline figure lives in the hero)', stats.length === 6, `${stats.length}`);
 const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
 report('each summary figure is a tile with label and figure together; the card is the today card in importance order', stats.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value'))
-  && stats.map(t => t.querySelector('.sk-home-stat__label').textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today');
-report('three tiles share one row of equal tracks, so the grid has no empty cell and no tile in a bigger slot', panels[0].classList.contains('sk-home-panel--trio') && !panels[0].classList.contains('sk-home-panel--lead'));
+  && stats.map(t => t.querySelector('.sk-home-stat__label').textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today|Cash Today|Transfer Today|Stock Sales Today');
+report('six tiles share equal tracks, so the grid has no empty cell and no tile in a bigger slot', !panels[0].classList.contains('sk-home-panel--trio') && !panels[0].classList.contains('sk-home-panel--lead'));
 const heroUnits = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
 report('both hero figures are units holding their label and figure', heroUnits.length === 2 && heroUnits.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
 report('the hero sub-line sits inside the unit of its own figure', document.querySelector('.app-hero__headline-sub').closest('.app-hero__unit').querySelector('.app-hero__headline-value') !== null);
@@ -163,7 +163,7 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History']),
+    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Owner']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));

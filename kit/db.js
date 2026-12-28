@@ -531,7 +531,7 @@ export function createDb(schema) {
     const storeDef = ['++id', 'createdAt', 'updatedAt', ...extraIndexes].join(', ');
     stores[entity.name] = storeDef;
   }
-  db.version(1).stores(stores);
+  db.version(Math.max(1, Number(schema.version) || 1)).stores(stores);
 
   // Build a lookup: entityName → entity schema definition
   const entitySchemas = {};

@@ -108,7 +108,7 @@ audit('Customer detail');
 const card = view().querySelector('.sk-order-card, .sk-entry-card, .sk-list-row');
 report('Customer detail lists entries as rows/cards', !!card);
 const st = view().querySelector('.sk-list-summary .sk-stats');
-report('Customer detail entries summary is a stat strip', !!st && st.querySelectorAll('.sk-stat').length === 3, st ? st.textContent : 'none');
+report('Customer detail entries summary is a stat strip', !!st && st.querySelectorAll('.sk-stat').length === 5, st ? st.textContent : 'none');
 // Forms
 btn('Add Entries').click(); await sleep(400); audit('Add Entries form'); await goHome();
 // Statement in-app
@@ -131,7 +131,7 @@ audit('Entries (Add Entries form)');
 const eRows = [...view().querySelectorAll('.sk-list-row, .sk-order-card')];
 report('Entries screen lists the book as rows or order cards', eRows.length > 0, String(eRows.length));
 const es = view().querySelector('.sk-list-summary .sk-stats');
-report('Entries summary is a stat strip of three cells', !!es && es.querySelectorAll('.sk-stat').length === 3, es ? es.textContent : 'none');
+report('Entries summary is a stat strip of five cells', !!es && es.querySelectorAll('.sk-stat').length === 5, es ? es.textContent : 'none');
 const single = [...view().querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Oil'));
 if (single) { single.querySelector('div').click(); await sleep(150); audit('Entries, row expanded'); report('Entry expansion is ruled fact rows', single.querySelectorAll('.sk-facts .sk-fact').length >= 3, String(single.querySelectorAll('.sk-fact').length)); }
 // Who Owes Me
