@@ -12,7 +12,7 @@
  *   (c) the cache name is the v3 name, so installs holding v2 update;
  *   (d) install fails as a whole when one module cannot be fetched (nothing
  *       half-installed), and the fetch handler still caches only same-origin
- *       OK GET responses, network-first with cache fallback;
+ *       OK GET responses, cache-first with background refresh;
  *   (e) no record data is cached: every cached path is a shell or module file.
  *
  * Run in Node:  node apps/konto/tests/sw-shell-graph.js
@@ -91,7 +91,7 @@ function makeWorker({ failOn = null } = {}) {
       open: async (name) => {
         if (!stores.has(name)) stores.set(name, new Map());
         const m = stores.get(name);
-        return { put: async (u, r) => { m.set(typeof u === 'string' ? u : u.url, r); }, keys: async () => [...m.keys()].map((url) => ({ url })) };
+        return { put: async (u, r) => { m.set(typeof u === 'string' ? u : u.url, r); }, match: async (req) => m.get(typeof req === 'string' ? new URL(req, BASE + 'apps/' + APP + '/').href : req.url), keys: async () => [...m.keys()].map((url) => ({ url })) };
       },
       keys: async () => [...stores.keys()],
       delete: async (n) => stores.delete(n),
@@ -116,7 +116,7 @@ async function install(w) {
 
 const swSource = read('apps/' + APP + '/sw.js');
 const nameMatch = swSource.match(/const CACHE = '([^']+)'/);
-report('(c) cache name is the v5 name', !!nameMatch && nameMatch[1] === APP + '-shell-v5', nameMatch && nameMatch[1]);
+report('(c) cache name is the v6 name', !!nameMatch && nameMatch[1] === APP + '-shell-v6', nameMatch && nameMatch[1]);
 
 // (a), (b), (e)
 const w = makeWorker();
@@ -146,18 +146,18 @@ let failed2 = false;
 try { await install(w2); } catch (_) { failed2 = true; }
 report('(d) install fails as a whole when one module (kit/pagehead.js) cannot be fetched', failed2);
 
-// (d) fetch handler: network-first, same-origin OK GETs cached, others not
+// (d) fetch handler: cache-first, same-origin only, offline served from cache
 const w3 = makeWorker();
 await install(w3);
 let responded;
-const fakeEvent = (url, method = 'GET') => ({ request: { url, method }, respondWith: (p) => { responded = p; } });
+const fakeEvent = (url, method = 'GET') => ({ request: { url, method, mode: 'cors' }, respondWith: (p) => { responded = p; }, waitUntil: () => {} });
 responded = undefined;
 w3.listeners.fetch(fakeEvent(BASE + 'kit/home.js', 'POST'));
 report('(d) non-GET requests are not handled', responded === undefined);
 responded = undefined;
 w3.listeners.fetch(fakeEvent('https://other.test/x.js'));
 const crossBefore = [...(w3.stores.get(cacheName) || new Map()).keys()].length;
-await responded.catch(() => {});
+if (responded) await responded.catch(() => {});
 await new Promise((r) => setTimeout(r, 10));
 const crossAfter = [...w3.stores.get(cacheName).keys()].length;
 report('(d) a cross-origin response is not cached', crossAfter === crossBefore);

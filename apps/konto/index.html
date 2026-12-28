@@ -8,6 +8,40 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../kit/shell.css">
+
+  <!-- modulepreload: fetch the whole module graph in parallel on slow networks -->
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="generated/db.js">
+  <link rel="modulepreload" href="../../kit/db.js">
+  <link rel="modulepreload" href="../../kit/vendor/dexie.mjs">
+  <link rel="modulepreload" href="generated/schema.js">
+  <link rel="modulepreload" href="generated/forms.js">
+  <link rel="modulepreload" href="../../kit/forms.js">
+  <link rel="modulepreload" href="../../kit/money.js">
+  <link rel="modulepreload" href="../../kit/nav.js">
+  <link rel="modulepreload" href="../../kit/person.js">
+  <link rel="modulepreload" href="../../kit/labels.js">
+  <link rel="modulepreload" href="../../kit/structured.js">
+  <link rel="modulepreload" href="../../kit/backup.js">
+  <link rel="modulepreload" href="../../kit/reports.js">
+  <link rel="modulepreload" href="../../kit/listcap.js">
+  <link rel="modulepreload" href="../../kit/profile.js">
+  <link rel="modulepreload" href="../../kit/restore-entry.js">
+  <link rel="modulepreload" href="../../kit/drive.js">
+  <link rel="modulepreload" href="../../kit/slimbar.js">
+  <link rel="modulepreload" href="../../kit/fit.js">
+  <link rel="modulepreload" href="../../kit/picture-crop.js">
+  <link rel="modulepreload" href="../../kit/theme.js">
+  <link rel="modulepreload" href="../../kit/settings.js">
+  <link rel="modulepreload" href="../../kit/autobackup.js">
+  <link rel="modulepreload" href="../../kit/lock.js">
+  <link rel="modulepreload" href="config.js">
+  <link rel="modulepreload" href="../../kit/home.js">
+  <link rel="modulepreload" href="../../kit/record-picture.js">
+  <link rel="modulepreload" href="../../kit/pagehead.js">
+  <link rel="modulepreload" href="../../kit/actions.js">
+  <link rel="modulepreload" href="../../kit/printnow.js">
+  <link rel="modulepreload" href="../../kit/printdoc.js">
 </head>
 <body>
 

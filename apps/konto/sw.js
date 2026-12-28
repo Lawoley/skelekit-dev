@@ -1,7 +1,7 @@
 // Konto service worker — caches the app shell only.
 // Record data lives in IndexedDB and is NEVER cached here.
 
-const CACHE = 'konto-shell-v5';
+const CACHE = 'konto-shell-v6';
 
 // Paths are relative to the service worker's location (apps/konto/)
 importScripts('../../kit/sw-shell.js');
@@ -36,18 +36,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for GET requests, with the cache as the offline fallback.
-// No data requests exist (IndexedDB only), so nothing here can ever cache record data.
+// Cache-first for the shell, refreshed in the background. Bad-network users
+// open instantly from the phone; updates land for the next open. Record data
+// lives in IndexedDB and is never cached here.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request).then((response) => {
-      // Only cache same-origin OK responses
-      if (response && response.ok && new URL(event.request.url).origin === self.location.origin) {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-      }
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });
+    const refresh = fetch(event.request).then((response) => {
+      if (response && response.ok) cache.put(event.request, response.clone());
       return response;
-    }).catch(() => caches.match(event.request))
-  );
+    }).catch(() => null);
+    if (cached) { event.waitUntil(refresh); return cached; }
+    const fresh = await refresh;
+    return fresh || cache.match('./index.html');
+  })());
 });
