@@ -2547,3 +2547,50 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   /* Odd figure count: last cell spans the row, no orphan grey cell. */
   .sk-stats:not(.sk-stats--n3) > .sk-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* Rebuilt surfaces: entry lines, deposit, price check, available stock. */
+.sk-batch-head { padding: 0 14px 6px; }
+.sk-batch-row {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; padding: 12px; margin-bottom: 10px; box-shadow: var(--shadow-1);
+}
+.sk-batch-row .sk-compact-input { min-height: 48px; border-radius: 12px; }
+.sk-batch-summary {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; padding: 14px 16px; margin-top: 4px;
+}
+.sk-bottle-entry {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; padding: 14px 16px; margin: 4px 0 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.sk-bottle-entry .sk-segmented { width: 100%; }
+.sk-price-check {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow-1);
+}
+.sk-price-check__title { font-weight: 750; margin-bottom: 10px; }
+.sk-price-check__search { width: 100%; box-sizing: border-box; min-height: 50px; }
+.sk-price-check__results { margin-top: 6px; }
+.sk-price-check__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 2px; border-top: 1px solid var(--color-border-subtle);
+}
+.sk-price-check__name { font-weight: 600; overflow-wrap: anywhere; }
+.sk-price-check__price { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sk-price-check__empty { color: var(--color-text-secondary); padding: 10px 2px 2px; }
+.sk-avail-list {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; overflow: hidden; margin-bottom: 16px;
+}
+
+@media screen and (max-width: 600px) {
+  .sk-batch-head { display: none; }
+  .sk-batch-row::before, .sk-batch-row::after, .sk-batch-disc-label,
+  .sk-batch-row > :nth-child(6)::before {
+    font-size: .68rem; letter-spacing: .02em; white-space: nowrap; overflow: hidden;
+  }
+  .sk-head-row:has(> .sk-date-row) { flex-wrap: wrap; }
+  .sk-head-row > .sk-date-row { grid-column: 1 / -1; width: 100%; max-width: 100%; }
+  .sk-head-row:has(> .sk-date-row) > .btn { grid-column: 1 / -1; }
+}

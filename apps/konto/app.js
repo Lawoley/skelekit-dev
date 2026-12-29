@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.10 · 29 Dec 2026';
+const BUILD = 'v2.11 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -332,30 +332,61 @@ function stockStatus(onHand, benchmark) {
   if (benchmark != null && n <= benchmark) return { key: 'low', label: 'Low stock' };
   return { key: 'available', label: 'Available' };
 }
-/** On hand from one stock record: evening count when taken, otherwise the
- *  latest morning count plus anything brought in that day. A morning-only
- *  registration is a real count, never "Not counted". */
-function stockOnHand(r) {
-  if (!r) return null;
-  if (r.eveningStock != null && r.eveningStock !== '' && Number.isFinite(Number(r.eveningStock))) {
-    return Number(r.eveningStock);
+/** Entries sold for one item on/after (or after) a date: credit quantity. */
+function entriesSoldSince(entries, itemName, fromDate, inclusive = true) {
+  const key = String(itemName || '').trim().toLowerCase();
+  let sold = 0;
+  for (const e of entries || []) {
+    if (e.kind !== 'credit') continue;
+    if (String(e.item || '').trim().toLowerCase() !== key) continue;
+    const d = String(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : '')).slice(0, 10);
+    if (!d || (inclusive ? d < fromDate : d <= fromDate)) continue;
+    const qty = Number(e.quantity);
+    sold += Number.isFinite(qty) && qty > 0 ? qty : 1;
   }
-  if (r.morningStock != null && r.morningStock !== '' && Number.isFinite(Number(r.morningStock))) {
-    return Number(r.morningStock) + (Number(r.additions) || 0);
-  }
-  return null;
+  return sold;
 }
-/** Latest counted on-hand per good name, from stock records. */
-function latestOnHand(records) {
+/**
+ * Live on-hand per good. Latest morning + brought in, minus entries sold
+ * since that morning. An evening count overrides the entry maths and
+ * reconciles against it: variance is stated, never hidden. An evening
+ * count from an earlier day then loses only later entries.
+ */
+function latestOnHand(records, entries = []) {
   const map = new Map();
   const sorted = records.slice().sort((a, b) =>
     String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
   for (const r of sorted) {
     const key = String(r.item || '').trim().toLowerCase();
     if (!key || map.has(key)) continue;
-    const onHand = stockOnHand(r);
-    if (onHand == null) continue; // unusable latest record: fall back to older count
-    map.set(key, { onHand, date: r.date });
+    const morning = r.morningStock != null && r.morningStock !== '' && Number.isFinite(Number(r.morningStock))
+      ? Number(r.morningStock) : null;
+    const brought = Number(r.additions) || 0;
+    const evening = r.eveningStock != null && r.eveningStock !== '' && Number.isFinite(Number(r.eveningStock))
+      ? Number(r.eveningStock) : null;
+    if (morning == null && evening == null) continue;
+    let onHand, detail, entriesSold = 0, expected = null, variance = null;
+    if (evening != null) {
+      entriesSold = entriesSoldSince(entries, r.item, String(r.date || ''), false);
+      onHand = evening - entriesSold;
+      if (morning != null) {
+        const soldThatDay = entriesSoldSince(entries, r.item, String(r.date || ''), true) - entriesSold;
+        expected = morning + brought - soldThatDay;
+        variance = evening - expected;
+      }
+      detail = onHand + ' on hand · evening count ' + evening
+        + (entriesSold ? ' − entries sold since ' + entriesSold : '')
+        + (variance == null ? '' : variance === 0
+          ? ' · reconciles with entries'
+          : ' · entries expected ' + expected + ', difference ' + (variance > 0 ? '+' : '') + variance);
+    } else {
+      entriesSold = entriesSoldSince(entries, r.item, String(r.date || ''), true);
+      onHand = morning + brought - entriesSold;
+      detail = onHand + ' on hand · morning ' + morning
+        + (brought ? ' + brought in ' + brought : '')
+        + ' − entries sold ' + entriesSold;
+    }
+    map.set(key, { onHand, date: r.date, detail, entriesSold, expected, variance });
   }
   return map;
 }
@@ -561,14 +592,50 @@ async function renderHomeView() {
     { label: 'Stock Book', view: 'stock', icon: 'chart', detail: stockToday ? 'Sales today ' + formatMoney(stockToday) : 'Morning, evening, sold, sales' },
     { label: 'Owner', view: 'owner', icon: 'chart', detail: 'Goods and prices · PIN required' },
   ];
-  viewEl.appendChild(renderHome({
+  const homeEl = renderHome({
     identity: profile.displayName(),
     stats,
     pivots,
     notice: autoBackup.renderPrompt(),
     setupPrompt: profile.displayName() ? null : { label: 'Set up your shop profile', view: 'profile' },
     onNavigate: (v) => navigate(v, (v === 'addEntries' || v === 'recordPayment') ? { from: 'home' } : {}),
-  }));
+  });
+  viewEl.appendChild(homeEl);
+  // Price check: selling price only. Cost never renders here.
+  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const priceCard = el('section', 'sk-price-check');
+  priceCard.appendChild(el('div', 'sk-price-check__title', 'Price check'));
+  const priceSearch = document.createElement('input');
+  priceSearch.type = 'search';
+  priceSearch.className = 'sk-input sk-price-check__search';
+  priceSearch.placeholder = 'Search a good…';
+  priceSearch.setAttribute('aria-label', 'Price check search');
+  priceCard.appendChild(priceSearch);
+  const priceResults = el('div', 'sk-price-check__results');
+  priceCard.appendChild(priceResults);
+  const paintPrices = () => {
+    const q = priceSearch.value.trim().toLowerCase();
+    priceResults.innerHTML = '';
+    if (!goods.length) {
+      priceResults.appendChild(el('div', 'sk-price-check__empty', 'No goods yet. Owner adds goods and selling prices.'));
+      return;
+    }
+    const hits = (q ? goods.filter(g => String(g.name).toLowerCase().includes(q)) : goods).slice(0, 8);
+    if (!hits.length) {
+      priceResults.appendChild(el('div', 'sk-price-check__empty', 'No good matches that search.'));
+      return;
+    }
+    for (const g of hits) {
+      const row = el('div', 'sk-price-check__row');
+      row.appendChild(el('span', 'sk-price-check__name', g.name));
+      row.appendChild(el('span', 'sk-price-check__price', formatMoney(g.sellingPrice)));
+      priceResults.appendChild(row);
+    }
+  };
+  priceSearch.addEventListener('input', paintPrices);
+  paintPrices();
+  const pivotsEl = homeEl.querySelector('.sk-home-pivots');
+  if (pivotsEl) pivotsEl.before(priceCard); else homeEl.appendChild(priceCard);
 }
 
 function renderProfileView() {
@@ -1838,6 +1905,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const itemInput = document.createElement('input');
     itemInput.type = 'text';
     itemInput.className = 'sk-compact-input';
+    itemInput.placeholder = 'Item';
+    itemInput.setAttribute('aria-label', 'Item');
     itemInput.style.cssText = 'flex:1 1 auto;min-width:0;';
 
     const qtyInput = document.createElement('input');
@@ -1859,7 +1928,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     discountInput.style.cssText = 'width:96px;flex:0 0 96px;min-width:0;';
     discountInput.placeholder = '0';
     discountInput.setAttribute('aria-label', 'Discount per unit');
-    const discountLabel = el('span', 'sk-batch-disc-label', 'Discount/unit');
+    const discountLabel = el('span', 'sk-batch-disc-label', 'Disc/unit');
 
     const totalEl = el('span', 'money', formatMoney(0));
     totalEl.style.cssText = 'width:110px;flex:0 0 110px;text-align:right;white-space:nowrap;';
@@ -2335,7 +2404,7 @@ async function renderStockView(params = {}) {
     String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
   const entries = await db.Entry.list();
   const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const onHandMap = latestOnHand(records);
+  const onHandMap = latestOnHand(records, entries);
   const catalogueNames = new Set(goods.map(g => String(g.name).trim().toLowerCase()));
   const uncatalogued = records
     .filter(r => r.item && !catalogueNames.has(String(r.item).trim().toLowerCase()))
@@ -2344,7 +2413,8 @@ async function renderStockView(params = {}) {
   const availability = goods.concat([...uncatalogued.values()]).map((g) => {
     const hit = onHandMap.get(String(g.name).trim().toLowerCase());
     const benchmark = lowBenchmark(g);
-    return { g, onHand: hit ? hit.onHand : null, date: hit ? hit.date : null, benchmark,
+    return { g, onHand: hit ? hit.onHand : null, date: hit ? hit.date : null,
+      detail: hit ? hit.detail : null, benchmark,
       status: stockStatus(hit ? hit.onHand : null, benchmark) };
   }).sort((a, b) => {
     const rank = { out: 0, low: 1, uncounted: 2, available: 3 };
@@ -2401,8 +2471,9 @@ async function renderStockView(params = {}) {
       main.appendChild(el('div', 'sk-avail-name', a.g.name));
       main.appendChild(el('div', 'sk-avail-sub',
         a.onHand == null ? 'No count yet'
-          : a.onHand + ' on hand' + (a.date ? ' · counted ' + formatDateDisplay(a.date) : '') +
-            (a.benchmark != null ? ' · low at ' + a.benchmark : '')));
+          : (a.detail || (a.onHand + ' on hand'))
+            + (a.date ? ' · ' + formatDateDisplay(a.date) : '')
+            + (a.benchmark != null ? ' · low at ' + a.benchmark : '')));
       const badge = el('span', 'sk-stock-badge sk-stock-badge--' + a.status.key, a.status.label);
       row.append(main, badge);
       list.appendChild(row);
@@ -2740,9 +2811,8 @@ async function renderOwnerView() {
     const costKnown = Number(g.costPrice) > 0;
     const cost = costKnown ? sold * Number(g.costPrice) : null;
     const profit = costKnown ? sales - cost : null;
-    const latest = allRecs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id))
-      .find(r => stockOnHand(r) != null);
-    const onHand = stockOnHand(latest);
+    const liveHit = latestOnHand(allRecs, ownerEntries).get(norm(g.name));
+    const onHand = liveHit ? liveHit.onHand : null;
     totalSales += sales; totalSold += sold;
     if (costKnown) { totalCost += cost; knownSales += sales; }
     return { g, sold, sales, cost, profit, onHand, costKnown,
@@ -3890,7 +3960,7 @@ async function renderHistoryView() {
   dateInput.value = todayISO();
   dateInput.setAttribute('aria-label', 'Date');
 
-  const dateRow = el('div', 'sk-no-print');
+  const dateRow = el('div', 'sk-no-print sk-date-row');
   dateRow.appendChild(dateInput);
   // One control showing the current period; the options open on tap (the Reports period menu's family).
   const HISTORY_PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'custom', label: 'Custom' }];
@@ -4156,7 +4226,7 @@ async function renderReportsView() {
   periodWrap.append(periodBtn, periodMenu);
   renderPeriodControl();
 
-  const dateRow = el('div', 'sk-no-print');
+  const dateRow = el('div', 'sk-no-print sk-date-row');
   dateRow.appendChild(dateInput);
   const customRow = el('div', 'sk-btn-row sk-no-print');
   customRow.style.display = 'none';
