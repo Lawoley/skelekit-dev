@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 2
+version: 3
 
 entities:
   - name: Customer
@@ -67,8 +67,30 @@ entities:
       - { name: lowStockAt, type: number, min: 0 }
       - { name: notes, type: text, showOptional: true }
 
+  - name: BottleDeposit
+    title: Bottle Deposit
+    fields:
+      - { name: customer, type: ref, target: Customer, required: true }
+      - { name: date, type: date, required: true, default: today }
+      - { name: bottlesOut, type: number, required: true, min: 1 }
+      - { name: depositCash, type: money, min: 0 }
+      - { name: depositTransfer, type: money, min: 0 }
+      - { name: collateral, type: text }
+      - { name: bottlesReturned, type: number, min: 0 }
+      - { name: refundCash, type: money, min: 0 }
+      - { name: refundTransfer, type: money, min: 0 }
+      - { name: returnedDate, type: date }
+      - { name: collateralReturned, type: boolean }
+      - { name: returnLog, type: text, system: true }
+      - { name: orderId, type: text, system: true }
+      - { name: orderNo, type: number, system: true }
+    validation:
+      - "bottlesReturned must not exceed bottlesOut"
+      - "refunds must not exceed the deposit held"
+
 relations:
   - { from: Entry.customer, to: Customer }
+  - { from: BottleDeposit.customer, to: Customer }
 
 profile:
   fields:
@@ -103,6 +125,7 @@ reports:
 
 - **Money correctness is the whole product.** A customer's balance must always equal the sum of their entries. The balance is a computed field — it is never typed in and never stored as an editable value.
 - A **payment** may be part cash, part transfer: `cashAmount` and `transferAmount` each have their own box, either or both may be used, and `amount` is always their total. Debtor balances are computed from entries, so they update the moment a payment or credit is saved, edited or deleted.
+- **Bottle deposit:** no tab of its own. In Add Entries a Bottle deposit toggle reveals bottles out, deposit cash, deposit transfer and collateral (what was left with the shop, in plain words). No ID is asked for and no return date is promised or stored; a deposit still out after 7 days reads Overdue. Returns and refunds are recorded against the same record, partial returns included, and the deposit held is always deposit minus refunds. Bottles owed and deposits held sit beside money owed at the front of Reports.
 - **Stock book:** one StockDay record per item per day — morning stock, evening stock, sold, sales amount. Checks are computed at read time, never stored: sold is auto-calculated as morning plus additions minus evening, and sales is auto-calculated as sold times the editable unit price; neither is typed. A legacy record that disagrees is flagged, never silently corrected.
 - **Owner section:** cost price and selling price per good, and the profit audit, live behind a separate owner PIN (salted hash on the device, never in the backup). Workers see stock and sales only, never cost or profit. The owner section locks the moment it is left.
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.

@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 2,
+  "version": 3,
   "entities": [
     {
       "name": "Customer",
@@ -145,11 +145,39 @@ export const schema = {
         { "name": "lowStockAt", "type": "number", "min": 0 },
         { "name": "notes", "type": "text", "showOptional": true }
       ]
+    },
+    {
+      "name": "BottleDeposit",
+      "title": "Bottle Deposit",
+      "fields": [
+        { "name": "customer", "type": "ref", "target": "Customer", "required": true },
+        { "name": "date", "type": "date", "required": true, "default": "today" },
+        { "name": "bottlesOut", "type": "number", "required": true, "min": 1 },
+        { "name": "depositCash", "type": "money", "min": 0 },
+        { "name": "depositTransfer", "type": "money", "min": 0 },
+        { "name": "collateral", "type": "text" },
+        { "name": "bottlesReturned", "type": "number", "min": 0 },
+        { "name": "refundCash", "type": "money", "min": 0 },
+        { "name": "refundTransfer", "type": "money", "min": 0 },
+        { "name": "returnedDate", "type": "date" },
+        { "name": "collateralReturned", "type": "boolean" },
+        { "name": "returnLog", "type": "text", "system": true },
+        { "name": "orderId", "type": "text", "system": true },
+        { "name": "orderNo", "type": "number", "system": true }
+      ],
+      "validation": [
+        "bottlesReturned must not exceed bottlesOut",
+        "refunds must not exceed the deposit held"
+      ]
     }
   ],
   "relations": [
     {
       "from": "Entry.customer",
+      "to": "Customer"
+    },
+    {
+      "from": "BottleDeposit.customer",
       "to": "Customer"
     }
   ],

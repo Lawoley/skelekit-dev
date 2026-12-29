@@ -2461,3 +2461,32 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-btn-row > .btn { align-self: end; }
   .sk-form legend, .sk-form .sk-field-label { font-size: .85rem; font-weight: 650; color: var(--color-text-secondary); }
 }
+
+@media screen {
+  /* Toggle row (Bottle deposit in Add Entries): label left, switch right. */
+  .sk-toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; min-height: 52px; padding: 6px 2px;
+  }
+  .sk-toggle-label { font-weight: 700; font-size: 1rem; }
+  .sk-toggle {
+    flex: none; width: 56px; height: 32px; padding: 3px; border: 0;
+    border-radius: 999px; background: var(--color-btn2-bg); cursor: pointer;
+    display: flex; align-items: center; justify-content: flex-start;
+    transition: background .18s ease;
+  }
+  .sk-toggle-knob {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--color-surface); box-shadow: 0 1px 4px rgba(11,31,58,.25);
+    transition: transform .18s ease;
+  }
+  .sk-toggle--on { background: var(--color-accent); justify-content: flex-end; }
+  .sk-bottle-entry, .sk-bottle-return { margin-top: 4px; }
+  .sk-bottle-overdue { color: var(--color-danger-dark); font-weight: 700; }
+  .sk-bottle-overdue-card { border-color: var(--color-danger); }
+  .sk-bottle-check { flex-direction: row !important; align-items: center; gap: 10px; min-height: 48px; }
+  .sk-bottle-check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+  .sk-reports-front { margin-bottom: 16px; }
+}
+.sk-stock-name { font-weight: 700; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.sk-bulk-table.sk-no-restock { min-width: 470px; }

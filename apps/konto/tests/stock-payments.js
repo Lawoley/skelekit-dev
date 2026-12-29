@@ -135,13 +135,20 @@ await sleep(150);
 // Stock book: add record, sold/sales auto-fill, checks balance.
 for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home again');
+await db.Good.add({ name: 'Rice', sellingPrice: 5000, costPrice: 4000, lowStockAt: null, notes: null });
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 await until(() => btnByText("Add One Item"), 'stock view');
 click(btnByText("Add One Item"));
 await until(() => document.querySelector('#view form.sk-form'), 'stock form');
 form = document.querySelector('#view form.sk-form');
-type(labelInput(form,'Item'), 'Rice');
+const itemSelect = $$('label', form).find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Item')?.querySelector('select');
+report('stock item name locked to Owner list, choose not type', !!itemSelect && !labelInput(form,'Item') && [...itemSelect.options].some(o => o.value === 'Rice'));
+type(itemSelect, 'Rice');
 type(labelInput(form,'Morning Stock'), '50');
+const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
+report('brought in hidden behind Restock today by default', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && labelInput(form,'Brought in (new stock today)').closest('label').style.display === 'none');
+click(restockSwitch);
+report('Restock today reveals brought in box', labelInput(form,'Brought in (new stock today)').closest('label').style.display !== 'none');
 type(labelInput(form,'Brought in (new stock today)'), '10');
 type(labelInput(form,'Evening Stock'), '48');
 report('sold is calculated, not typed', !labelInput(form,'Sold') && form.textContent.includes('Sold: 12'), form.textContent.replace(/\s+/g,' '));

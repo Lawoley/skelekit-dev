@@ -160,7 +160,7 @@ report('mode stays on Add one after save',
 click(btnByText('Add many'));
 await sleep(50);
 
-// Bulk stock table: all goods one screen, fill two rows, paste a third.
+// Bulk stock table: all goods one screen, locked names, boxes only.
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home 2');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
@@ -170,21 +170,24 @@ await until(() => view.querySelector('table'), 'bulk table');
 let form = document.querySelector('#view form.sk-form');
 let rows = $$('tbody tr', form);
 report('bulk table has every good on one screen', rows.length >= 35, rows.length + ' rows');
-const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('input').value === name);
-const inputs = (tr) => $$('input', tr); // item, morning, brought in, evening (price is read-only from Goods)
+const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-stock-name')?.textContent === name);
+const inputs = (tr) => $$('input', tr); // morning, brought in, evening (name + price locked from Owner)
 let rice = rowFor('Rice');
-report('selling price fetched read-only from goods list, no price column', rice.textContent.includes('₦5,000 each') && inputs(rice).length === 4 && !form.textContent.includes('Price'));
-report('additions labelled Brought in', form.textContent.includes('Brought in') && !form.textContent.includes('Additions'));
-report('morning carried from last evening count', inputs(rice)[1].value === '10', inputs(rice)[1].value);
-type(inputs(rice)[1], '50'); type(inputs(rice)[2], '10'); type(inputs(rice)[3], '48');
+report('item name locked read-only from Owner, no name box', !!rice && !$$('input', rice).some(i => i.value === 'Rice'));
+report('selling price fetched read-only from goods list, no price column', rice.textContent.includes('₦5,000 each') && inputs(rice).length === 3 && !form.textContent.includes('Price'));
+report('no paste/import in stock, boxes only', !form.querySelector('textarea') && !form.textContent.includes('Paste'));
+const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
+report('brought in hidden behind Restock today, default morning/evening', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
+click(restockSwitch);
+report('Restock today toggle reveals brought in column', restockSwitch.getAttribute('aria-checked') === 'true' && $$('.sk-restock-col', form).every(c => c.style.display !== 'none') && form.textContent.includes('Brought in') && !form.textContent.includes('Additions'));
+report('morning carried from last evening count', inputs(rice)[0].value === '10', inputs(rice)[0].value);
+type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10'); type(inputs(rice)[2], '48');
 report('sold/sales auto in table', rice.textContent.includes('12') && rice.textContent.includes('₦60,000'), rice.textContent);
 let beans = rowFor('Beans');
-type(inputs(beans)[1], '30'); type(inputs(beans)[3], '25');
-const stockArea = form.querySelector('textarea');
-type(stockArea, 'Good 3, 20, 5, 20, 1003');
-click(btnByText('Fill table', form));
-await sleep(100);
-report('paste fills table row', inputs(rowFor('Good 3'))[1].value === '20' && rowFor('Good 3').textContent.includes('5'));
+type(inputs(beans)[0], '30'); type(inputs(beans)[2], '25');
+const good3 = rowFor('Good 3');
+type(inputs(good3)[0], '20'); type(inputs(good3)[1], '5'); type(inputs(good3)[2], '20');
+report('third row filled by boxes', inputs(good3)[0].value === '20' && good3.textContent.includes('5'));
 report('totals line live', form.textContent.includes('Totals'));
 submitForm(form);
 await until(async () => (await db.StockDay.list({ date: today })).length === 3, 'bulk saved');
@@ -199,7 +202,7 @@ click(btnByText('Bulk Stock Entry'));
 await until(() => view.querySelector('table'), 'bulk table 2');
 form = document.querySelector('#view form.sk-form');
 rice = rowFor('Rice');
-type(inputs(rice)[3], '999');
+type(inputs(rice)[2], '999');
 submitForm(form);
 await sleep(150);
 report('bulk evening>morning refused', form.textContent.includes('evening is more than morning'));
@@ -239,24 +242,19 @@ await sleep(200);
 report('custom range shows only old sale', view.textContent.includes('₦50,000') && !view.textContent.includes('₦136,015'), view.textContent.replace(/\s+/g, ' ').slice(0, 300));
 
 
-// Siblings: customers paste, payments paste, reports/history custom, goods autofill.
+// Siblings: no paste/import anywhere, boxes only.
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home siblings');
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
 await until(() => btnByText('Add Customer'), 'customers view');
-type(view.querySelector('textarea'), 'Adaeze Obi, 0803 123 4567\nMusa Bello, 0705 987 6543\nBulk Tester, 0803 000 0000');
-click(btnByText('Add these customers'));
-await until(async () => (await db.Customer.list()).length === 3, 'customers pasted');
-report('customers pasted, dupe skipped', true);
+report('no paste/import customers, boxes only', !view.querySelector('textarea') && !view.textContent.includes('Paste'));
+await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '0803 123 4567' });
+await db.Customer.add({ firstName: 'Musa', lastName: 'Bello', phone: '0705 987 6543' });
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home pay');
 click(view.querySelector('.sk-home-pivot[data-view-target="recordPayment"]'));
-await until(() => view.querySelector('textarea'), 'payment view');
-type(view.querySelector('textarea'), 'Adaeze Obi, 5000, 0\nNobody Here, 100, 0');
-click(btnByText('Record these payments'));
-await until(async () => (await db.Entry.list()).some(e => e.kind === 'payment' && e.amount === 5000), 'payment pasted');
-await sleep(100);
-report('payments pasted, unmatched reported', view.textContent.includes('Not recorded'));
+await until(() => document.querySelector('#view form.sk-form'), 'payment view');
+report('no paste payments, boxes only', !view.querySelector('textarea') && !view.textContent.includes('Paste'));
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home reports');
 click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));

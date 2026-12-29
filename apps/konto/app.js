@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.5 · 29 Dec 2026';
+const BUILD = 'v2.6 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -304,7 +304,7 @@ function whatsAppUrl(customer, balance) { let digits = String(customer.phone || 
 
 function emailReminderUrl(customer, balance) { return 'mailto:' + customer.email + '?subject=' + encodeURIComponent('Your balance at ' + (profile.displayName() || 'Konto')) + '&body=' + encodeURIComponent(reminderMessage(customer, balance)); }
 
-async function deleteCustomerWithEntries(customer) { try { const entries = await db.Entry.list({ customer: customer.id }); const name = composePersonName(customer); if (entries.length === 0) { if (!confirm('Delete "' + name + '"? This cannot be undone.')) return false; } else { const n = entries.length; if (!confirm(name + ' has ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. Deleting this customer will also delete all ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. This cannot be undone.')) return false; for (const entry of entries) await db.Entry.remove(entry.id); } await db.Customer.remove(customer.id); return true; } catch (err) { alert('Delete failed: ' + err); return false; } }
+async function deleteCustomerWithEntries(customer) { try { const entries = await db.Entry.list({ customer: customer.id }); const deposits = await db.BottleDeposit.list({ customer: customer.id }); const name = composePersonName(customer); if (entries.length === 0) { if (!confirm('Delete "' + name + '"? This cannot be undone.')) return false; } else { const n = entries.length; if (!confirm(name + ' has ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. Deleting this customer will also delete all ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. This cannot be undone.')) return false; for (const entry of entries) await db.Entry.remove(entry.id); } for (const d of deposits) await db.BottleDeposit.remove(d.id); await db.Customer.remove(customer.id); return true; } catch (err) { alert('Delete failed: ' + err); return false; } }
 
 /**
  * Advance money taken on one day: the net increase in the book's total advances
@@ -469,38 +469,6 @@ async function renderCustomersView() {
   });
   const headControls = headRow(addBtn);
   viewEl.append(headControls);
-  const custBulk = el('details');
-  custBulk.style.cssText = 'margin:10px 0';
-  const custSum = el('summary', null, 'Paste or import many customers');
-  custSum.style.cssText = 'cursor:pointer;font-weight:700;padding:8px 2px';
-  custBulk.appendChild(custSum);
-  custBulk.appendChild(pasteBox({
-    label: 'One customer per line: name, phone. People already on the book are skipped.',
-    placeholder: 'Adaeze Obi, 0803 123 4567\nMusa Bello, 0705 987 6543',
-    buttonText: 'Add these customers',
-    onApply: async (text) => {
-      const current = await db.Customer.list();
-      let added = 0, skipped = 0;
-      for (const raw of String(text || '').split(/\r?\n/)) {
-        const line = raw.trim();
-        if (!line || (/^name\b/i.test(line) && /phone/i.test(line))) continue;
-        const parts = line.split(/[\t,;]/).map(x => x.trim()).filter(Boolean);
-        const name = parts[0] || '';
-        const phone = parts.slice(1).join(' ') || '';
-        if (!name) { skipped++; continue; }
-        const dupe = current.some(c => normName(personName(c)) === normName(name) && (!phone || String(c.phone || '').replace(/\D/g, '') === phone.replace(/\D/g, '')));
-        if (dupe) { skipped++; continue; }
-        const words = name.split(/\s+/);
-        const rec = { firstName: words[0], lastName: words.slice(1).join(' '), phone: phone || null };
-        await db.Customer.add(rec);
-        current.push(rec);
-        added++;
-      }
-      if (added) navigate('customers');
-      return added + ' customers added' + (skipped ? ', ' + skipped + ' skipped (already on the book or unreadable)' : '') + '.';
-    },
-  }));
-  viewEl.appendChild(custBulk);
 
   // --- Customer list with computed balances ---
   const entryTotals = new Map();
@@ -708,6 +676,8 @@ async function renderCustomerDetailView(customerId, params = {}) {
     renderGroup: (records, helpers) => entryGroupContent(records, helpers),
     renderItem: (record) => entryContent(record),
   });
+  const bottleSection = await renderBottleSection(customerId, () => navigate('customer', { customerId }));
+  if (bottleSection) viewEl.appendChild(bottleSection);
   viewEl.appendChild(entryList);
 }
 
@@ -1004,38 +974,6 @@ async function renderRecordPaymentView(params = {}) {
   // The screen's own heading names the job; the form's duplicate heading is dropped.
   const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
   viewEl.appendChild(form);
-  if (!customer) {
-    const payBulk = el('details');
-    payBulk.style.cssText = 'margin:16px 0';
-    const paySum = el('summary', null, 'Paste many payments');
-    paySum.style.cssText = 'cursor:pointer;font-weight:700;padding:8px 2px';
-    payBulk.appendChild(paySum);
-    payBulk.appendChild(pasteBox({
-      label: 'One payment per line: customer name, cash, transfer. Names must match the book exactly; anything unmatched is reported, never guessed.',
-      placeholder: 'Adaeze Obi, 5000, 0\nMusa Bello, 0, 12000',
-      buttonText: 'Record these payments',
-      onApply: async (text) => {
-        const customers = await db.Customer.list();
-        let done = 0; const missed = [];
-        for (const raw of String(text || '').split(/\r?\n/)) {
-          const line = raw.trim();
-          if (!line || (/^name|customer/i.test(line) && /cash|transfer/i.test(line))) continue;
-          const parts = line.split(/[\t,;]/).map(x => x.trim());
-          const name = parts[0] || '';
-          const cash = parts[1] ? looseNum(parts[1].replace(/[\u20A6#]/g, '')) : 0;
-          const transfer = parts[2] ? looseNum(parts[2].replace(/[\u20A6#]/g, '')) : 0;
-          const matches = customers.filter(c => normName(personName(c)) === normName(name));
-          if (matches.length !== 1 || Number.isNaN(cash) || Number.isNaN(transfer) || cash < 0 || transfer < 0 || (cash + transfer) <= 0) {
-            missed.push(line); continue;
-          }
-          await db.Entry.add({ customer: matches[0].id, kind: 'payment', amount: cash + transfer, cashAmount: cash, transferAmount: transfer, date: todayISO() });
-          done++;
-        }
-        return done + ' payments recorded' + (missed.length ? '. Not recorded (check name or amounts): ' + missed.join(' | ') : '') + '.';
-      },
-    }));
-    viewEl.appendChild(payBulk);
-  }
 }
 
 /** Display text for an entry's item: '3 × Bags of Rice @ 50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
@@ -1334,6 +1272,210 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   return wrap;
 }
 
+// ---------------------------------------------------------------------------
+// Bottle deposit — no tab of its own. The Add Entries toggle reveals it;
+// records live on the customer and in History; Reports fronts the totals.
+// No ID is asked for and no return date is promised: bottles still out
+// after BOTTLE_OVERDUE_DAYS read Overdue.
+// ---------------------------------------------------------------------------
+
+const BOTTLE_OVERDUE_DAYS = 7;
+
+const bottleOutstanding = (r) => Math.max(0, (Number(r.bottlesOut) || 0) - (Number(r.bottlesReturned) || 0));
+const bottleDepositTotal = (r) => (Number(r.depositCash) || 0) + (Number(r.depositTransfer) || 0);
+const bottleRefundTotal = (r) => (Number(r.refundCash) || 0) + (Number(r.refundTransfer) || 0);
+const bottleDepositHeld = (r) => Math.max(0, bottleDepositTotal(r) - bottleRefundTotal(r));
+const bottleSettled = (r) => bottleOutstanding(r) === 0 && bottleDepositHeld(r) === 0
+  && (!r.collateral || r.collateralReturned);
+
+function bottleDaysOut(r, onISO = todayISO()) {
+  const from = String(r.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return 0;
+  const ms = Date.parse(onISO + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z');
+  return Math.max(0, Math.round(ms / 86400000));
+}
+const bottleOverdue = (r, onISO = todayISO()) =>
+  bottleOutstanding(r) > 0 && bottleDaysOut(r, onISO) > BOTTLE_OVERDUE_DAYS;
+
+function bottleReturnLog(r) {
+  try {
+    const log = JSON.parse(r.returnLog || '[]');
+    return Array.isArray(log) ? log : [];
+  } catch (_) { return []; }
+}
+
+/** Bottles owed / deposits held / overdue count as of a date (inclusive),
+ *  using the return log so a past period end reads as it stood then. */
+function bottleTotalsAsOf(records, toISO) {
+  let bottlesOwed = 0, depositsHeld = 0, overdue = 0;
+  for (const r of records) {
+    const date = String(r.date || '').slice(0, 10);
+    if (!date || date > toISO) continue;
+    const log = bottleReturnLog(r).filter((x) => String(x.date || '') <= toISO);
+    const returned = log.length
+      ? log.reduce((s, x) => s + (Number(x.bottles) || 0), 0)
+      : (r.returnedDate && String(r.returnedDate) <= toISO ? (Number(r.bottlesReturned) || 0) : 0);
+    const refunded = log.length
+      ? log.reduce((s, x) => s + (Number(x.cash) || 0) + (Number(x.transfer) || 0), 0)
+      : (r.returnedDate && String(r.returnedDate) <= toISO ? bottleRefundTotal(r) : 0);
+    const owed = Math.max(0, (Number(r.bottlesOut) || 0) - returned);
+    bottlesOwed += owed;
+    depositsHeld += Math.max(0, bottleDepositTotal(r) - refunded);
+    if (owed > 0 && bottleDaysOut(r, toISO) > BOTTLE_OVERDUE_DAYS) overdue += owed;
+  }
+  return { bottlesOwed, depositsHeld, overdue };
+}
+
+/** One deposit record as a card, with its Return / refund action. */
+function bottleDepositCard(record, { customerName = null, onChanged = null } = {}) {
+  const card = el('section', 'sk-detail-notes sk-bottle-card');
+  const out = bottleOutstanding(record);
+  const held = bottleDepositHeld(record);
+  const days = bottleDaysOut(record);
+  const overdue = bottleOverdue(record);
+  const title = el('div', 'sk-detail-notes__label',
+    (customerName ? customerName + ' — ' : '') + 'Bottle deposit'
+    + (record.orderNo != null ? ' · Order #' + record.orderNo : ''));
+  card.appendChild(title);
+  const lines = [
+    record.bottlesOut + ' bottle' + (Number(record.bottlesOut) === 1 ? '' : 's') + ' out'
+      + (Number(record.bottlesReturned) ? ' · ' + record.bottlesReturned + ' returned' : '')
+      + ' · ' + out + ' still out',
+    'Out since ' + formatDateDisplay(record.date) + ' · ' + days + ' day' + (days === 1 ? '' : 's')
+      + (overdue ? ' · Overdue' : ''),
+  ];
+  if (bottleDepositTotal(record) > 0) {
+    lines.push('Deposit held: ' + formatMoney(held)
+      + ' (cash ' + formatMoney(record.depositCash || 0)
+      + ', transfer ' + formatMoney(record.depositTransfer || 0)
+      + (bottleRefundTotal(record) ? ', refunded ' + formatMoney(bottleRefundTotal(record)) : '') + ')');
+  }
+  if (record.collateral) {
+    lines.push('Collateral: ' + record.collateral + (record.collateralReturned ? ' (returned)' : ' (held)'));
+  }
+  if (bottleSettled(record)) lines.push('Settled: bottles back, deposit refunded.');
+  for (const line of lines) {
+    const d = el('div', overdue && line.includes('Overdue') ? 'sk-bottle-overdue' : null, line);
+    card.appendChild(d);
+  }
+  if (bottleSettled(record)) return card;
+
+  const actions = el('div', 'sk-btn-row');
+  const returnBtn = el('button', 'btn', 'Return / refund');
+  returnBtn.type = 'button';
+  const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete');
+  deleteBtn.type = 'button';
+  actions.append(returnBtn, deleteBtn);
+  card.appendChild(actions);
+  deleteBtn.addEventListener('click', async () => {
+    if (!confirm('Delete this bottle deposit record? The order and its entries stay.')) return;
+    await db.BottleDeposit.remove(record.id);
+    if (onChanged) onChanged();
+  });
+
+  let form = null;
+  returnBtn.addEventListener('click', () => {
+    if (form) { form.remove(); form = null; return; }
+    form = document.createElement('form');
+    form.className = 'sk-form sk-bottle-return'; form.noValidate = true;
+    const errorBox = el('div', 'sk-form-errors sk-error-box');
+    errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
+    form.appendChild(errorBox);
+    const mk = (labelText, value, mode = 'decimal') => {
+      const input = document.createElement('input');
+      input.type = 'text'; input.setAttribute('inputmode', mode);
+      input.className = 'sk-input'; input.value = value;
+      const label = document.createElement('label'); label.className = 'sk-form-label';
+      label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+      form.appendChild(label);
+      return input;
+    };
+    const bottlesIn = mk('Bottles returned now', out ? String(out) : '0', 'numeric');
+    const cashIn = mk('Refund cash', '');
+    const transferIn = mk('Refund transfer', '');
+    let collateralIn = null;
+    if (record.collateral && !record.collateralReturned) {
+      const label = document.createElement('label'); label.className = 'sk-form-label sk-bottle-check';
+      collateralIn = document.createElement('input');
+      collateralIn.type = 'checkbox';
+      label.append(collateralIn, document.createTextNode('Collateral returned'));
+      form.appendChild(label);
+    }
+    const btns = el('div', 'sk-btn-row');
+    const saveBtn = el('button', 'btn btn-primary', 'Save Return'); saveBtn.type = 'submit';
+    const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', () => { form.remove(); form = null; });
+    btns.append(saveBtn, cancelBtn);
+    form.appendChild(btns);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const problems = [];
+      const bottles = bottlesIn.value.trim() === '' ? 0 : looseNum(bottlesIn.value.trim());
+      const cash = cashIn.value.trim() === '' ? 0 : looseNum(cashIn.value.trim().replace(/[\u20A6#]/g, ''));
+      const transfer = transferIn.value.trim() === '' ? 0 : looseNum(transferIn.value.trim().replace(/[\u20A6#]/g, ''));
+      if (!Number.isInteger(bottles) || bottles < 0 || bottles > out) {
+        problems.push('Bottles returned must be a whole number from 0 to ' + out + '.');
+      }
+      if (Number.isNaN(cash) || cash < 0 || Number.isNaN(transfer) || transfer < 0) {
+        problems.push('Refund cash and transfer must be numbers, 0 or more.');
+      } else if (cash + transfer > held) {
+        problems.push('Refund is more than the deposit held (' + formatMoney(held) + ').');
+      }
+      const collateralBack = !!(collateralIn && collateralIn.checked);
+      if (!problems.length && bottles === 0 && cash + transfer === 0 && !collateralBack) {
+        problems.push('Enter bottles returned, a refund, or tick collateral returned.');
+      }
+      if (problems.length) {
+        errorBox.innerHTML = '';
+        problems.forEach((p) => errorBox.appendChild(el('div', null, p)));
+        errorBox.style.display = '';
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        const log = bottleReturnLog(record);
+        log.push({ date: todayISO(), bottles, cash, transfer, collateralReturned: collateralBack });
+        await db.BottleDeposit.update(record.id, {
+          bottlesReturned: (Number(record.bottlesReturned) || 0) + bottles,
+          refundCash: (Number(record.refundCash) || 0) + cash,
+          refundTransfer: (Number(record.refundTransfer) || 0) + transfer,
+          returnedDate: todayISO(),
+          collateralReturned: !!(record.collateralReturned || collateralBack),
+          returnLog: JSON.stringify(log),
+        });
+      } catch (err) {
+        saveBtn.disabled = false;
+        errorBox.innerHTML = '';
+        errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
+        errorBox.style.display = '';
+        return;
+      }
+      if (onChanged) onChanged();
+    });
+    card.appendChild(form);
+    bottlesIn.focus();
+  });
+  return card;
+}
+
+/** The customer's bottle deposits: unsettled first, overdue flagged. */
+async function renderBottleSection(customerId, onChanged) {
+  const records = (await db.BottleDeposit.list({ customer: customerId }))
+    .sort((a, b) => (bottleSettled(a) - bottleSettled(b))
+      || String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
+  if (!records.length) return null;
+  const wrap = el('div', 'sk-bottle-section');
+  const owed = records.reduce((s, r) => s + bottleOutstanding(r), 0);
+  const held = records.reduce((s, r) => s + bottleDepositHeld(r), 0);
+  const overdueCount = records.filter((r) => bottleOverdue(r)).length;
+  wrap.appendChild(el('h2', null, 'Bottles'));
+  wrap.appendChild(el('p', 'sk-muted-line',
+    owed + ' bottle' + (owed === 1 ? '' : 's') + ' still out · deposits held ' + formatMoney(held)
+    + (overdueCount ? ' · ' + overdueCount + ' overdue' : '')));
+  for (const r of records) wrap.appendChild(bottleDepositCard(r, { onChanged }));
+  return wrap;
+}
+
 /**
  * The invoice form. Editing is goods only (Phase 36, strict separation): a
  * payment stamped on an order is displayed on the order card but is never
@@ -1570,6 +1712,76 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     paidCashInput.paidParts = paidParts;
   }
 
+  // Bottle deposit: a toggle, no tab. The section appears only when on.
+  // Bottles out, deposit cash / transfer, collateral. No ID, no promised date.
+  let bottleToggle = null, bottleSection = null;
+  let bottleOutInput = null, bottleCashInput = null, bottleTransferInput = null, bottleCollateralInput = null;
+  if (!editing) {
+    const toggleRow = el('div', 'sk-toggle-row');
+    const toggleLabel = el('span', 'sk-toggle-label', 'Bottle deposit');
+    bottleToggle = el('button', 'sk-toggle');
+    bottleToggle.type = 'button';
+    bottleToggle.setAttribute('role', 'switch');
+    bottleToggle.setAttribute('aria-checked', 'false');
+    bottleToggle.setAttribute('aria-label', 'Bottle deposit');
+    bottleToggle.appendChild(el('span', 'sk-toggle-knob'));
+    toggleRow.append(toggleLabel, bottleToggle);
+    form.appendChild(toggleRow);
+
+    bottleSection = el('section', 'sk-bottle-entry');
+    bottleSection.style.display = 'none';
+    bottleSection.appendChild(el('p', 'sk-muted-line',
+      'Bottles going out with this order, and what they left for them. '
+      + 'Still out after ' + BOTTLE_OVERDUE_DAYS + ' days reads Overdue.'));
+    const mkBottle = (labelText, mode, placeholder) => {
+      const input = document.createElement('input');
+      input.type = 'text'; input.setAttribute('inputmode', mode);
+      input.className = 'sk-input'; input.placeholder = placeholder;
+      const label = document.createElement('label'); label.className = 'sk-form-label';
+      label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+      bottleSection.appendChild(label);
+      return input;
+    };
+    bottleOutInput = mkBottle('Bottles out', 'numeric', 'e.g. 12');
+    bottleCashInput = mkBottle('Deposit cash', 'decimal', '');
+    bottleTransferInput = mkBottle('Deposit transfer', 'decimal', '');
+    bottleCollateralInput = mkBottle('Collateral', 'text', 'What they left with you, if anything');
+    form.appendChild(bottleSection);
+
+    bottleToggle.addEventListener('click', () => {
+      const on = bottleToggle.getAttribute('aria-checked') !== 'true';
+      bottleToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      bottleToggle.classList.toggle('sk-toggle--on', on);
+      bottleSection.style.display = on ? '' : 'none';
+      if (on) bottleOutInput.focus();
+    });
+    bottleToggle.bottleOn = () => bottleToggle.getAttribute('aria-checked') === 'true';
+    bottleToggle.bottleProblem = () => {
+      if (!bottleToggle.bottleOn()) return null;
+      const bottles = bottleOutInput.value.trim() === '' ? NaN : looseNum(bottleOutInput.value.trim());
+      if (!Number.isInteger(bottles) || bottles <= 0) return 'Bottle deposit: bottles out must be a whole number above 0.';
+      for (const [input, label] of [[bottleCashInput, 'deposit cash'], [bottleTransferInput, 'deposit transfer']]) {
+        const raw = input.value.trim();
+        if (raw === '') continue;
+        const n = looseNum(raw.replace(/[\u20A6#]/g, ''));
+        if (Number.isNaN(n) || n < 0) return 'Bottle deposit: ' + label + ' must be a number, 0 or more.';
+      }
+      return null;
+    };
+    bottleToggle.bottleData = () => ({
+      bottlesOut: looseNum(bottleOutInput.value.trim()),
+      depositCash: bottleCashInput.value.trim() === '' ? 0 : looseNum(bottleCashInput.value.trim().replace(/[\u20A6#]/g, '')),
+      depositTransfer: bottleTransferInput.value.trim() === '' ? 0 : looseNum(bottleTransferInput.value.trim().replace(/[\u20A6#]/g, '')),
+      collateral: bottleCollateralInput.value.trim() || null,
+    });
+    bottleToggle.bottleClear = () => {
+      bottleToggle.setAttribute('aria-checked', 'false');
+      bottleToggle.classList.remove('sk-toggle--on');
+      bottleSection.style.display = 'none';
+      for (const i of [bottleOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput]) i.value = '';
+    };
+  }
+
   const summary = el('div', 'sk-batch-summary');
   const goodsEl = el('span', 'money');
   const goodsLine = el('div', null, 'Total for goods: ');
@@ -1613,6 +1825,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       : todayISO();
     if (customerPicker && !editing) customerPicker.value = '';
     if (paidCashInput) { paidCashInput.value = ''; paidTransferInput.value = ''; paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney(0); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
+    if (bottleToggle) bottleToggle.bottleClear();
     showErrors([]);
     updateSummary();
   });
@@ -1634,7 +1847,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     goodsEl.textContent = formatMoney(goods);
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : ''].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + [bottleOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput].map(i => i.value).join('~') : ''].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -1706,6 +1919,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       if (pp) problems.push(pp);
       else { const parts = paidCashInput.paidParts(); paidCash = parts.cash; paidTransfer = parts.transfer; paidNow = paidCash + paidTransfer; }
     }
+    if (bottleToggle) { const bp = bottleToggle.bottleProblem(); if (bp) problems.push(bp); }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
@@ -1725,6 +1939,13 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       }
       if (!editing && paidNow > 0) {
         await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+      }
+      if (!editing && bottleToggle && bottleToggle.bottleOn()) {
+        await db.BottleDeposit.add({ customer: targetCustomerId, date,
+          ...bottleToggle.bottleData(),
+          bottlesReturned: 0, refundCash: 0, refundTransfer: 0,
+          returnedDate: null, collateralReturned: false, returnLog: '[]',
+          orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (editing) {
         const keptIds = new Set(completed.map(c => c.entryId).filter(id => id != null));
@@ -1802,9 +2023,9 @@ async function renderStockView(params = {}) {
   const bulkBtn = el('button', 'btn btn-primary', 'Bulk Stock Entry');
   const addBtn = el('button', 'btn', 'Add One Item');
   const closeForms = () => { if (formEl) formEl.remove(); formEl = null; bulkBtn.textContent = 'Bulk Stock Entry'; addBtn.textContent = 'Add One Item'; };
-  const openForm = (record) => {
+  const openForm = async (record) => {
     closeForms();
-    formEl = makeStockForm({
+    formEl = await makeStockForm({
       record: record || null,
       onCancel: closeForms,
       onSaved: () => navigate('stock'),
@@ -1907,7 +2128,30 @@ async function renderStockView(params = {}) {
   }
 }
 
-function makeStockForm({ record = null, onCancel, onSaved }) {
+
+/** A labelled on/off switch row. Returns the row and its state controls. */
+function makeToggleRow(labelText, initialOn = false, onChange = null) {
+  let on = !!initialOn;
+  const row = el('div', 'sk-toggle-row');
+  row.appendChild(el('span', 'sk-toggle-label', labelText));
+  const button = el('button', 'sk-toggle' + (on ? ' sk-toggle--on' : ''));
+  button.type = 'button';
+  button.setAttribute('role', 'switch');
+  button.setAttribute('aria-checked', String(on));
+  button.setAttribute('aria-label', labelText);
+  button.appendChild(el('span', 'sk-toggle-knob'));
+  const setOn = (v, fire = true) => {
+    on = !!v;
+    button.classList.toggle('sk-toggle--on', on);
+    button.setAttribute('aria-checked', String(on));
+    if (fire && onChange) onChange(on);
+  };
+  button.addEventListener('click', () => setOn(!on));
+  row.appendChild(button);
+  return { row, button, isOn: () => on, setOn };
+}
+
+async function makeStockForm({ record = null, onCancel, onSaved }) {
   const editing = record != null;
   const form = document.createElement('form');
   form.className = 'sk-form';
@@ -1933,9 +2177,33 @@ function makeStockForm({ record = null, onCancel, onSaved }) {
     return input;
   };
   addField('date', 'Date', 'date').value = editing ? record.date : todayISO();
-  addField('item', 'Item').value = editing ? record.item : '';
+  // Item names are locked to the Owner goods list: choose, never type, so
+  // stock can never mismatch the catalogue by a spelling edit.
+  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const itemLabel = el('label', 'sk-form-label');
+  itemLabel.appendChild(document.createTextNode('Item'));
+  const itemSelect = document.createElement('select');
+  itemSelect.className = 'sk-input';
+  const names = goods.map(g => g.name);
+  if (editing && record.item && !names.includes(record.item)) names.unshift(record.item);
+  itemSelect.appendChild(new Option(names.length ? 'Choose a good' : 'No goods yet', ''));
+  for (const name of names) itemSelect.appendChild(new Option(name, name));
+  itemSelect.value = editing ? record.item : '';
+  itemLabel.appendChild(itemSelect);
+  form.appendChild(itemLabel);
+  fields.item = itemSelect;
+  if (!goods.length && !editing) form.appendChild(el('p', 'sk-muted-line', 'No goods yet. Owner adds goods and prices first, then they appear here.'));
   addField('morningStock', 'Morning Stock', 'text', 'decimal').value = editing ? String(record.morningStock) : '';
+  // Brought in is rare: hidden behind Restock today, morning/evening only
+  // by default. Editing a record that has it starts with the toggle on.
+  const restock = makeToggleRow('Restock today', editing && Number(record.additions) > 0, (on) => {
+    fields.additions.closest('label').style.display = on ? '' : 'none';
+    if (!on) fields.additions.value = '';
+    refresh();
+  });
+  form.appendChild(restock.row);
   addField('additions', 'Brought in (new stock today)', 'text', 'decimal').value = editing && record.additions ? String(record.additions) : '';
+  fields.additions.closest('label').style.display = restock.isOn() ? '' : 'none';
   addField('eveningStock', 'Evening Stock', 'text', 'decimal').value = editing && record.eveningStock != null ? String(record.eveningStock) : '';
   addField('unitPrice', 'Unit Price', 'text', 'decimal').value = editing && record.unitPrice != null ? String(record.unitPrice) : '';
   addField('notes', 'Notes').value = editing ? (record.notes || '') : '';
@@ -1965,7 +2233,7 @@ function makeStockForm({ record = null, onCancel, onSaved }) {
     soldLine.textContent = 'Sold: ' + (c.sold == null ? '— (enter morning and evening stock)' : c.sold);
     salesLine.textContent = 'Sales: ' + (c.sales == null ? '— (enter unit price)' : formatMoney(c.sales));
     checkLine.textContent = (c.sold != null && c.sold < 0)
-      ? '⚠ Evening stock is more than morning + brought in. Check the counts or add what was brought in.'
+      ? '⚠ Evening stock is more than morning. Check the counts, or turn on Restock today if new stock arrived.'
       : (c.sold != null && c.sales != null ? 'Balanced ✓' : '');
   }
   for (const input of Object.values(fields)) input.addEventListener('input', refresh);
@@ -1973,7 +2241,7 @@ function makeStockForm({ record = null, onCancel, onSaved }) {
   // good. Cost price is never read here: workers see stock and sales only.
   let priceTouched = editing && record.unitPrice != null;
   fields.unitPrice.addEventListener('input', () => { priceTouched = true; });
-  fields.item.addEventListener('input', async () => {
+  fields.item.addEventListener('change', async () => {
     if (priceTouched) return;
     const name = fields.item.value.trim().toLowerCase();
     if (!name) return;
@@ -2000,7 +2268,7 @@ function makeStockForm({ record = null, onCancel, onSaved }) {
     e.preventDefault();
     const problems = [];
     const item = fields.item.value.trim();
-    if (!item) problems.push('Give the item a name.');
+    if (!item) problems.push('Choose a good from the Owner list.');
     const values = {};
     for (const key of ['morningStock', 'additions', 'eveningStock', 'unitPrice']) {
       const v = numOrNull(fields[key]);
@@ -2010,7 +2278,7 @@ function makeStockForm({ record = null, onCancel, onSaved }) {
     if (values.morningStock == null) problems.push('Morning stock is required.');
     if (values.eveningStock != null && values.unitPrice == null) problems.push('Unit price is required so sales can be calculated.');
     const c = computed();
-    if (c.sold != null && c.sold < 0) problems.push('Evening stock is more than morning + additions. Check the counts or add the additions.');
+    if (c.sold != null && c.sold < 0) problems.push('Evening stock is more than morning. Check the counts, or turn on Restock today if new stock arrived.');
     if (problems.length) {
       errorBox.innerHTML = '';
       problems.forEach(p => errorBox.appendChild(el('div', null, p)));
@@ -2589,60 +2857,10 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
 
 const normName = (x) => String(x || '').trim().toLowerCase();
 
-/** Parse pasted stock: one per line,
- *  "Name, morning, additions, evening, price" — trailing columns optional. */
-function parseStockPaste(text) {
-  const rows = [], bad = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (/^(name|item|good)\b/i.test(line) && /morning|stock/i.test(line)) continue;
-    const parts = line.split(/[\t,;]/).map(s => s.trim());
-    let name = '', nums = [];
-    if (parts.length >= 2) {
-      name = parts[0];
-      nums = parts.slice(1).map(s => s === '' ? null : looseNum(s.replace(/[\u20A6#]/g, '')));
-    } else {
-      const m = line.match(/^(.*?)\s+([\d.,\s]+)$/);
-      if (m) { name = m[1].trim(); nums = m[2].trim().split(/\s+/).map(s => looseNum(s)); }
-    }
-    if (!name || !nums.length || nums.some(n => n != null && (Number.isNaN(n) || n < 0))) { bad.push(line); continue; }
-    rows.push({ item: name, morningStock: nums[0] ?? null, additions: nums[1] ?? null,
-      eveningStock: nums[2] ?? null, unitPrice: nums[3] ?? null });
-  }
-  return { rows, bad };
-}
-
-function pasteBox({ label, placeholder, buttonText, onApply }) {
-  const wrap = el('div');
-  wrap.appendChild(el('p', 'sk-muted-line', label));
-  const area = document.createElement('textarea');
-  area.className = 'sk-input';
-  area.rows = 6;
-  area.placeholder = placeholder;
-  area.setAttribute('aria-label', label);
-  wrap.appendChild(area);
-  const row = el('div', 'sk-btn-row');
-  const applyBtn = el('button', 'btn', buttonText); applyBtn.type = 'button';
-  const fileLabel = el('label', 'btn', 'Import file');
-  fileLabel.style.cursor = 'pointer';
-  const file = document.createElement('input');
-  file.type = 'file'; file.accept = '.csv,.txt,text/csv,text/plain'; file.style.display = 'none';
-  file.addEventListener('change', async () => {
-    const f = file.files && file.files[0];
-    if (f) area.value = await f.text();
-  });
-  fileLabel.appendChild(file);
-  const msg = el('div', 'sk-muted-line');
-  applyBtn.addEventListener('click', async () => { msg.textContent = await onApply(area.value) || ''; });
-  row.append(applyBtn, fileLabel);
-  wrap.append(row, msg);
-  return wrap;
-}
 
 /** Bulk stock table: every good on one screen for one date. Morning carries
  *  from the last evening count; price from the goods list; sold and sales
- *  calculate themselves. Paste fills the table; Save writes every row. */
+ *  calculate themselves. Names locked from Owner; Save writes every row. */
 async function makeBulkStockForm({ onCancel, onSaved }) {
   const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const allStock = await db.StockDay.list();
@@ -2659,7 +2877,9 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
   dateIn.value = todayISO();
   dateLabel.appendChild(dateIn);
   form.appendChild(dateLabel);
-  form.appendChild(el('p', 'sk-muted-line', 'Fill morning and evening for every good, then Save All. Brought in is new stock that arrived during the day. Selling prices come from Goods. Sold and sales calculate themselves. Leave a row empty to skip it.'));
+  form.appendChild(el('p', 'sk-muted-line', 'Fill morning and evening for every good, then Save All. Item names and selling prices come locked from Owner. Sold and sales calculate themselves. Leave a row empty to skip it.'));
+  const restock = makeToggleRow('Restock today', false, () => applyRestock());
+  form.appendChild(restock.row);
 
   const scroll = el('div', 'sk-bulk-scroll');
   const table = document.createElement('table');
@@ -2667,7 +2887,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
   const thead = document.createElement('thead');
   const hrow = document.createElement('tr');
   for (const h of ['Item', 'Morning', 'Brought in', 'Evening', 'Sold', 'Sales']) {
-    const th = el('th', null, h);
+    const th = el('th', h === 'Brought in' ? 'sk-restock-col' : null, h);
     hrow.appendChild(th);
   }
   thead.appendChild(hrow);
@@ -2716,28 +2936,32 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     totalsLine.textContent = 'Totals — Sold: ' + tSold + ' · Sales: ' + formatMoney(tSales);
   }
 
+  function applyRestock() {
+    const on = restock.isOn();
+    table.classList.toggle('sk-no-restock', !on);
+    for (const c of form.querySelectorAll('.sk-restock-col')) c.style.display = on ? '' : 'none';
+  }
+
   function addRow({ item = '', record = null, morning = null, price = null } = {}) {
     const tr = document.createElement('tr');
-    const itemIn = document.createElement('input');
-    itemIn.type = 'text'; itemIn.className = 'sk-input';
-    itemIn.style.cssText = 'min-height:42px;padding:8px 6px;width:150px;font-weight:600';
-    itemIn.value = record ? record.item : item;
-    itemIn.setAttribute('aria-label', 'Item');
+    // Names locked read-only from Owner: no typing, no mismatch.
+    const itemName = record ? record.item : item;
+    const nameEl = el('div', 'sk-stock-name', itemName);
     const cataloguePrice = () => {
-      const g = goods.find(x => normName(x.name) === normName(itemIn.value));
+      const g = goods.find(x => normName(x.name) === normName(itemName));
       return g ? Number(g.sellingPrice) : null;
     };
     const priceLine = el('div', 'sk-bulk-price');
     const itemWrap = el('div', 'sk-bulk-item');
-    itemWrap.append(itemIn, priceLine);
+    itemWrap.append(nameEl, priceLine);
     const r = {
-      tr, recordId: record ? record.id : null, item: itemIn, priceLine,
+      tr, recordId: record ? record.id : null, itemName, priceLine,
       morning: numIn(record ? record.morningStock : morning, 72),
       additions: numIn(record && record.additions ? record.additions : null, 72),
       evening: numIn(record ? record.eveningStock : null, 72),
       // Selling price is fetched from the Goods catalogue, never typed here.
       // An existing record keeps its saved price only if the good has left
-      // the catalogue; a pasted price is used the same way, as a fallback.
+      // the catalogue.
       priceValue: cataloguePrice() ?? (record && record.unitPrice != null ? Number(record.unitPrice) : price),
       soldCell: el('span', 'sk-bulk-figure', '—'), salesCell: el('span', 'sk-bulk-figure', '—'),
       computed: null,
@@ -2745,21 +2969,23 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     const paintPrice = () => {
       const fromCatalogue = cataloguePrice();
       if (fromCatalogue != null) r.priceValue = fromCatalogue;
-      const good = goods.find(x => normName(x.name) === normName(itemIn.value));
+      const good = goods.find(x => normName(x.name) === normName(itemName));
       const eveningNow = r.evening && r.evening.value.trim() !== '' ? looseNum(r.evening.value) : null;
       const flag = eveningNow != null && !Number.isNaN(eveningNow)
         ? stockStatus(eveningNow, lowBenchmark(good)) : null;
       priceLine.textContent = (r.priceValue != null && !Number.isNaN(Number(r.priceValue))
         ? formatMoney(Number(r.priceValue)) + ' each'
-        : (itemIn.value.trim() ? 'No selling price in Owner goods' : ''))
+        : 'No selling price in Owner goods')
         + (flag && flag.key !== 'available' ? ' · ' + flag.label : '');
       priceLine.className = 'sk-bulk-price' + (flag ? ' sk-bulk-price--' + flag.key : '');
     };
     r.paintPrice = paintPrice;
-    tr.append(cell(itemWrap), cell(r.morning), cell(r.additions), cell(r.evening), cell(r.soldCell), cell(r.salesCell));
+    const additionsCell = cell(r.additions);
+    additionsCell.className = 'sk-restock-col';
+    tr.append(cell(itemWrap), cell(r.morning), additionsCell, cell(r.evening), cell(r.soldCell), cell(r.salesCell));
     tbody.appendChild(tr);
     rows.push(r);
-    for (const input of [r.item, r.morning, r.additions, r.evening]) {
+    for (const input of [r.morning, r.additions, r.evening]) {
       input.addEventListener('input', () => { paintPrice(); refreshRow(r); });
     }
     paintPrice();
@@ -2788,42 +3014,19 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     for (const s of thatDay) {
       if (!seen.has(normName(s.item))) addRow({ record: s });
     }
-    if (!rows.length) addRow({});
-    addRow({}); // one blank row for a good not on the list yet
+    if (!rows.length) {
+      const tr = document.createElement('tr');
+      const td = el('td', 'sk-muted-line', 'No goods yet. Owner adds goods and prices first, then stock names appear here locked.');
+      td.colSpan = 6;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    }
+    if (thatDay.some(s2 => Number(s2.additions) > 0)) restock.setOn(true, false);
+    applyRestock();
   }
   buildRows();
   dateIn.addEventListener('change', buildRows);
 
-  const addRowBtn = el('button', 'btn', 'Add Row'); addRowBtn.type = 'button';
-  addRowBtn.addEventListener('click', () => addRow({}));
-  form.appendChild(addRowBtn);
-
-  const bulk = el('details');
-  bulk.style.cssText = 'margin:14px 0';
-  const sum = el('summary', null, 'Paste or import stock rows');
-  sum.style.cssText = 'cursor:pointer;font-weight:700;padding:8px 2px';
-  bulk.appendChild(sum);
-  bulk.appendChild(pasteBox({
-    label: 'One good per line: name, morning, brought in, evening. Selling price comes from the Owner goods list. It fills the table above; check, then Save All.',
-    placeholder: 'Rice 50kg, 40, 10, 38\nBeans, 60, 0, 55',
-    buttonText: 'Fill table',
-    onApply: async (text) => {
-      const { rows: parsed, bad } = parseStockPaste(text);
-      if (!parsed.length) return 'Nothing recognised. Use one line per good: name, morning, brought in, evening.';
-      for (const p of parsed) {
-        let r = rows.find(x => normName(x.item.value) === normName(p.item));
-        if (!r) r = addRow({ item: p.item });
-        if (p.morningStock != null) r.morning.value = String(p.morningStock);
-        if (p.additions != null) r.additions.value = String(p.additions);
-        if (p.eveningStock != null) r.evening.value = String(p.eveningStock);
-        if (p.unitPrice != null && r.priceValue == null) r.priceValue = Number(p.unitPrice);
-        r.paintPrice();
-        refreshRow(r);
-      }
-      return parsed.length + ' rows filled' + (bad.length ? '. Skipped: ' + bad.join(' | ') : '') + '. Check the table, then Save All.';
-    },
-  }));
-  form.appendChild(bulk);
 
   const btns = el('div', 'sk-btn-row');
   const saveBtn = el('button', 'btn btn-primary', 'Save All Stock'); saveBtn.type = 'submit';
@@ -2832,7 +3035,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
   btns.append(saveBtn, cancelBtn);
   form.appendChild(btns);
 
-  const snap = () => dateIn.value + '|' + rows.map(r => [r.item.value, r.morning.value, r.additions.value, r.evening.value].join(',')).join('|');
+  const snap = () => dateIn.value + '|' + rows.map(r => [r.itemName, r.morning.value, r.additions.value, r.evening.value].join(',')).join('|');
   let clean = snap();
   registerDirtyCheck(() => form.isConnected && snap() !== clean);
 
@@ -2842,7 +3045,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     const problems = [];
     const toSave = [];
     for (const r of rows) {
-      const item = r.item.value.trim();
+      const item = r.itemName;
       const c = r.computed || {};
       const touched = [r.morning, r.additions, r.evening].some(i => i.value.trim() !== '');
       if (!item && !touched) continue;
@@ -2851,7 +3054,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
       if (c.morning == null || Number.isNaN(c.morning) || c.morning < 0) { problems.push(item + ': morning stock is required.'); continue; }
       if ([c.additions, c.evening, c.price].some(v => v != null && (Number.isNaN(v) || v < 0))) { problems.push(item + ': counts must be numbers, 0 or more.'); continue; }
       if (c.evening != null && c.price == null) { problems.push(item + ': no selling price in the Owner goods list, so sales cannot be calculated. Add it in Owner first.'); continue; }
-      if (c.sold != null && c.sold < 0) { problems.push(item + ': evening is more than morning + brought in.'); continue; }
+      if (c.sold != null && c.sold < 0) { problems.push(item + ': evening is more than morning. Check the counts, or turn on Restock today if new stock arrived.'); continue; }
       toSave.push({ r, data: {
         date, item, morningStock: c.morning, additions: c.additions || 0, eveningStock: c.evening,
         sold: c.sold, unitPrice: c.price, salesAmount: c.sales,
@@ -3229,7 +3432,7 @@ function historyDateOf(e) {
  * total for goods); ungrouped credits stay single; every payment is its own row.
  */
 async function historyRows(from, to) {
-  const [all, customers] = await Promise.all([db.Entry.list(), db.Customer.list()]);
+  const [all, customers, deposits] = await Promise.all([db.Entry.list(), db.Customer.list(), db.BottleDeposit.list()]);
   const nameById = new Map(customers.map((c) => [c.id, personName(c)]));
   const inRange = all
     .map((e) => ({ e, date: historyDateOf(e) }))
@@ -3264,6 +3467,34 @@ async function historyRows(from, to) {
       amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
       details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', '),
     });
+  }
+  // Bottle deposits ride along: out on the order date, returns on theirs.
+  for (const d of deposits) {
+    const name = nameById.get(d.customer) || 'Unknown customer';
+    const date = String(d.date || '').slice(0, 10);
+    if (date && date >= from && date <= to) {
+      const overdue = bottleOverdue(d);
+      rows.push({ type: 'bottle', date, id: d.id, customer: d.customer, name,
+        amount: bottleDepositTotal(d),
+        label: 'Bottle deposit — ' + name,
+        details: d.bottlesOut + ' bottles out'
+          + (bottleDepositTotal(d) ? ', deposit ' + formatMoney(bottleDepositTotal(d)) : '')
+          + (d.collateral ? ', collateral: ' + d.collateral : '')
+          + ' · ' + bottleOutstanding(d) + ' still out' + (overdue ? ' · Overdue' : ''),
+        overdue });
+    }
+    for (const x of bottleReturnLog(d)) {
+      const rdate = String(x.date || '').slice(0, 10);
+      if (!rdate || rdate < from || rdate > to) continue;
+      const refund = (Number(x.cash) || 0) + (Number(x.transfer) || 0);
+      rows.push({ type: 'bottle-return', date: rdate, id: d.id, customer: d.customer, name,
+        amount: refund,
+        label: 'Bottles returned — ' + name,
+        details: (Number(x.bottles) || 0) + ' bottles returned'
+          + (refund ? ', refund ' + formatMoney(refund) : '')
+          + (x.collateralReturned ? ', collateral returned' : ''),
+        overdue: false });
+    }
   }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   return { rows, credit, paid };
@@ -3373,10 +3604,12 @@ async function renderHistoryView() {
       card.style.cursor = 'pointer';
       card.setAttribute('role', 'button');
       card.tabIndex = 0;
-      const label = (r.type === 'payment' ? 'Payment' : 'Order') + ' — ' + r.name;
+      const label = r.label || ((r.type === 'payment' ? 'Payment' : 'Order') + ' — ' + r.name);
       card.appendChild(el('div', 'balance-card__name', label));
       const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(r.amount)); card.appendChild(amt);
-      card.appendChild(el('div', 'balance-card__sub', formatDateDisplay(r.date)));
+      card.appendChild(el('div', 'balance-card__sub', formatDateDisplay(r.date)
+        + (r.details && r.type.startsWith('bottle') ? ' · ' + r.details : '')));
+      if (r.overdue) card.classList.add('sk-bottle-overdue-card');
       const open = () => navigate('customer', { customerId: r.customer });
       card.addEventListener('click', open);
       card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
@@ -3464,7 +3697,8 @@ async function periodSummary(from, to) {
     const adv = Math.max(0, -bal), prev = Math.max(0, -(before.get(id) || 0));
     if (adv > prev) advances += adv - prev;
   }
-  return { rows, credit, paid, change: outAfter - outBefore, advances, outAfter };
+  const bottles = bottleTotalsAsOf(await db.BottleDeposit.list(), to);
+  return { rows, credit, paid, change: outAfter - outBefore, advances, outAfter, bottles };
 }
 
 const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
@@ -3473,6 +3707,23 @@ async function renderReportsView() {
   const reportsHeader = viewHeader('Reports', () => nav.backTo('home'), '← Home');
   reportsHeader.classList.add('sk-no-print');
   viewEl.appendChild(reportsHeader);
+
+  // Front of Reports: bottles owed and deposits held beside money owed.
+  {
+    const customers = await db.Customer.list();
+    const enriched = [];
+    for (const c of customers) enriched.push(await db.Customer.withComputed(c));
+    const moneyOwed = totalsFromEnriched(enriched).outstanding;
+    const bottlesNow = bottleTotalsAsOf(await db.BottleDeposit.list(), todayISO());
+    const front = statStrip([
+      { label: 'Money owed', value: formatMoney(moneyOwed), valueFirst: true },
+      { label: 'Bottles owed', value: String(bottlesNow.bottlesOwed)
+          + (bottlesNow.overdue ? ' (' + bottlesNow.overdue + ' overdue)' : ''), valueFirst: true },
+      { label: 'Deposits held', value: formatMoney(bottlesNow.depositsHeld), valueFirst: true },
+    ]);
+    front.classList.add('sk-no-print', 'sk-reports-front');
+    viewEl.appendChild(front);
+  }
 
   // --- Period summary: needs no customer ---
   let period = 'day';
@@ -3554,6 +3805,9 @@ async function renderReportsView() {
       ['Payments received', formatMoney(s.paid)],
       ['Change in total outstanding', signedMoney(s.change)],
       ['Advances given', formatMoney(s.advances)],
+      ['Bottles owed at period end', String(s.bottles.bottlesOwed)
+        + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')],
+      ['Deposits held at period end', formatMoney(s.bottles.depositsHeld)],
     ], { numeric: [1] });
     tbl.classList.add('sk-report-summary-table');
     summaryHolder.innerHTML = '';
@@ -3561,7 +3815,9 @@ async function renderReportsView() {
       ['Period', periodText],
       ['Entries', String(s.rows.length)],
       ['Date', formatDateDisplay(todayISO())],
-    ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)]])]));
+    ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)],
+        ['Bottles owed', String(s.bottles.bottlesOwed)],
+        ['Deposits held', formatMoney(s.bottles.depositsHeld)]])]));
   }
   dateInput.addEventListener('change', paintSummary);
   summaryPrintBtn.addEventListener('click', () => {
