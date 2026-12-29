@@ -68,9 +68,9 @@ async function goHome() {
 
 const custId = await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '0803 000 0000' });
 // Old deposit, 10 days out: overdue (no promised date was ever stored).
-await db.BottleDeposit.add({ customer: custId, date: daysAgo(10), bottlesOut: 6,
+await db.BottleDeposit.add({ customer: custId, date: daysAgo(10), bottlesOut: 6, cratesOut: 3,
   depositCash: 3000, depositTransfer: 0, collateral: 'blue crate',
-  bottlesReturned: 0, refundCash: 0, refundTransfer: 0, returnedDate: null,
+  bottlesReturned: 0, cratesReturned: 0, refundCash: 0, refundTransfer: 0, returnedDate: null,
   collateralReturned: false, returnLog: '[]', orderId: null, orderNo: null });
 
 await import('../app.js');
@@ -86,8 +86,9 @@ click(row.querySelector('div'));
 await until(() => row.querySelector('.sk-row-open'), 'row expansion');
 click(row.querySelector('.sk-row-open'));
 await until(() => btnByText('Add Entries'), 'customer detail');
-report('customer shows bottles still out + overdue',
-  view.textContent.includes('Bottles') && view.textContent.includes('6 still out')
+report('customer shows bottles and crates still out + overdue',
+  view.textContent.includes('Bottles and crates') && view.textContent.includes('6 bottles still out')
+  && view.textContent.includes('3 crates still out')
   && view.textContent.includes('Overdue') && view.textContent.includes('Deposit held: ₦3,000')
   && view.textContent.includes('Collateral: blue crate (held)'));
 
@@ -96,22 +97,22 @@ click(btnByText('Return / refund'));
 await until(() => view.querySelector('form.sk-bottle-return'), 'return form');
 let form = view.querySelector('form.sk-bottle-return');
 let ins = $$('input', form);
-type(ins[0], '2'); type(ins[1], '1000'); type(ins[2], '');
-ins[3].checked = true;
+type(ins[0], '2'); type(ins[1], '1'); type(ins[2], '1000'); type(ins[3], '');
+ins[4].checked = true;
 submitForm(form);
 await until(async () => (await db.BottleDeposit.list())[0].bottlesReturned === 2, 'partial return saved');
 let dep = (await db.BottleDeposit.list())[0];
 report('partial return + refund + collateral recorded',
-  dep.refundCash === 1000 && dep.collateralReturned === true
+  dep.refundCash === 1000 && dep.cratesReturned === 1 && dep.collateralReturned === true
   && JSON.parse(dep.returnLog).length === 1, JSON.stringify(dep));
-await until(() => view.textContent.includes('4 still out'), 'customer rerendered');
+await until(() => view.textContent.includes('4 bottles still out') && view.textContent.includes('2 crates still out'), 'customer rerendered');
 report('deposit held drops by refund', view.textContent.includes('Deposit held: ₦2,000'));
 
 // Add Entries: toggle off hides section, on reveals it. No ID, no date promised.
 click(btnByText('Add Entries'));
 await until(() => view.querySelector('form.sk-form'), 'add entries form');
 form = view.querySelector('form.sk-form');
-const toggle = form.querySelector('[role="switch"]');
+const toggle = form.querySelector('[role="switch"][aria-label="Bottle deposit"]');
 const section = form.querySelector('.sk-bottle-entry');
 report('bottle toggle present, section hidden while off',
   !!toggle && toggle.getAttribute('aria-checked') === 'false' && section.style.display === 'none');
@@ -120,20 +121,20 @@ await sleep(50);
 report('section appears only when toggle on',
   toggle.getAttribute('aria-checked') === 'true' && section.style.display !== 'none');
 const labels = $$('label', section).map(l => l.childNodes[0].textContent);
-report('boxes are bottles out, deposit cash/transfer, collateral',
-  JSON.stringify(labels) === JSON.stringify(['Bottles out', 'Deposit cash', 'Deposit transfer', 'Collateral']),
+report('boxes are bottles out, crates out, deposit cash/transfer, collateral',
+  JSON.stringify(labels) === JSON.stringify(['Bottles out', 'Crates out', 'Deposit cash', 'Deposit transfer', 'Collateral']),
   labels.join('|'));
 report('no ID or promised-date field', !/ID|promis|return date/i.test(section.textContent));
 const batchIns = $$('.sk-batch-row input', form);
 type(batchIns[0], 'Heineken crate'); type(batchIns[1], '2'); type(batchIns[2], '18500');
 const bottleIns = $$('input', section);
-type(bottleIns[0], '12'); type(bottleIns[1], '2000'); type(bottleIns[2], '3000');
-type(bottleIns[3], 'red crate');
+type(bottleIns[0], '12'); type(bottleIns[1], '2'); type(bottleIns[2], '2000'); type(bottleIns[3], '3000');
+type(bottleIns[4], 'red crate');
 submitForm(form);
 await until(async () => (await db.BottleDeposit.list()).length === 2, 'new deposit saved');
 dep = (await db.BottleDeposit.list()).find(d => d.bottlesOut === 12);
 report('deposit saved with order, cash+transfer+collateral',
-  dep.depositCash === 2000 && dep.depositTransfer === 3000 && dep.collateral === 'red crate'
+  dep.cratesOut === 2 && dep.depositCash === 2000 && dep.depositTransfer === 3000 && dep.collateral === 'red crate'
   && dep.orderNo != null, JSON.stringify(dep));
 report('goods entry saved as usual', (await db.Entry.list()).some(e => e.kind === 'credit' && e.amount === 37000));
 
@@ -145,22 +146,24 @@ const front = view.querySelector('.sk-reports-front').textContent.replace(/\s+/g
 report('reports front money/bottles/deposits side by side',
   front.includes('Money owed') && front.includes('₦37,000')
   && front.includes('Bottles owed') && front.includes('16 (4 overdue)')
+  && front.includes('Crates owed') && front.includes('4 (2 overdue)')
   && front.includes('Deposits held') && front.includes('₦7,000'), front);
 await until(() => view.textContent.includes('Bottles owed at period end'), 'period summary bottles');
-report('period summary carries bottles + deposits held',
-  view.textContent.includes('Deposits held at period end'));
+report('period summary carries bottles, crates + deposits held',
+  view.textContent.includes('Crates owed at period end')
+  && view.textContent.includes('Deposits held at period end'));
 
 // History: today shows deposit + return; 10 days ago shows overdue record.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="history"]'));
 await until(() => view.textContent.includes('Bottle deposit — Adaeze Obi'), 'history today');
 report('history shows deposit out and return today',
-  view.textContent.includes('12 bottles out') && view.textContent.includes('Bottles returned — Adaeze Obi'));
+  view.textContent.includes('12 bottles out, 2 crates out') && view.textContent.includes('Bottles/crates returned — Adaeze Obi') && view.textContent.includes('2 bottles returned, 1 crates returned'));
 const dateIn = view.querySelector('input[type="date"]');
 type(dateIn, daysAgo(10));
 await until(() => view.textContent.includes('6 bottles out'), 'history old day');
 report('history old record flagged overdue',
-  view.textContent.includes('Overdue') && view.textContent.includes('4 still out'));
+  view.textContent.includes('Overdue') && view.textContent.includes('4 bottles still out') && view.textContent.includes('2 crates still out'));
 
 console.log(`\nbottle-deposit: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

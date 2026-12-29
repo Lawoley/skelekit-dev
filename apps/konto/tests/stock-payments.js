@@ -160,7 +160,7 @@ await until(async () => (await db.StockDay.list()).length === 1, 'stock saved');
 const rec = (await db.StockDay.list())[0];
 report('stock record stored', rec.morningStock===50 && rec.additions===10 && rec.eveningStock===48 && rec.sold===12 && rec.salesAmount===60000, JSON.stringify(rec));
 await until(() => view.textContent.includes('Rice'), 'stock listed');
-report('reconciliation line shows recorded money', view.textContent.includes('Recorded that day') && view.textContent.includes('Cash'), view.textContent.replace(/\s+/g,' ').slice(0,300));
+report('reconciliation card shows proper identity', view.textContent.includes('Reconciliation') && view.textContent.includes('Gross stock sales') && view.textContent.includes('Expected money in'), view.textContent.replace(/\s+/g,' ').slice(0,300));
 
 // Mismatch is flagged, not corrected.
 await db.StockDay.add({ date: todayISO(), item: 'Beans', morningStock: 20, eveningStock: 15, sold: 9, unitPrice: 1000, salesAmount: 8000 });

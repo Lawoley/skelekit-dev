@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 3,
+  "version": 4,
   "entities": [
     {
       "name": "Customer",
@@ -88,6 +88,9 @@ export const schema = {
           "required": true,
           "min": 1
         },
+        { "name": "grossAmount", "type": "money", "min": 0, "system": true },
+        { "name": "discountAmount", "type": "money", "min": 0, "system": true },
+        { "name": "discountReason", "type": "text", "system": true },
         {
           "name": "cashAmount",
           "type": "money",
@@ -152,11 +155,13 @@ export const schema = {
       "fields": [
         { "name": "customer", "type": "ref", "target": "Customer", "required": true },
         { "name": "date", "type": "date", "required": true, "default": "today" },
-        { "name": "bottlesOut", "type": "number", "required": true, "min": 1 },
+        { "name": "bottlesOut", "type": "number", "min": 0 },
+        { "name": "cratesOut", "type": "number", "min": 0 },
         { "name": "depositCash", "type": "money", "min": 0 },
         { "name": "depositTransfer", "type": "money", "min": 0 },
         { "name": "collateral", "type": "text" },
         { "name": "bottlesReturned", "type": "number", "min": 0 },
+        { "name": "cratesReturned", "type": "number", "min": 0 },
         { "name": "refundCash", "type": "money", "min": 0 },
         { "name": "refundTransfer", "type": "money", "min": 0 },
         { "name": "returnedDate", "type": "date" },
@@ -166,7 +171,7 @@ export const schema = {
         { "name": "orderNo", "type": "number", "system": true }
       ],
       "validation": [
-        "bottlesReturned must not exceed bottlesOut",
+        "bottlesReturned must not exceed bottlesOut; cratesReturned must not exceed cratesOut; bottlesOut and cratesOut each have their own box, either or both",
         "refunds must not exceed the deposit held"
       ]
     }

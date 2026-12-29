@@ -258,8 +258,8 @@ report('no paste payments, boxes only', !view.querySelector('textarea') && !view
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home reports');
 click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
-await until(() => view.textContent.includes('Credit given'), 'reports wording');
-report('reports says Credit given, not Goods out', !view.textContent.includes('Goods out'));
+await until(() => view.textContent.includes('Net credit given'), 'reports wording');
+report('reports says Net credit given, not Goods out', !view.textContent.includes('Goods out'));
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home entries');
 click(view.querySelector('.sk-home-pivot[data-view-target="addEntries"]'));

@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 3
+version: 4
 
 entities:
   - name: Customer
@@ -36,6 +36,9 @@ entities:
       - { name: quantity, type: number }
       - { name: unitPrice, type: money }
       - { name: amount, type: money, required: true, min: 1 }
+      - { name: grossAmount, type: money, min: 0, system: true }
+      - { name: discountAmount, type: money, min: 0, system: true }
+      - { name: discountReason, type: text, system: true }
       - { name: cashAmount, type: money, min: 0 }
       - { name: transferAmount, type: money, min: 0 }
       - { name: date, type: date, required: true, default: today }
@@ -72,11 +75,13 @@ entities:
     fields:
       - { name: customer, type: ref, target: Customer, required: true }
       - { name: date, type: date, required: true, default: today }
-      - { name: bottlesOut, type: number, required: true, min: 1 }
+      - { name: bottlesOut, type: number, min: 0 }
+      - { name: cratesOut, type: number, min: 0 }
       - { name: depositCash, type: money, min: 0 }
       - { name: depositTransfer, type: money, min: 0 }
       - { name: collateral, type: text }
       - { name: bottlesReturned, type: number, min: 0 }
+      - { name: cratesReturned, type: number, min: 0 }
       - { name: refundCash, type: money, min: 0 }
       - { name: refundTransfer, type: money, min: 0 }
       - { name: returnedDate, type: date }
@@ -85,7 +90,7 @@ entities:
       - { name: orderId, type: text, system: true }
       - { name: orderNo, type: number, system: true }
     validation:
-      - "bottlesReturned must not exceed bottlesOut"
+      - "bottlesReturned must not exceed bottlesOut; cratesReturned must not exceed cratesOut; bottlesOut and cratesOut each have their own box, either or both"
       - "refunds must not exceed the deposit held"
 
 relations:
@@ -125,7 +130,9 @@ reports:
 
 - **Money correctness is the whole product.** A customer's balance must always equal the sum of their entries. The balance is a computed field — it is never typed in and never stored as an editable value.
 - A **payment** may be part cash, part transfer: `cashAmount` and `transferAmount` each have their own box, either or both may be used, and `amount` is always their total. Debtor balances are computed from entries, so they update the moment a payment or credit is saved, edited or deleted.
-- **Bottle deposit:** no tab of its own. In Add Entries a Bottle deposit toggle reveals bottles out, deposit cash, deposit transfer and collateral (what was left with the shop, in plain words). No ID is asked for and no return date is promised or stored; a deposit still out after 7 days reads Overdue. Returns and refunds are recorded against the same record, partial returns included, and the deposit held is always deposit minus refunds. Bottles owed and deposits held sit beside money owed at the front of Reports.
+- **Discount:** no tab of its own. In Add Entries a Discount toggle reveals discount amount and reason for the whole order. Lines record normally at selling price (`grossAmount` per line); the discount is shared across the lines in proportion to their gross, each line's `amount` is its net, and the customer owes the net. Reports and History show gross, discount and net for the period; the Owner profit audit shows gross sales, discounts given, net sales and profit after discounts, with each discounted order listed by customer, date and reason.
+- **Bottle deposit:** no tab of its own. In Add Entries a Bottle deposit toggle reveals bottles out and crates out in separate boxes (either or both), deposit cash, deposit transfer and collateral (what was left with the shop, in plain words). No ID is asked for and no return date is promised or stored; a deposit still out after 7 days reads Overdue. Returns and refunds are recorded against the same record, partial returns included, and the deposit held is always deposit minus refunds. Bottles owed and deposits held sit beside money owed at the front of Reports.
+- **Reconciliation:** one identity everywhere (Stock per day, History, Reports, Owner): gross stock sales − discounts given = net stock sales = net credit given + immediate cash/transfer sales not on credit; expected money in = immediate sales + payments received (cash/transfer split) + bottle deposits taken − refunds. Deposits held are a liability, never income or profit. Credit exceeding net stock sales is flagged.
 - **Stock book:** one StockDay record per item per day — morning stock, evening stock, sold, sales amount. Checks are computed at read time, never stored: sold is auto-calculated as morning plus additions minus evening, and sales is auto-calculated as sold times the editable unit price; neither is typed. A legacy record that disagrees is flagged, never silently corrected.
 - **Owner section:** cost price and selling price per good, and the profit audit, live behind a separate owner PIN (salted hash on the device, never in the backup). Workers see stock and sales only, never cost or profit. The owner section locks the moment it is left.
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.

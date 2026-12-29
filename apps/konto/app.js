@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.6 · 29 Dec 2026';
+const BUILD = 'v2.7 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -125,6 +125,125 @@ function stockChecks(r) {
   const salesDiff = (expectedSales != null && sales != null) ? sales - expectedSales : null;
   return { expectedSold, soldDiff, expectedSales, salesDiff,
     ok: (soldDiff == null || soldDiff === 0) && (salesDiff == null || salesDiff === 0) };
+}
+
+/** Proper reconciliation for a period, one identity used on Stock, History,
+ * Reports and Owner so the pages cannot disagree:
+ *   gross stock sales (sold x selling price)
+ *   - discounts given on credit orders
+ *   = net stock sales
+ *   = net credit given + immediate (cash/transfer) sales not on credit
+ * Money that should have come in over the period:
+ *   immediate sales + payments received (cash/transfer, incl. old debts
+ *   and Paid Now) + bottle deposits taken - bottle refunds.
+ * Deposits held are a liability, never income or profit. Immediate sales
+ * are the residual: their cash/transfer split is not recorded, so only the
+ * recorded payment/deposit splits are stated. A negative residual means
+ * credit given exceeds net stock sales and is flagged, never hidden. */
+function computeReconciliation({ entries = [], stock = [], deposits = [], from, to }) {
+  const inRange = (d) => { const s = String(d || '').slice(0, 10); return s && s >= from && s <= to; };
+  let grossStockSales = 0, unitsSold = 0, stockChecksFlagged = 0;
+  for (const r of stock) {
+    if (!inRange(r.date)) continue;
+    const checks = stockChecks(r);
+    grossStockSales += checks.expectedSales ?? Number(r.salesAmount) ?? 0;
+    unitsSold += checks.expectedSold ?? Number(r.sold) ?? 0;
+    if (!checks.ok) stockChecksFlagged++;
+  }
+  let grossCredit = 0, discount = 0, netCredit = 0;
+  let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0;
+  for (const e of entries) {
+    if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
+    if (e.kind === 'credit') {
+      grossCredit += entryGross(e);
+      discount += entryDiscount(e);
+      netCredit += Number(e.amount) || 0;
+    } else if (e.kind === 'payment') {
+      const cash = Number(e.cashAmount) || 0, transfer = Number(e.transferAmount) || 0;
+      const amount = Number(e.amount) || 0;
+      paymentsCash += cash; paymentsTransfer += transfer; paymentsTotal += amount;
+      if (cash + transfer < amount) paymentsUnsplit += amount - cash - transfer;
+    }
+  }
+  let depositsTakenCash = 0, depositsTakenTransfer = 0, refundsCash = 0, refundsTransfer = 0;
+  for (const d of deposits) {
+    if (inRange(d.date)) {
+      depositsTakenCash += Number(d.depositCash) || 0;
+      depositsTakenTransfer += Number(d.depositTransfer) || 0;
+    }
+    const log = bottleReturnLog(d);
+    if (log.length) {
+      for (const x of log) {
+        if (!inRange(x.date)) continue;
+        refundsCash += Number(x.cash) || 0;
+        refundsTransfer += Number(x.transfer) || 0;
+      }
+    } else if (inRange(d.returnedDate)) {
+      refundsCash += Number(d.refundCash) || 0;
+      refundsTransfer += Number(d.refundTransfer) || 0;
+    }
+  }
+  const depositsTaken = depositsTakenCash + depositsTakenTransfer;
+  const refunds = refundsCash + refundsTransfer;
+  const netStockSales = grossStockSales - discount;
+  const immediateSales = netStockSales - netCredit;
+  const expectedMoneyIn = immediateSales + paymentsTotal + depositsTaken - refunds;
+  const held = bottleTotalsAsOf(deposits, to);
+  return {
+    from, to, grossStockSales, unitsSold, stockChecksFlagged,
+    grossCredit, discount, netCredit, netStockSales, immediateSales,
+    paymentsCash, paymentsTransfer, paymentsTotal, paymentsUnsplit,
+    depositsTakenCash, depositsTakenTransfer, depositsTaken,
+    refundsCash, refundsTransfer, refunds,
+    expectedMoneyIn,
+    receivablesChange: netCredit - paymentsTotal,
+    bottlesOwed: held.bottlesOwed, cratesOwed: held.cratesOwed || 0,
+    depositsHeld: held.depositsHeld, overdueBottles: held.overdue || 0,
+    overdueCrates: held.overdueCrates || 0,
+    creditExceedsNetSales: immediateSales < 0 ? -immediateSales : 0,
+  };
+}
+async function reconcilePeriod(from, to) {
+  const [entries, stock, deposits] = await Promise.all([
+    db.Entry.list(), db.StockDay.list(), db.BottleDeposit.list()]);
+  return computeReconciliation({ entries, stock, deposits, from, to });
+}
+/** Reconciliation lines shared by History / Reports / Owner / Stock. */
+function reconciliationLines(r, { profit = null } = {}) {
+  const lines = [
+    'Gross stock sales: ' + formatMoney(r.grossStockSales) + ' (' + r.unitsSold + ' units)',
+    'Discounts given: −' + formatMoney(r.discount),
+    'Net stock sales: ' + formatMoney(r.netStockSales),
+    'Net credit given: ' + formatMoney(r.netCredit)
+      + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
+    r.immediateSales >= 0
+      ? 'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales)
+      : '⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
+        + ' — stock count, prices or entries need checking',
+    'Payments received, cash: ' + formatMoney(r.paymentsCash),
+    'Payments received, transfer: ' + formatMoney(r.paymentsTransfer),
+    ...(r.paymentsUnsplit > 0 ? ['Payments received, unsplit: ' + formatMoney(r.paymentsUnsplit)] : []),
+    'Payments received, total: ' + formatMoney(r.paymentsTotal),
+    'Bottle deposits taken, cash: ' + formatMoney(r.depositsTakenCash),
+    'Bottle deposits taken, transfer: ' + formatMoney(r.depositsTakenTransfer),
+    'Bottle deposits taken, total: ' + formatMoney(r.depositsTaken),
+    'Bottle refunds paid, cash: ' + formatMoney(r.refundsCash),
+    'Bottle refunds paid, transfer: ' + formatMoney(r.refundsTransfer),
+    'Bottle refunds paid, total: ' + formatMoney(r.refunds),
+    'Expected money in (immediate sales + payments + deposits − refunds): ' + formatMoney(r.expectedMoneyIn),
+    'Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : ''),
+    'Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : ''),
+    'Deposits held: ' + formatMoney(r.depositsHeld) + ' (held for customers, not income)',
+  ];
+  if (r.stockChecksFlagged) lines.push('⚠ Stock checks flagged: ' + r.stockChecksFlagged + ' record(s) disagree with stock movement or sold × price');
+  if (profit) lines.push(...profit);
+  return lines;
+}
+function reconciliationCard(r, title, opts = {}) {
+  const card = el('section', 'sk-detail-notes sk-reconciliation');
+  card.appendChild(el('div', 'sk-detail-title', title));
+  for (const line of reconciliationLines(r, opts)) card.appendChild(el('div', null, line));
+  return card;
 }
 
 // Low / out of stock benchmarks: a global level set in Owner, with a
@@ -669,7 +788,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
     summary: entriesSummary,
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), paymentSplitText(record)]),
+    expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
     onEdit: editEntry,
     groupBy: entryGroupBy,
     groupRepresentative: entryGroupRepresentative,
@@ -817,6 +936,18 @@ async function renderStatementDocument(customerId, customerName) {
     if (custIdx >= 0) for (const tr of tbl.querySelectorAll('tr')) tr.children[custIdx]?.classList.add('sk-pd-omit');
   }
   wrap.classList.add('sk-pd');
+  try {
+    const data = await reports.getReportData(schema, 'customerStatement', { recordId: customerId });
+    const credits = data.rows.filter(r => r.kind === 'credit');
+    const disc = orderDiscount(credits);
+    if (disc > 0) {
+      const net = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      wrap.appendChild(el('p', 'sk-muted-line',
+        'Discounts on this statement: gross ' + formatMoney(orderGross(credits))
+        + ', discount −' + formatMoney(disc) + ', net credit ' + formatMoney(net)
+        + '. Amounts above are net; the balance is what is owed.'));
+    }
+  } catch (_) { /* statement stands without the discount note */ }
   wrap.appendChild(printFoot('Konto'));
   return wrap;
 }
@@ -916,7 +1047,7 @@ async function renderEntriesView(params = {}) {
       filter: currentFilter(),
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), paymentSplitText(record)]),
+    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
       onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
@@ -984,6 +1115,26 @@ function entryItemText(record, fallback) {
   return record.item || fallback;
 }
 
+/** Discount helpers. A discounted order records normally at selling price:
+ * each credit line keeps grossAmount, its share of the order discount in
+ * discountAmount, and amount = net, so every balance and total that sums
+ * amount already reads what the customer truly owes. Legacy lines have no
+ * grossAmount: gross is amount plus any discount share. */
+const entryDiscount = (r) => (r && r.kind === 'credit' ? Number(r.discountAmount) || 0 : 0);
+const entryGross = (r) => (r && r.kind === 'credit'
+  ? (r.grossAmount != null ? Number(r.grossAmount) || 0 : (Number(r.amount) || 0) + entryDiscount(r))
+  : Number(r && r.amount) || 0);
+const discountText = (r) => (entryDiscount(r) > 0
+  ? 'Gross: ' + formatMoney(entryGross(r)) + ' · Discount: −' + formatMoney(entryDiscount(r))
+    + (r.discountReason ? ' (' + r.discountReason + ')' : '') + ' · Net: ' + formatMoney(r.amount)
+  : null);
+const orderDiscount = (credits) => credits.reduce((s, r) => s + entryDiscount(r), 0);
+const orderGross = (credits) => credits.reduce((s, r) => s + entryGross(r), 0);
+const orderDiscountReason = (credits) => {
+  const hit = credits.find(r => entryDiscount(r) > 0 && r.discountReason);
+  return hit ? hit.discountReason : null;
+};
+
 /** The kind word — the only coloured text on an entry card. */
 function kindWordEl(record) {
   const s = el('span', 'sk-entry-kind ' + (record.kind === 'credit' ? 'sk-kind--credit' : 'sk-kind--payment'), record.kind === 'credit' ? 'Credit' : 'Payment');
@@ -1007,6 +1158,8 @@ function entryContent(record, customerName) {
     wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
+  const disc = discountText(record);
+  if (disc) wrapper.appendChild(el('div', 'sk-entry-detail', disc));
   const split = paymentSplitText(record);
   if (split) wrapper.appendChild(el('div', 'sk-entry-detail', split));
   return wrapper;
@@ -1040,9 +1193,19 @@ function entryGroupContent(records, helpers, customerName) {
   const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
   const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
   const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const grossTotal = orderGross(credits);
+  const discountTotal = orderDiscount(credits);
 
-  const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
-  wrapper.appendChild(total);
+  if (discountTotal > 0) {
+    const reason = orderDiscountReason(credits);
+    wrapper.appendChild(el('div', 'sk-order-total', `Gross: ${formatMoney(grossTotal)}`));
+    wrapper.appendChild(el('div', 'sk-order-total',
+      `Discount: −${formatMoney(discountTotal)}` + (reason ? ` (${reason})` : '')));
+    wrapper.appendChild(el('div', 'sk-order-total', `Net total: ${formatMoney(goodsTotal)}`));
+  } else {
+    const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
+    wrapper.appendChild(total);
+  }
 
   for (const pay of payments) {
     const paidLine = el('div', 'sk-order-paid');
@@ -1061,7 +1224,9 @@ function entryGroupContent(records, helpers, customerName) {
   for (const rec of credits) {
     const line = el('div', 'sk-order-line');
     const text = el('div', 'sk-order-line-text');
-    text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
+    text.textContent = entryDiscount(rec) > 0
+      ? `${entryItemText(rec, 'goods')} — ${formatMoney(entryGross(rec))} gross, ${formatMoney(rec.amount)} net`
+      : `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
     text.addEventListener('click', () => helpers.edit(rec));
     line.appendChild(text);
     lines.appendChild(line);
@@ -1102,7 +1267,7 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }, { value: formatMoney(credit), label: 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }]; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r); discount += entryDiscount(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const count = filtered ? rows.length + ' of ' + total : String(rows.length); const out = [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -1282,10 +1447,11 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
 const BOTTLE_OVERDUE_DAYS = 7;
 
 const bottleOutstanding = (r) => Math.max(0, (Number(r.bottlesOut) || 0) - (Number(r.bottlesReturned) || 0));
+const crateOutstanding = (r) => Math.max(0, (Number(r.cratesOut) || 0) - (Number(r.cratesReturned) || 0));
 const bottleDepositTotal = (r) => (Number(r.depositCash) || 0) + (Number(r.depositTransfer) || 0);
 const bottleRefundTotal = (r) => (Number(r.refundCash) || 0) + (Number(r.refundTransfer) || 0);
 const bottleDepositHeld = (r) => Math.max(0, bottleDepositTotal(r) - bottleRefundTotal(r));
-const bottleSettled = (r) => bottleOutstanding(r) === 0 && bottleDepositHeld(r) === 0
+const bottleSettled = (r) => bottleOutstanding(r) === 0 && crateOutstanding(r) === 0 && bottleDepositHeld(r) === 0
   && (!r.collateral || r.collateralReturned);
 
 function bottleDaysOut(r, onISO = todayISO()) {
@@ -1296,6 +1462,8 @@ function bottleDaysOut(r, onISO = todayISO()) {
 }
 const bottleOverdue = (r, onISO = todayISO()) =>
   bottleOutstanding(r) > 0 && bottleDaysOut(r, onISO) > BOTTLE_OVERDUE_DAYS;
+const crateOverdue = (r, onISO = todayISO()) =>
+  crateOutstanding(r) > 0 && bottleDaysOut(r, onISO) > BOTTLE_OVERDUE_DAYS;
 
 function bottleReturnLog(r) {
   try {
@@ -1307,7 +1475,7 @@ function bottleReturnLog(r) {
 /** Bottles owed / deposits held / overdue count as of a date (inclusive),
  *  using the return log so a past period end reads as it stood then. */
 function bottleTotalsAsOf(records, toISO) {
-  let bottlesOwed = 0, depositsHeld = 0, overdue = 0;
+  let bottlesOwed = 0, cratesOwed = 0, depositsHeld = 0, overdue = 0, overdueCrates = 0;
   for (const r of records) {
     const date = String(r.date || '').slice(0, 10);
     if (!date || date > toISO) continue;
@@ -1315,32 +1483,42 @@ function bottleTotalsAsOf(records, toISO) {
     const returned = log.length
       ? log.reduce((s, x) => s + (Number(x.bottles) || 0), 0)
       : (r.returnedDate && String(r.returnedDate) <= toISO ? (Number(r.bottlesReturned) || 0) : 0);
+    const cratesReturned = log.length
+      ? log.reduce((s, x) => s + (Number(x.crates) || 0), 0)
+      : (r.returnedDate && String(r.returnedDate) <= toISO ? (Number(r.cratesReturned) || 0) : 0);
     const refunded = log.length
       ? log.reduce((s, x) => s + (Number(x.cash) || 0) + (Number(x.transfer) || 0), 0)
       : (r.returnedDate && String(r.returnedDate) <= toISO ? bottleRefundTotal(r) : 0);
     const owed = Math.max(0, (Number(r.bottlesOut) || 0) - returned);
+    const cratesOwedRec = Math.max(0, (Number(r.cratesOut) || 0) - cratesReturned);
     bottlesOwed += owed;
+    cratesOwed += cratesOwedRec;
     depositsHeld += Math.max(0, bottleDepositTotal(r) - refunded);
     if (owed > 0 && bottleDaysOut(r, toISO) > BOTTLE_OVERDUE_DAYS) overdue += owed;
+    if (cratesOwedRec > 0 && bottleDaysOut(r, toISO) > BOTTLE_OVERDUE_DAYS) overdueCrates += cratesOwedRec;
   }
-  return { bottlesOwed, depositsHeld, overdue };
+  return { bottlesOwed, cratesOwed, depositsHeld, overdue, overdueCrates };
 }
 
 /** One deposit record as a card, with its Return / refund action. */
 function bottleDepositCard(record, { customerName = null, onChanged = null } = {}) {
   const card = el('section', 'sk-detail-notes sk-bottle-card');
   const out = bottleOutstanding(record);
+  const cratesOutNow = crateOutstanding(record);
   const held = bottleDepositHeld(record);
   const days = bottleDaysOut(record);
-  const overdue = bottleOverdue(record);
+  const overdue = bottleOverdue(record) || crateOverdue(record);
   const title = el('div', 'sk-detail-notes__label',
     (customerName ? customerName + ' — ' : '') + 'Bottle deposit'
     + (record.orderNo != null ? ' · Order #' + record.orderNo : ''));
   card.appendChild(title);
   const lines = [
-    record.bottlesOut + ' bottle' + (Number(record.bottlesOut) === 1 ? '' : 's') + ' out'
+    (Number(record.bottlesOut) || 0) + ' bottle' + (Number(record.bottlesOut) === 1 ? '' : 's') + ' out'
       + (Number(record.bottlesReturned) ? ' · ' + record.bottlesReturned + ' returned' : '')
       + ' · ' + out + ' still out',
+    (Number(record.cratesOut) || 0) + ' crate' + (Number(record.cratesOut) === 1 ? '' : 's') + ' out'
+      + (Number(record.cratesReturned) ? ' · ' + record.cratesReturned + ' returned' : '')
+      + ' · ' + cratesOutNow + ' still out',
     'Out since ' + formatDateDisplay(record.date) + ' · ' + days + ' day' + (days === 1 ? '' : 's')
       + (overdue ? ' · Overdue' : ''),
   ];
@@ -1353,7 +1531,7 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
   if (record.collateral) {
     lines.push('Collateral: ' + record.collateral + (record.collateralReturned ? ' (returned)' : ' (held)'));
   }
-  if (bottleSettled(record)) lines.push('Settled: bottles back, deposit refunded.');
+  if (bottleSettled(record)) lines.push('Settled: bottles and crates back, deposit refunded.');
   for (const line of lines) {
     const d = el('div', overdue && line.includes('Overdue') ? 'sk-bottle-overdue' : null, line);
     card.appendChild(d);
@@ -1391,6 +1569,7 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
       return input;
     };
     const bottlesIn = mk('Bottles returned now', out ? String(out) : '0', 'numeric');
+    const cratesIn = mk('Crates returned now', cratesOutNow ? String(cratesOutNow) : '0', 'numeric');
     const cashIn = mk('Refund cash', '');
     const transferIn = mk('Refund transfer', '');
     let collateralIn = null;
@@ -1411,10 +1590,14 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
       e.preventDefault();
       const problems = [];
       const bottles = bottlesIn.value.trim() === '' ? 0 : looseNum(bottlesIn.value.trim());
+      const crates = cratesIn.value.trim() === '' ? 0 : looseNum(cratesIn.value.trim());
       const cash = cashIn.value.trim() === '' ? 0 : looseNum(cashIn.value.trim().replace(/[\u20A6#]/g, ''));
       const transfer = transferIn.value.trim() === '' ? 0 : looseNum(transferIn.value.trim().replace(/[\u20A6#]/g, ''));
       if (!Number.isInteger(bottles) || bottles < 0 || bottles > out) {
         problems.push('Bottles returned must be a whole number from 0 to ' + out + '.');
+      }
+      if (!Number.isInteger(crates) || crates < 0 || crates > cratesOutNow) {
+        problems.push('Crates returned must be a whole number from 0 to ' + cratesOutNow + '.');
       }
       if (Number.isNaN(cash) || cash < 0 || Number.isNaN(transfer) || transfer < 0) {
         problems.push('Refund cash and transfer must be numbers, 0 or more.');
@@ -1422,8 +1605,8 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
         problems.push('Refund is more than the deposit held (' + formatMoney(held) + ').');
       }
       const collateralBack = !!(collateralIn && collateralIn.checked);
-      if (!problems.length && bottles === 0 && cash + transfer === 0 && !collateralBack) {
-        problems.push('Enter bottles returned, a refund, or tick collateral returned.');
+      if (!problems.length && bottles === 0 && crates === 0 && cash + transfer === 0 && !collateralBack) {
+        problems.push('Enter bottles or crates returned, a refund, or tick collateral returned.');
       }
       if (problems.length) {
         errorBox.innerHTML = '';
@@ -1434,9 +1617,10 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
       saveBtn.disabled = true;
       try {
         const log = bottleReturnLog(record);
-        log.push({ date: todayISO(), bottles, cash, transfer, collateralReturned: collateralBack });
+        log.push({ date: todayISO(), bottles, crates, cash, transfer, collateralReturned: collateralBack });
         await db.BottleDeposit.update(record.id, {
           bottlesReturned: (Number(record.bottlesReturned) || 0) + bottles,
+          cratesReturned: (Number(record.cratesReturned) || 0) + crates,
           refundCash: (Number(record.refundCash) || 0) + cash,
           refundTransfer: (Number(record.refundTransfer) || 0) + transfer,
           returnedDate: todayISO(),
@@ -1466,11 +1650,13 @@ async function renderBottleSection(customerId, onChanged) {
   if (!records.length) return null;
   const wrap = el('div', 'sk-bottle-section');
   const owed = records.reduce((s, r) => s + bottleOutstanding(r), 0);
+  const cratesOwed = records.reduce((s, r) => s + crateOutstanding(r), 0);
   const held = records.reduce((s, r) => s + bottleDepositHeld(r), 0);
-  const overdueCount = records.filter((r) => bottleOverdue(r)).length;
-  wrap.appendChild(el('h2', null, 'Bottles'));
+  const overdueCount = records.filter((r) => bottleOverdue(r) || crateOverdue(r)).length;
+  wrap.appendChild(el('h2', null, 'Bottles and crates'));
   wrap.appendChild(el('p', 'sk-muted-line',
-    owed + ' bottle' + (owed === 1 ? '' : 's') + ' still out · deposits held ' + formatMoney(held)
+    owed + ' bottle' + (owed === 1 ? '' : 's') + ' still out · '
+    + cratesOwed + ' crate' + (cratesOwed === 1 ? '' : 's') + ' still out · deposits held ' + formatMoney(held)
     + (overdueCount ? ' · ' + overdueCount + ' overdue' : '')));
   for (const r of records) wrap.appendChild(bottleDepositCard(r, { onChanged }));
   return wrap;
@@ -1712,10 +1898,80 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     paidCashInput.paidParts = paidParts;
   }
 
+  // Discount: a toggle, no tab. Off, nothing shows. On, amount + reason for
+  // the whole order; lines record normally at selling price and the customer
+  // owes the net. Editing a discounted order opens with it on.
+  const existingDiscount = editing ? orderDiscount(originalCredits) : 0;
+  const existingReason = editing ? (orderDiscountReason(originalCredits) || '') : '';
+  const discountToggleRow = el('div', 'sk-toggle-row');
+  const discountToggleLabel = el('span', 'sk-toggle-label', 'Discount');
+  const discountToggle = el('button', 'sk-toggle');
+  discountToggle.type = 'button';
+  discountToggle.setAttribute('role', 'switch');
+  discountToggle.setAttribute('aria-checked', existingDiscount > 0 ? 'true' : 'false');
+  discountToggle.setAttribute('aria-label', 'Discount');
+  if (existingDiscount > 0) discountToggle.classList.add('sk-toggle--on');
+  discountToggle.appendChild(el('span', 'sk-toggle-knob'));
+  discountToggleRow.append(discountToggleLabel, discountToggle);
+  form.appendChild(discountToggleRow);
+
+  const discountSection = el('section', 'sk-discount-entry');
+  discountSection.style.display = existingDiscount > 0 ? '' : 'none';
+  discountSection.appendChild(el('p', 'sk-muted-line',
+    'Goods record at full price. The discount comes off the order total, '
+    + 'and the customer owes the net.'));
+  const mkDiscount = (labelText, mode, placeholder) => {
+    const input = document.createElement('input');
+    input.type = 'text'; input.setAttribute('inputmode', mode);
+    input.className = 'sk-input'; input.placeholder = placeholder;
+    const label = document.createElement('label'); label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+    discountSection.appendChild(label);
+    return input;
+  };
+  const discountAmountInput = mkDiscount('Discount amount', 'decimal', 'e.g. 5000');
+  const discountReasonInput = mkDiscount('Discount reason', 'text', 'Why this customer pays less');
+  if (existingDiscount > 0) {
+    discountAmountInput.value = String(existingDiscount);
+    discountReasonInput.value = existingReason;
+  }
+  form.appendChild(discountSection);
+
+  const discountOn = () => discountToggle.getAttribute('aria-checked') === 'true';
+  const discountValue = () => {
+    if (!discountOn()) return 0;
+    const raw = discountAmountInput.value.trim().replace(/[\u20A6#]/g, '');
+    return raw === '' ? NaN : looseNum(raw);
+  };
+  discountToggle.addEventListener('click', () => {
+    const on = !discountOn();
+    discountToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    discountToggle.classList.toggle('sk-toggle--on', on);
+    discountSection.style.display = on ? '' : 'none';
+    updateSummary();
+    if (on) discountAmountInput.focus();
+  });
+  discountAmountInput.addEventListener('input', () => updateSummary());
+  const discountProblem = (gross, lineCount = 1) => {
+    if (!discountOn()) return null;
+    const d = discountValue();
+    if (Number.isNaN(d) || d <= 0) return 'Discount: enter an amount above 0, or switch Discount off.';
+    if (!discountReasonInput.value.trim()) return 'Discount: give the reason, so the record explains itself later.';
+    if (gross > 0 && d > gross - lineCount) return 'Discount: it must leave at least ' + formatMoney(1) + ' net per item (goods total ' + formatMoney(gross) + ').';
+    return null;
+  };
+  const discountClear = () => {
+    discountToggle.setAttribute('aria-checked', existingDiscount > 0 ? 'true' : 'false');
+    discountToggle.classList.toggle('sk-toggle--on', existingDiscount > 0);
+    discountSection.style.display = existingDiscount > 0 ? '' : 'none';
+    discountAmountInput.value = existingDiscount > 0 ? String(existingDiscount) : '';
+    discountReasonInput.value = existingReason;
+  };
+
   // Bottle deposit: a toggle, no tab. The section appears only when on.
   // Bottles out, deposit cash / transfer, collateral. No ID, no promised date.
   let bottleToggle = null, bottleSection = null;
-  let bottleOutInput = null, bottleCashInput = null, bottleTransferInput = null, bottleCollateralInput = null;
+  let bottleOutInput = null, crateOutInput = null, bottleCashInput = null, bottleTransferInput = null, bottleCollateralInput = null;
   if (!editing) {
     const toggleRow = el('div', 'sk-toggle-row');
     const toggleLabel = el('span', 'sk-toggle-label', 'Bottle deposit');
@@ -1731,7 +1987,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     bottleSection = el('section', 'sk-bottle-entry');
     bottleSection.style.display = 'none';
     bottleSection.appendChild(el('p', 'sk-muted-line',
-      'Bottles going out with this order, and what they left for them. '
+      'Bottles and crates going out with this order, each in its own box — either or both — and what they left for them. '
       + 'Still out after ' + BOTTLE_OVERDUE_DAYS + ' days reads Overdue.'));
     const mkBottle = (labelText, mode, placeholder) => {
       const input = document.createElement('input');
@@ -1743,6 +1999,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       return input;
     };
     bottleOutInput = mkBottle('Bottles out', 'numeric', 'e.g. 12');
+    crateOutInput = mkBottle('Crates out', 'numeric', 'e.g. 2');
     bottleCashInput = mkBottle('Deposit cash', 'decimal', '');
     bottleTransferInput = mkBottle('Deposit transfer', 'decimal', '');
     bottleCollateralInput = mkBottle('Collateral', 'text', 'What they left with you, if anything');
@@ -1758,8 +2015,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     bottleToggle.bottleOn = () => bottleToggle.getAttribute('aria-checked') === 'true';
     bottleToggle.bottleProblem = () => {
       if (!bottleToggle.bottleOn()) return null;
-      const bottles = bottleOutInput.value.trim() === '' ? NaN : looseNum(bottleOutInput.value.trim());
-      if (!Number.isInteger(bottles) || bottles <= 0) return 'Bottle deposit: bottles out must be a whole number above 0.';
+      const bottles = bottleOutInput.value.trim() === '' ? 0 : looseNum(bottleOutInput.value.trim());
+      const crates = crateOutInput.value.trim() === '' ? 0 : looseNum(crateOutInput.value.trim());
+      if (!Number.isInteger(bottles) || bottles < 0) return 'Bottle deposit: bottles out must be a whole number, 0 or more.';
+      if (!Number.isInteger(crates) || crates < 0) return 'Bottle deposit: crates out must be a whole number, 0 or more.';
+      if (bottles === 0 && crates === 0) return 'Bottle deposit: enter bottles out, crates out, or both.';
       for (const [input, label] of [[bottleCashInput, 'deposit cash'], [bottleTransferInput, 'deposit transfer']]) {
         const raw = input.value.trim();
         if (raw === '') continue;
@@ -1769,7 +2029,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       return null;
     };
     bottleToggle.bottleData = () => ({
-      bottlesOut: looseNum(bottleOutInput.value.trim()),
+      bottlesOut: bottleOutInput.value.trim() === '' ? 0 : looseNum(bottleOutInput.value.trim()),
+      cratesOut: crateOutInput.value.trim() === '' ? 0 : looseNum(crateOutInput.value.trim()),
       depositCash: bottleCashInput.value.trim() === '' ? 0 : looseNum(bottleCashInput.value.trim().replace(/[\u20A6#]/g, '')),
       depositTransfer: bottleTransferInput.value.trim() === '' ? 0 : looseNum(bottleTransferInput.value.trim().replace(/[\u20A6#]/g, '')),
       collateral: bottleCollateralInput.value.trim() || null,
@@ -1778,7 +2039,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       bottleToggle.setAttribute('aria-checked', 'false');
       bottleToggle.classList.remove('sk-toggle--on');
       bottleSection.style.display = 'none';
-      for (const i of [bottleOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput]) i.value = '';
+      for (const i of [bottleOutInput, crateOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput]) i.value = '';
     };
   }
 
@@ -1787,6 +2048,16 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const goodsLine = el('div', null, 'Total for goods: ');
   goodsLine.appendChild(goodsEl);
   summary.appendChild(goodsLine);
+  const discountLine = el('div', null, 'Discount: ');
+  const discountEl = el('span', 'money');
+  discountLine.appendChild(discountEl);
+  discountLine.style.display = 'none';
+  summary.appendChild(discountLine);
+  const netLine = el('div', null, 'Net total (customer owes): ');
+  const netEl = el('span', 'money');
+  netLine.appendChild(netEl);
+  netLine.style.display = 'none';
+  summary.appendChild(netLine);
   form.appendChild(summary);
 
   let orderEmptied = false;
@@ -1826,6 +2097,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (customerPicker && !editing) customerPicker.value = '';
     if (paidCashInput) { paidCashInput.value = ''; paidTransferInput.value = ''; paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney(0); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     if (bottleToggle) bottleToggle.bottleClear();
+    discountClear();
     showErrors([]);
     updateSummary();
   });
@@ -1845,9 +2117,17 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     orderEmptied = editing && noContent;
     if (warnEl) warnEl.style.display = orderEmptied ? '' : 'none';
     goodsEl.textContent = formatMoney(goods);
+    const d = discountValue();
+    const showDiscount = discountOn() && !Number.isNaN(d) && d > 0;
+    discountLine.style.display = showDiscount ? '' : 'none';
+    netLine.style.display = showDiscount ? '' : 'none';
+    if (showDiscount) {
+      discountEl.textContent = '−' + formatMoney(d);
+      netEl.textContent = formatMoney(Math.max(0, goods - d));
+    }
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + [bottleOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput].map(i => i.value).join('~') : ''].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + [bottleOutInput, crateOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput].map(i => i.value).join('~') : '', discountToggle.getAttribute('aria-checked') + '~' + discountAmountInput.value + '~' + discountReasonInput.value].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -1920,6 +2200,48 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       else { const parts = paidCashInput.paidParts(); paidCash = parts.cash; paidTransfer = parts.transfer; paidNow = paidCash + paidTransfer; }
     }
     if (bottleToggle) { const bp = bottleToggle.bottleProblem(); if (bp) problems.push(bp); }
+    const grossTotal = completed.reduce((s, c) => s + c.amount, 0);
+    const dp = discountProblem(grossTotal, completed.length);
+    if (dp) problems.push(dp);
+    const discountTotal = discountOn() && !dp ? discountValue() : 0;
+    const discountReason = discountTotal > 0 ? discountReasonInput.value.trim() : null;
+    // Share the discount across lines in proportion to gross; the last line
+    // takes the rounding remainder, so shares sum to the discount exactly
+    // and net amounts sum to gross − discount.
+    if (discountTotal > 0 && grossTotal > 0) {
+      // Proportional shares, capped so every line nets at least 1; any
+      // capped excess redistributes over the lines still above the floor.
+      const shares = completed.map(() => 0);
+      let remaining = discountTotal;
+      let open = completed.map((c, i) => i);
+      while (remaining > 0.004 && open.length) {
+        const openGross = open.reduce((s, i) => s + completed[i].amount, 0);
+        const nextOpen = [];
+        let spent = 0;
+        for (const i of open) {
+          const cap = completed[i].amount - 1 - shares[i];
+          const want = remaining * completed[i].amount / openGross;
+          const give = Math.min(cap, want);
+          shares[i] += give; spent += give;
+          if (cap - give > 0.004) nextOpen.push(i);
+        }
+        remaining -= spent;
+        if (spent <= 0.004) break;
+        open = nextOpen;
+      }
+      let allocated = 0;
+      completed.forEach((c, i) => {
+        const share = i === completed.length - 1
+          ? Math.round((discountTotal - allocated) * 100) / 100
+          : Math.round(shares[i] * 100) / 100;
+        allocated += share;
+        c.grossAmount = c.amount;
+        c.discountAmount = share;
+        c.amount = Math.round((c.amount - share) * 100) / 100;
+      });
+    } else {
+      for (const c of completed) { c.grossAmount = c.amount; c.discountAmount = 0; }
+    }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
@@ -1933,7 +2255,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         stamp = await nextOrderStamp(targetCustomerId);
       }
       for (const c of completed) {
-        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountReason, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
@@ -1943,7 +2265,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       if (!editing && bottleToggle && bottleToggle.bottleOn()) {
         await db.BottleDeposit.add({ customer: targetCustomerId, date,
           ...bottleToggle.bottleData(),
-          bottlesReturned: 0, refundCash: 0, refundTransfer: 0,
+          bottlesReturned: 0, cratesReturned: 0, refundCash: 0, refundTransfer: 0,
           returnedDate: null, collateralReturned: false, returnLog: '[]',
           orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
@@ -2071,33 +2393,20 @@ async function renderStockView(params = {}) {
     return;
   }
 
-  // Money recorded per day, for the reconciliation check: stock sales for a
-  // day should match cash + transfer payments plus credit given that day.
-  const moneyByDay = new Map();
-  for (const e of entries) {
-    const d = String(e.date || '');
-    const t = moneyByDay.get(d) || { cash: 0, transfer: 0, credit: 0 };
-    if (e.kind === 'payment') { t.cash += Number(e.cashAmount) || 0; t.transfer += Number(e.transferAmount) || 0; }
-    if (e.kind === 'credit') t.credit += Number(e.amount) || 0;
-    moneyByDay.set(d, t);
-  }
-  const salesByDay = new Map();
-  for (const r of records) salesByDay.set(r.date, (salesByDay.get(r.date) || 0) + (Number(r.salesAmount) || 0));
-
+  // Proper reconciliation per day, same identity as Reports/History/Owner:
+  // gross stock sales - discounts = net sales = net credit given +
+  // immediate cash/transfer sales; expected money in adds payments received
+  // and deposits taken, less refunds. Payments for old debts are money in,
+  // never counted as today's sales.
+  const deposits = await db.BottleDeposit.list();
   let lastDate = null;
   for (const r of records) {
     if (r.date !== lastDate) {
       lastDate = r.date;
-      const daySales = salesByDay.get(r.date) || 0;
-      const m = moneyByDay.get(r.date) || { cash: 0, transfer: 0, credit: 0 };
-      const recorded = m.cash + m.transfer + m.credit;
-      const diff = daySales - recorded;
-      const head = el('h2', null, formatDateDisplay(r.date) + ' — Sales ' + formatMoney(daySales));
+      const rec = computeReconciliation({ entries, stock: records, deposits, from: r.date, to: r.date });
+      const head = el('h2', null, formatDateDisplay(r.date) + ' — Gross sales ' + formatMoney(rec.grossStockSales));
       viewEl.appendChild(head);
-      viewEl.appendChild(el('p', 'sk-muted-line',
-        'Recorded that day: Cash ' + formatMoney(m.cash) + ' · Transfer ' + formatMoney(m.transfer) +
-        ' · Credit given ' + formatMoney(m.credit) + ' = ' + formatMoney(recorded) +
-        (diff === 0 ? ' · Balanced ✓' : ' · Difference ' + formatMoney(diff) + ' ⚠')));
+      viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + formatDateDisplay(r.date)));
     }
     const checks = stockChecks(r);
     const card = el('section', 'sk-detail-notes');
@@ -2395,6 +2704,8 @@ async function renderOwnerView() {
 
   const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const stock = await db.StockDay.list();
+  const ownerEntries = await db.Entry.list();
+  const ownerCustomers = await db.Customer.list();
   const norm = (x) => String(x || '').trim().toLowerCase();
 
   const range = ownerRangeBounds();
@@ -2456,12 +2767,60 @@ async function renderOwnerView() {
     customRow.appendChild(applyBtn);
     viewEl.appendChild(customRow);
   }
+  // Discounts recorded on credit orders in the range reconcile here:
+  // stock sales are at selling price (gross), so net sales and profit
+  // come after discounts given.
+  const discountedEntries = ownerEntries.filter(r => r.kind === 'credit' && entryDiscount(r) > 0 && inRange(r));
+  const discountsGiven = discountedEntries.reduce((s, r) => s + entryDiscount(r), 0);
+  const netSales = totalSales - discountsGiven;
+  const profitAfterDiscount = knownSales - discountsGiven - totalCost;
   viewEl.appendChild(statStrip([
-    { label: 'Total sales', value: formatMoney(totalSales), valueFirst: true },
+    { label: 'Gross sales', value: formatMoney(totalSales), valueFirst: true },
+    { label: 'Discounts given', value: formatMoney(discountsGiven), valueFirst: true },
+    { label: 'Net sales', value: formatMoney(netSales), valueFirst: true },
     { label: 'Cost of goods sold', value: formatMoney(totalCost), valueFirst: true },
-    { label: 'Profit', value: formatMoney(knownSales - totalCost), valueFirst: true },
+    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true },
     { label: 'Units sold', value: String(totalSold), valueFirst: true },
   ]));
+  if (discountedEntries.length) {
+    const nameById = new Map(ownerCustomers.map(c => [c.id, personName(c)]));
+    const byOrder = new Map();
+    for (const r of discountedEntries) {
+      const key = r.orderId || ('entry-' + r.id);
+      if (!byOrder.has(key)) byOrder.set(key, []);
+      byOrder.get(key).push(r);
+    }
+    const discCard = el('section', 'sk-detail-notes');
+    discCard.appendChild(el('div', 'sk-detail-title', 'Discounts given — ' + range.label));
+    const orders = [...byOrder.values()].sort((a, b) =>
+      String(b[0].date || '').localeCompare(String(a[0].date || '')) || (b[0].id - a[0].id));
+    for (const lines of orders) {
+      const first = lines[0];
+      const net = lines.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      discCard.appendChild(el('div', null,
+        formatDateDisplay(first.date) + ' · ' + (nameById.get(first.customer) || 'Unknown customer')
+        + (first.orderNo != null ? ' · Order #' + first.orderNo : '')
+        + ' · Gross ' + formatMoney(orderGross(lines))
+        + ' · Discount −' + formatMoney(orderDiscount(lines))
+        + (orderDiscountReason(lines) ? ' (' + orderDiscountReason(lines) + ')' : '')
+        + ' · Net ' + formatMoney(net)));
+    }
+    viewEl.appendChild(discCard);
+  }
+  {
+    const rec = computeReconciliation({
+      entries: ownerEntries, stock, deposits: await db.BottleDeposit.list(),
+      from: range.from, to: range.to,
+    });
+    viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + range.label, {
+      profit: [
+        'Cost of goods sold: ' + formatMoney(totalCost),
+        'Profit after discounts: ' + formatMoney(profitAfterDiscount)
+          + (knownSales < totalSales ? ' (only goods with cost set; sales without cost ' + formatMoney(totalSales - knownSales) + ' excluded)' : ''),
+        'Deposits held are not profit; discounts above are those recorded on credit orders.',
+      ],
+    }));
+  }
   if (unknownItems.length) {
     viewEl.appendChild(el('p', 'sk-muted-line', '⚠ Stock items with no cost price yet: ' + unknownItems.join(', ') + '. Their profit is not counted.'));
   }
@@ -3437,7 +3796,7 @@ async function historyRows(from, to) {
   const inRange = all
     .map((e) => ({ e, date: historyDateOf(e) }))
     .filter((x) => x.date && x.date >= from && x.date <= to);
-  let credit = 0, paid = 0;
+  let credit = 0, paid = 0, gross = 0, discount = 0;
   const rows = [];
   const groups = new Map();
   for (const { e, date } of inRange) {
@@ -3448,12 +3807,14 @@ async function historyRows(from, to) {
       continue;
     }
     credit += amount;
+    gross += entryGross(e);
+    discount += entryDiscount(e);
     const key = entryGroupBy(e);
     if (key) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ e, date });
     } else {
-      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') });
+      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + (e.discountReason ? ' (' + e.discountReason + ')' : '') + ', net ' + formatMoney(amount) : '') });
     }
   }
   for (const list of groups.values()) {
@@ -3465,7 +3826,13 @@ async function historyRows(from, to) {
       customer: first.customer,
       name: nameById.get(first.customer) || 'Unknown customer',
       amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
-      details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', '),
+      details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', ')
+        + (orderDiscount(list.map(x => x.e)) > 0
+          ? ' · gross ' + formatMoney(orderGross(list.map(x => x.e)))
+            + ', discount −' + formatMoney(orderDiscount(list.map(x => x.e)))
+            + (orderDiscountReason(list.map(x => x.e)) ? ' (' + orderDiscountReason(list.map(x => x.e)) + ')' : '')
+            + ', net ' + formatMoney(list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0))
+          : ''),
     });
   }
   // Bottle deposits ride along: out on the order date, returns on theirs.
@@ -3473,14 +3840,14 @@ async function historyRows(from, to) {
     const name = nameById.get(d.customer) || 'Unknown customer';
     const date = String(d.date || '').slice(0, 10);
     if (date && date >= from && date <= to) {
-      const overdue = bottleOverdue(d);
+      const overdue = bottleOverdue(d) || crateOverdue(d);
       rows.push({ type: 'bottle', date, id: d.id, customer: d.customer, name,
         amount: bottleDepositTotal(d),
         label: 'Bottle deposit — ' + name,
-        details: d.bottlesOut + ' bottles out'
+        details: (Number(d.bottlesOut) || 0) + ' bottles out, ' + (Number(d.cratesOut) || 0) + ' crates out'
           + (bottleDepositTotal(d) ? ', deposit ' + formatMoney(bottleDepositTotal(d)) : '')
           + (d.collateral ? ', collateral: ' + d.collateral : '')
-          + ' · ' + bottleOutstanding(d) + ' still out' + (overdue ? ' · Overdue' : ''),
+          + ' · ' + bottleOutstanding(d) + ' bottles still out, ' + crateOutstanding(d) + ' crates still out' + (overdue ? ' · Overdue' : ''),
         overdue });
     }
     for (const x of bottleReturnLog(d)) {
@@ -3489,15 +3856,15 @@ async function historyRows(from, to) {
       const refund = (Number(x.cash) || 0) + (Number(x.transfer) || 0);
       rows.push({ type: 'bottle-return', date: rdate, id: d.id, customer: d.customer, name,
         amount: refund,
-        label: 'Bottles returned — ' + name,
-        details: (Number(x.bottles) || 0) + ' bottles returned'
+        label: 'Bottles/crates returned — ' + name,
+        details: (Number(x.bottles) || 0) + ' bottles returned, ' + (Number(x.crates) || 0) + ' crates returned'
           + (refund ? ', refund ' + formatMoney(refund) : '')
           + (x.collateralReturned ? ', collateral returned' : ''),
         overdue: false });
     }
   }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  return { rows, credit, paid };
+  return { rows, credit, paid, gross, discount };
 }
 
 async function renderHistoryView() {
@@ -3560,6 +3927,7 @@ async function renderHistoryView() {
   histTo.addEventListener('change', () => paint());
   // The period, its totals and nothing else: one strip.
   const totalsLine = el('div', 'sk-list-summary');
+  const reconHolder = el('div');
   const listEl = el('div');
   const listFooter = el('div');
   // The period's rows show 50 at a time; the totals, the entry count and the
@@ -3567,7 +3935,7 @@ async function renderHistoryView() {
   const historyCap = createListCap({ footer: listFooter, repaint: () => paintRows() });
   const printBtn = el('button', 'btn', 'Print History');
   printBtn.type = 'button';
-  viewEl.append(headRow(dateRow, btnRow, printBtn), customRow, totalsLine, listEl, listFooter);
+  viewEl.append(headRow(dateRow, btnRow, printBtn), customRow, totalsLine, reconHolder, listEl, listFooter);
 
   let current = null; // the last painted { title, rows, credit, paid }
   let prepareHistoryPrint = async () => {};
@@ -3584,12 +3952,17 @@ async function renderHistoryView() {
       if (from > to) [from, to] = [to, from];
     }
     const title = historyRangeLabel(from, to);
-    const { rows, credit, paid } = await historyRows(from, to);
-    current = { title, rows, credit, paid };
+    const { rows, credit, paid, gross, discount } = await historyRows(from, to);
+    current = { title, rows, credit, paid, gross, discount, recon: await reconcilePeriod(from, to) };
     historyCap.reset();
     await prepareHistoryPrint();
     totalsLine.textContent = '';
-    totalsLine.appendChild(statStrip([{ label: 'Period', value: title }, { label: 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) }]));
+    const histStats = [{ label: 'Period', value: title }];
+    if (discount > 0) histStats.push({ label: 'Gross credit', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
+    histStats.push({ label: discount > 0 ? 'Net credit given' : 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
+    totalsLine.appendChild(statStrip(histStats));
+    reconHolder.innerHTML = '';
+    reconHolder.appendChild(reconciliationCard(current.recon, 'Reconciliation — ' + title));
     printBtn.style.display = rows.length ? '' : 'none';
     paintRows();
   }
@@ -3630,7 +4003,10 @@ async function renderHistoryView() {
       printTable(['Date', 'Customer', 'Details', 'Amount'],
         current.rows.map(r => [formatDateDisplay(r.date), r.name, r.details, formatMoney(r.amount)]),
         { numeric: [3] }),
-      printTotals([['Credit given', formatMoney(current.credit)], ['Payments received', formatMoney(current.paid)]]),
+      printTable(['Reconciliation', ''], reconciliationLines(current.recon).map(l => [l, ''])),
+      printTotals([...(current.discount > 0 ? [['Gross credit', formatMoney(current.gross)], ['Discounts given', formatMoney(current.discount)]] : []),
+        [current.discount > 0 ? 'Net credit given' : 'Credit given', formatMoney(current.credit)],
+        ['Payments received', formatMoney(current.paid)]]),
     ]),
   });
   // The document is prepared as the list is painted; the tap only calls window.print().
@@ -3675,7 +4051,7 @@ function reportRange(period, iso) {
  * end; advances given is the growth of each customer's advance in the period.
  */
 async function periodSummary(from, to) {
-  const { rows, credit, paid } = await historyRows(from, to);
+  const { rows, credit, paid, gross, discount } = await historyRows(from, to);
   const entries = await db.Entry.list();
   const dayBefore = addDaysISO(from, -1);
   const balancesAt = (bound) => {
@@ -3698,7 +4074,8 @@ async function periodSummary(from, to) {
     if (adv > prev) advances += adv - prev;
   }
   const bottles = bottleTotalsAsOf(await db.BottleDeposit.list(), to);
-  return { rows, credit, paid, change: outAfter - outBefore, advances, outAfter, bottles };
+  const recon = await reconcilePeriod(from, to);
+  return { rows, credit, paid, gross, discount, change: outAfter - outBefore, advances, outAfter, bottles, recon };
 }
 
 const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
@@ -3719,6 +4096,8 @@ async function renderReportsView() {
       { label: 'Money owed', value: formatMoney(moneyOwed), valueFirst: true },
       { label: 'Bottles owed', value: String(bottlesNow.bottlesOwed)
           + (bottlesNow.overdue ? ' (' + bottlesNow.overdue + ' overdue)' : ''), valueFirst: true },
+      { label: 'Crates owed', value: String(bottlesNow.cratesOwed || 0)
+          + (bottlesNow.overdueCrates ? ' (' + bottlesNow.overdueCrates + ' overdue)' : ''), valueFirst: true },
       { label: 'Deposits held', value: formatMoney(bottlesNow.depositsHeld), valueFirst: true },
     ]);
     front.classList.add('sk-no-print', 'sk-reports-front');
@@ -3800,14 +4179,32 @@ async function renderReportsView() {
     const label = REPORT_PERIODS.find((p) => p.key === period).label;
     const s = await periodSummary(from, to);
     const periodText = historyRangeLabel(from, to);
+    const r = s.recon;
     const tbl = printTable(['Measure', 'Amount'], [
-      ['Credit given', formatMoney(s.credit)],
+      ['Gross stock sales', formatMoney(r.grossStockSales)],
+      ['Discounts given', '−' + formatMoney(r.discount)],
+      ['Net stock sales', formatMoney(r.netStockSales)],
+      ['Gross credit given', formatMoney(r.grossCredit)],
+      ['Net credit given', formatMoney(r.netCredit)],
+      [r.immediateSales >= 0 ? 'Immediate cash/transfer sales (not on credit)' : '⚠ Credit exceeds net stock sales by',
+        formatMoney(Math.abs(r.immediateSales))],
+      ['Payments received — cash', formatMoney(r.paymentsCash)],
+      ['Payments received — transfer', formatMoney(r.paymentsTransfer)],
+      ...(r.paymentsUnsplit > 0 ? [['Payments received — unsplit', formatMoney(r.paymentsUnsplit)]] : []),
       ['Payments received', formatMoney(s.paid)],
+      ['Bottle deposits taken — cash', formatMoney(r.depositsTakenCash)],
+      ['Bottle deposits taken — transfer', formatMoney(r.depositsTakenTransfer)],
+      ['Bottle refunds paid — cash', formatMoney(r.refundsCash)],
+      ['Bottle refunds paid — transfer', formatMoney(r.refundsTransfer)],
+      ['Expected money in', formatMoney(r.expectedMoneyIn)],
       ['Change in total outstanding', signedMoney(s.change)],
       ['Advances given', formatMoney(s.advances)],
       ['Bottles owed at period end', String(s.bottles.bottlesOwed)
         + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')],
-      ['Deposits held at period end', formatMoney(s.bottles.depositsHeld)],
+      ['Crates owed at period end', String(s.bottles.cratesOwed || 0)
+        + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')],
+      ['Deposits held at period end (not income)', formatMoney(s.bottles.depositsHeld)],
+      ...(r.stockChecksFlagged ? [['⚠ Stock checks flagged', String(r.stockChecksFlagged)]] : []),
     ], { numeric: [1] });
     tbl.classList.add('sk-report-summary-table');
     summaryHolder.innerHTML = '';
@@ -3817,6 +4214,7 @@ async function renderReportsView() {
       ['Date', formatDateDisplay(todayISO())],
     ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)],
         ['Bottles owed', String(s.bottles.bottlesOwed)],
+        ['Crates owed', String(s.bottles.cratesOwed || 0)],
         ['Deposits held', formatMoney(s.bottles.depositsHeld)]])]));
   }
   dateInput.addEventListener('change', paintSummary);
