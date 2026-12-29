@@ -20,8 +20,7 @@ export const schema = {
         },
         {
           "name": "phone",
-          "type": "phone",
-          "required": true
+          "type": "phone"
         },
         {
           "name": "email",

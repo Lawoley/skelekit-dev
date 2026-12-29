@@ -294,10 +294,10 @@ await section('Phase 9', async () => {
   }
 });
 
-// 12. Phase 14 — phone and gender are now required
+// 12. Contact number is not required (Joseph, 29 Dec 2026); gender still is
 await section('Phase 14', async () => {
-  let r = await rejection(gb.Customer.add({ firstName: 'No', lastName: 'Phone' }));
-  report('Phase 14 Customer.add without phone rejected', isMessages(r, '"phone" is required'), JSON.stringify(r));
+  let r = await gb.Customer.add({ firstName: 'No', lastName: 'Phone' });
+  report('Customer.add without phone accepted', typeof r === 'number', JSON.stringify(r));
   r = await rejection(cr.Pupil.add({ firstName: 'No', lastName: 'Gender' }));
   report('Phase 14 Pupil.add without gender rejected', isMessages(r, '"gender" is required'), JSON.stringify(r));
 });

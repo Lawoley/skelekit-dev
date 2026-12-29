@@ -15,7 +15,7 @@ entities:
     fields:
       - { name: firstName, type: text, required: true }
       - { name: lastName, type: text }
-      - { name: phone, type: phone, required: true }
+      - { name: phone, type: phone }
       - { name: email, type: email }
       - { name: notes, type: text, showOptional: true }
       - { name: picture, type: text, system: true }

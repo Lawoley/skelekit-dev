@@ -746,8 +746,12 @@ export function createFormEngine(db) {
     }
     registerDirtyCheck(() => form.isConnected && formDirty());
 
+    let submittingForm = false;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (submittingForm) return; // double tap / Enter cannot save twice
+      submittingForm = true;
+      submitBtn.disabled = true;
       clearFieldErrors(form);
 
       // Collect values
@@ -772,6 +776,8 @@ export function createFormEngine(db) {
         for (const { field, message } of allFormFailures) {
           setFieldError(form, field, displayMsg(message));
         }
+        submittingForm = false;
+        submitBtn.disabled = false;
         return;
       }
 
@@ -793,6 +799,7 @@ export function createFormEngine(db) {
         snapshot = snapshotValues();
         if (onSaved) onSaved(savedId);
       } catch (failures) {
+        submittingForm = false;
         submitBtn.disabled = false;
         // failures is an array of strings from the data layer
         const failureList = Array.isArray(failures) ? failures : [String(failures)];
@@ -815,6 +822,7 @@ export function createFormEngine(db) {
         }
         return;
       }
+      submittingForm = false;
       submitBtn.disabled = false;
     });
 

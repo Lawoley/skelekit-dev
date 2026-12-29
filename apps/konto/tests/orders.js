@@ -647,10 +647,10 @@ for (;;) {
   click($$('button', rs[0]).find(b => b.textContent.trim() === '✕'));
 }
 await until(() => {
-  const w = $$('div', kForm).find(d => d.textContent === 'Saving removes the goods in this order. Its payment is not touched.');
+  const w = $$('div', kForm).find(d => d.textContent === 'Saving removes the goods in this order. Clear Amount Paid too if its payment should go.');
   return w && w.style.display !== 'none';
 }, 'the clear-everything warning shows before save');
-check('clearing every row warns: "Saving removes the goods in this order. Its payment is not touched." (the order carries a payment)', true);
+check('clearing every row warns before save (the order carries a payment)', true);
 click(btnByText('Save Changes', kForm));
 await until(() => !document.querySelector('#view form'), 'the warned save returns to the list');
 const kStored = await db.Entry.list({ customer: gCust });

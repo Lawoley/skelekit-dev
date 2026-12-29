@@ -154,11 +154,10 @@ await until(() => document.querySelector('#view form'), 'add customer form');
   const wrap = form.querySelector('[data-field="phone"]');
   const phone = wrap.querySelector('input');
   phone.dispatchEvent(new window.Event('blur'));
-  const err = wrap.querySelector('.sk-field-error');
-  check('blur on empty phone shows an error before submit', !!err);
-  check('error text is "Phone" is required', !!err && err.textContent.trim() === '"Phone" is required');
+  check('contact number is not required: blur on empty phone shows no error',
+    !wrap.querySelector('.sk-field-error'));
   type(phone, '0803 111 2222');
-  check('typing a valid phone clears the error', !wrap.querySelector('.sk-field-error'));
+  check('typing a phone still works', phone.value === '0803 111 2222');
 }
 
 // --- Notes carries (optional); required fields stay unmarked (Phase 24)
@@ -173,9 +172,9 @@ await until(() => document.querySelector('#view form'), 'add customer form');
     !!suffix && suffix.textContent.includes('(optional)'));
   const nameLabel = form.querySelector('[data-field="firstName"] label');
   const phoneLabel = form.querySelector('[data-field="phone"] label');
-  check('required fields stay unmarked',
+  check('required fields and contact number stay unmarked (no optional label)',
     !!nameLabel && !nameLabel.textContent.includes('(optional)')
-    && !!phoneLabel && !phoneLabel.textContent.includes('(optional)'));
+    && !!phoneLabel && phoneLabel.textContent.trim() === 'Phone');
 }
 
 // --- Forgiving numbers: the invoice form creates AND edits (Phase 32:

@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.12 · 29 Dec 2026';
+const BUILD = 'v2.13 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -1464,7 +1464,7 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r); discount += entryDiscount(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const count = filtered ? rows.length + ' of ' + total : String(rows.length); const out = [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r); discount += entryDiscount(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -1489,7 +1489,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
 
   let customerPicker = null;
   const pickerWrap = el('div');
-  pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  pickerWrap.style.cssText = 'display:flex;flex-direction:column;';
   const pickerTitle = el('span', null, 'Customer');
   pickerTitle.className = 'sk-picker-title';
   if (customerId) {
@@ -1586,8 +1586,12 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   let cleanPay = snapPay();
   registerDirtyCheck(() => wrap.isConnected && snapPay() !== cleanPay);
 
+  let submittingPay = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submittingPay) return; // double tap / Enter cannot save twice
+    submittingPay = true;
+    saveBtn.disabled = true;
     showErrors([]);
     const targetCustomerId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
     const problems = [];
@@ -1597,8 +1601,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     if (Number.isNaN(transfer) || transfer < 0) problems.push('Transfer must be a number, 0 or more.');
     const amount = (Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer);
     if (!problems.length && amount <= 0) problems.push('Enter cash, transfer, or both. The total must be above 0.');
-    if (problems.length) { showErrors(problems); return; }
-    saveBtn.disabled = true;
+    if (problems.length) { submittingPay = false; saveBtn.disabled = false; showErrors(problems); return; }
     try {
       const fields = { amount, cashAmount: cash, transferAmount: transfer, date: dateInput.value || todayISO() };
       if (editing) {
@@ -1608,6 +1611,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
         await db.Entry.add({ customer: targetCustomerId, kind: 'payment', ...fields, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
     } catch (err) {
+      submittingPay = false;
       saveBtn.disabled = false;
       showErrors([String(err && err.message ? err.message : err)]);
       return;
@@ -1858,12 +1862,11 @@ async function renderBottleSection(customerId, onChanged) {
 }
 
 /**
- * The invoice form. Editing is goods only (Phase 36, strict separation): a
- * payment stamped on an order is displayed on the order card but is never
- * read for writing, updated or deleted from the edit form; it is edited from
- * the payment form. Creating an order is the one sanctioned exception
- * (Part 4): an optional Paid Now amount saves with the goods as one order,
- * the payment carrying the same Order number and date.
+ * The invoice form. Goods lines plus the amount paid (cash/transfer boxes):
+ * creating saves an optional Paid Now with the goods as one order; editing
+ * prefills the order's payment so the amount paid can be corrected in place,
+ * reconciled onto the order's first payment record (extras removed, a new
+ * one added when the order had none).
  */
 function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
   const editing = editOrder != null;
@@ -1890,7 +1893,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   let customerPicker = null;
   if (editing || !customerId) {
     const pickerWrap = el('div');
-    pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    pickerWrap.style.cssText = 'display:flex;flex-direction:column;';
     const pickerTitle = el('span', null, 'Customer');
     pickerTitle.className = 'sk-picker-title';
     customerPicker = forms.createRefPicker({ schema, target: 'Customer', createNew: editing ? null : newCustomerFromPicker(form) });
@@ -1928,15 +1931,15 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   );
   form.appendChild(head);
 
-  const goodsList = document.createElement('datalist');
-  goodsList.id = 'konto-goods-list';
-  form.appendChild(goodsList);
+  // Item search is our own list, not <datalist>: iOS Safari does not show
+  // datalist suggestions reliably, so typing looked dead on Joseph's phone.
+  wrap._goods = [];
   db.Good.list().then((goods) => {
-    wrap._goods = goods;
-    for (const g of goods) {
-      const opt = document.createElement('option');
-      opt.value = g.name;
-      goodsList.appendChild(opt);
+    wrap._goods = goods.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    // Typing may have started before the goods arrived: refresh that search.
+    const active = document.activeElement;
+    if (active && form.contains(active) && active.closest('.sk-item-picker')) {
+      active.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }).catch(() => {});
   const rowsHolder = el('div', 'sk-batch-rows');
@@ -1956,12 +1959,19 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   function makeRow({ item = '', qty = '', price = '', discount = '', entryId = null } = {}) {
     const root = el('div', 'sk-batch-row');
 
+    const itemWrap = el('div', 'sk-item-picker');
     const itemInput = document.createElement('input');
     itemInput.type = 'text';
     itemInput.className = 'sk-compact-input';
-    itemInput.placeholder = 'Item';
+    itemInput.placeholder = 'Search item';
     itemInput.setAttribute('aria-label', 'Item');
-    itemInput.style.cssText = 'flex:1 1 auto;min-width:0;';
+    itemInput.setAttribute('autocomplete', 'off');
+    itemInput.setAttribute('role', 'combobox');
+    itemInput.setAttribute('aria-expanded', 'false');
+    const suggestList = el('div', 'sk-item-suggest');
+    suggestList.setAttribute('role', 'listbox');
+    suggestList.hidden = true;
+    itemWrap.append(itemInput, suggestList);
 
     const qtyInput = document.createElement('input');
     qtyInput.type = 'text';
@@ -1991,18 +2001,50 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     removeBtn.type = 'button';
     removeBtn.className = 'sk-batch-remove';
 
-    root.append(itemInput, qtyInput, priceInput, discountLabel, discountInput, totalEl, removeBtn);
+    root.append(itemWrap, qtyInput, priceInput, discountLabel, discountInput, totalEl, removeBtn);
 
     const errorEl = el('div', 'sk-batch-row-error sk-inline-error');
     errorEl.style.display = 'none';
 
     itemInput.value = item;
-    itemInput.setAttribute('list', 'konto-goods-list');
+    const hideSuggest = () => { suggestList.hidden = true; itemInput.setAttribute('aria-expanded', 'false'); };
+    const pickGood = (good) => {
+      itemInput.value = good.name;
+      priceInput.value = String(good.sellingPrice);
+      hideSuggest();
+      updateSummary();
+      if (!qtyInput.value.trim()) qtyInput.focus();
+    };
+    const showSuggest = () => {
+      const q = normName(itemInput.value);
+      const goods = wrap._goods || [];
+      const hits = goods
+        .filter(g => !q || normName(g.name).includes(q))
+        .sort((a, b) => (normName(a.name).startsWith(q) ? 0 : 1) - (normName(b.name).startsWith(q) ? 0 : 1)
+          || String(a.name).localeCompare(String(b.name)))
+        .slice(0, 30);
+      suggestList.innerHTML = '';
+      if (!hits.length) { hideSuggest(); return; }
+      for (const good of hits) {
+        const opt = el('button', 'sk-item-suggest__option');
+        opt.type = 'button';
+        opt.setAttribute('role', 'option');
+        opt.append(el('span', 'sk-item-suggest__name', good.name),
+          el('span', 'sk-item-suggest__price', formatMoney(good.sellingPrice)));
+        opt.addEventListener('pointerdown', (ev) => { ev.preventDefault(); pickGood(good); });
+        suggestList.appendChild(opt);
+      }
+      suggestList.hidden = false;
+      itemInput.setAttribute('aria-expanded', 'true');
+    };
+    itemInput.addEventListener('focus', showSuggest);
     itemInput.addEventListener('input', () => {
-      if (priceInput.value.trim() !== '') return;
+      showSuggest();
       const good = (wrap._goods || []).find(g => normName(g.name) === normName(itemInput.value));
       if (good) { priceInput.value = String(good.sellingPrice); updateSummary(); }
     });
+    itemInput.addEventListener('blur', () => setTimeout(hideSuggest, 120));
+    itemInput.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hideSuggest(); });
     qtyInput.value = String(qty);
     priceInput.value = String(price);
     discountInput.value = discount === '' || discount == null ? '' : String(Math.round(Number(discount) * 10000) / 10000);
@@ -2058,10 +2100,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   addRowBtn.addEventListener('click', () => makeRow());
   form.appendChild(addRowBtn);
 
-  // Paid Now: create mode only, optional, part of the draft until Save.
-  // Cash and transfer each have their own box; either or both may be used.
+  // Amount paid: cash and transfer each have their own box; either or both.
+  // Creating: Paid Now, optional. Editing: the order's payment, prefilled
+  // and changeable here (legacy unsplit payments open with the total in Cash).
   let paidCashInput = null, paidTransferInput = null, paidErrorEl = null, paidTotalEl = null;
-  if (!editing) {
+  {
+    const paidWord = editing ? 'Amount Paid' : 'Paid Now';
     const makePaid = (labelText) => {
       const input = document.createElement('input');
       input.type = 'text';
@@ -2074,9 +2118,18 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       form.appendChild(label);
       return input;
     };
-    paidCashInput = makePaid('Paid Now Cash');
-    paidTransferInput = makePaid('Paid Now Transfer');
-    paidTotalEl = el('div', 'sk-muted-line', 'Paid Now Total: ' + formatMoney(0));
+    paidCashInput = makePaid(paidWord + ' Cash');
+    paidTransferInput = makePaid(paidWord + ' Transfer');
+    if (editing && originalPayments.length) {
+      let cash = 0, transfer = 0;
+      for (const pay of originalPayments) {
+        const c = Number(pay.cashAmount) || 0, t = Number(pay.transferAmount) || 0;
+        if (c || t) { cash += c; transfer += t; } else cash += Number(pay.amount) || 0;
+      }
+      if (cash) paidCashInput.value = String(cash);
+      if (transfer) paidTransferInput.value = String(transfer);
+    }
+    paidTotalEl = el('div', 'sk-muted-line', '');
     form.appendChild(paidTotalEl);
     paidErrorEl = el('div', 'sk-inline-error');
     paidErrorEl.style.display = 'none';
@@ -2086,7 +2139,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         const raw = input.value.trim();
         if (raw === '') continue;
         const n = looseNum(raw);
-        if (Number.isNaN(n) || n < 0) return 'Paid Now must be a number, 0 or more.';
+        if (Number.isNaN(n) || n < 0) return paidWord + ' must be a number, 0 or more.';
       }
       return null;
     };
@@ -2096,7 +2149,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     });
     const updatePaidTotal = () => {
       const { cash, transfer } = paidParts();
-      paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney((Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer));
+      paidTotalEl.textContent = paidWord + ' Total: ' + formatMoney((Number.isNaN(cash) ? 0 : cash) + (Number.isNaN(transfer) ? 0 : transfer));
     };
     for (const input of [paidCashInput, paidTransferInput]) {
       input.addEventListener('blur', () => { const m = paidProblem(); paidErrorEl.textContent = m || ''; paidErrorEl.style.display = m ? '' : 'none'; });
@@ -2104,6 +2157,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     }
     paidCashInput.paidProblem = paidProblem;
     paidCashInput.paidParts = paidParts;
+    paidCashInput.updatePaidTotal = updatePaidTotal;
+    paidCashInput.initialCash = paidCashInput.value;
+    paidCashInput.initialTransfer = paidTransferInput.value;
+    updatePaidTotal();
   }
 
   // Bottle deposit: a toggle, no tab. The section appears only when on.
@@ -2234,7 +2291,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   let orderEmptied = false;
   let warnEl = null;
   if (editing) {
-    warnEl = el('div', 'sk-inline-error', originalPayments.length ? 'Saving removes the goods in this order. Its payment is not touched.' : 'Saving removes this order.');
+    warnEl = el('div', 'sk-inline-error', 'Saving removes the goods in this order. Clear Amount Paid too if its payment should go.');
     warnEl.style.display = 'none';
     form.appendChild(warnEl);
   }
@@ -2267,7 +2324,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
       : todayISO();
     if (customerPicker && !editing) customerPicker.value = '';
-    if (paidCashInput) { paidCashInput.value = ''; paidTransferInput.value = ''; paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney(0); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
+    if (paidCashInput) { paidCashInput.value = paidCashInput.initialCash || ''; paidTransferInput.value = paidCashInput.initialTransfer || ''; paidCashInput.updatePaidTotal(); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     if (bottleToggle) bottleToggle.bottleClear();
     showErrors([]);
     updateSummary();
@@ -2340,14 +2397,37 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     errorBox.style.display = problems.length ? '' : 'none';
   }
 
+  const originalPaid = (() => {
+    let cash = 0, transfer = 0, total = 0;
+    for (const pay of originalPayments) {
+      const c = Number(pay.cashAmount) || 0, t = Number(pay.transferAmount) || 0;
+      total += Number(pay.amount) || 0;
+      if (c || t) { cash += c; transfer += t; } else cash += Number(pay.amount) || 0;
+    }
+    return { cash, transfer, total };
+  })();
+  let submittingBatch = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (submittingBatch) return; // double tap / Enter cannot save twice
+    submittingBatch = true;
+    saveBtn.disabled = true;
     showErrors([]);
     if (editing && orderEmptied) {
-      saveBtn.disabled = true;
       try {
         for (const r of originalCredits) await db.Entry.remove(r.id);
+        const parts = paidCashInput ? paidCashInput.paidParts() : { cash: 0, transfer: 0 };
+        const paidTotal = (Number.isNaN(parts.cash) ? 0 : parts.cash) + (Number.isNaN(parts.transfer) ? 0 : parts.transfer);
+        const paidUnchanged = paidTotal === originalPaid.total
+          && parts.cash === originalPaid.cash && parts.transfer === originalPaid.transfer;
+        if (paidTotal > 0 && originalPayments.length && !paidUnchanged) {
+          await db.Entry.update(originalPayments[0].id, { amount: paidTotal, cashAmount: parts.cash, transferAmount: parts.transfer });
+          for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
+        } else if (paidTotal <= 0) {
+          for (const pay of originalPayments) await db.Entry.remove(pay.id);
+        }
       } catch (err) {
+        submittingBatch = false;
         saveBtn.disabled = false;
         showErrors([String(err && err.message ? err.message : err)]);
         return;
@@ -2388,9 +2468,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     }
     if (bottleToggle) { const bp = bottleToggle.bottleProblem(); if (bp) problems.push(bp); }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
-    if (problems.length) { showErrors(problems); return; }
+    if (problems.length) { submittingBatch = false; saveBtn.disabled = false; showErrors(problems); return; }
     const date = dateInput.value || todayISO();
-    saveBtn.disabled = true;
     try {
       let stamp;
       if (editing) {
@@ -2404,7 +2483,21 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
-      if (!editing && paidNow > 0) {
+      if (editing) {
+        const paidUnchanged = paidNow === originalPaid.total
+          && paidCash === originalPaid.cash && paidTransfer === originalPaid.transfer;
+        if (paidUnchanged && originalPayments.length) {
+          // Goods-only edit: the payment record is not rewritten at all.
+        } else if (paidNow > 0 && originalPayments.length) {
+          const first = originalPayments[0];
+          await db.Entry.update(first.id, { amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+          for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
+        } else if (paidNow > 0) {
+          await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+        } else {
+          for (const pay of originalPayments) await db.Entry.remove(pay.id);
+        }
+      } else if (paidNow > 0) {
         await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (!editing && bottleToggle && bottleToggle.bottleOn()) {
@@ -2421,6 +2514,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         }
       }
     } catch (err) {
+      submittingBatch = false;
       saveBtn.disabled = false;
       showErrors([String(err && err.message ? err.message : err)]);
       return;
@@ -3404,7 +3498,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     const input = document.createElement('input');
     input.type = 'text'; input.setAttribute('inputmode', 'decimal');
     input.className = 'sk-input';
-    input.style.cssText = 'min-height:42px;padding:8px 6px;width:' + width + 'px';
+    input.style.cssText = 'width:' + width + 'px';
     if (value != null && value !== '') input.value = String(value);
     return input;
   };

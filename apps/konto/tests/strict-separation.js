@@ -90,12 +90,11 @@ const amountInputOf = (form) => $$('label', form)
 const groups = () => $$('.sk-list-row.sk-list-group');
 const balanceOf = async (id) => (await db.Customer.withComputed(await db.Customer.get(id))).balance;
 
-// --- Source-level rule: no payment field exists in the app at all -----------
-// Part 4 amendment: the one sanctioned exception is the create form's Paid Now.
-// The field is built only when not editing, and the edit path never writes a payment.
-report('Paid Now exists in the app source only inside the create-mode guard',
-  appSource.split('Paid Now').length - 1 >= 1 && /if \(!editing\) \{\s*const makePaid = /.test(appSource)
-  && /if \(!editing && paidNow > 0\)/.test(appSource));
+// --- Amount paid is editable in the order form (Joseph, 29 Dec 2026) --------
+// Create shows Paid Now; editing prefills Amount Paid from the order payment.
+report('amount paid boxes exist for create and edit',
+  appSource.includes("editing ? 'Amount Paid' : 'Paid Now'")
+  && appSource.includes('originalPayments[0]'));
 
 // --- Seed one customer, no entries -------------------------------------------
 const { db } = await import('../generated/db.js');

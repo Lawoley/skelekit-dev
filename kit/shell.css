@@ -2639,3 +2639,120 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-head-row > .sk-date-row { grid-column: 1 / -1; width: 100%; max-width: 100%; }
   .sk-head-row:has(> .sk-date-row) > .btn { grid-column: 1 / -1; }
 }
+
+/* =========================================================================
+   CONTROL SIZING — one system for every box, everywhere.
+   Every text-like control: same height (52px), same padding, same 16px
+   text (16px also stops iOS zooming on focus), same radius. Labels one
+   size. Dates full width on iOS too: appearance none is what makes
+   Safari honour the width instead of its own narrow intrinsic box.
+   ========================================================================= */
+@media screen {
+  .sk-input, .sk-control, .sk-compact-input,
+  .sk-field input, .sk-field select,
+  .sk-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .sk-form select,
+  .sk-ref-picker-button, .sk-dropdown-button,
+  .sk-price-sheet__search {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    min-height: 52px;
+    padding: 12px 14px;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.25;
+    border-radius: 12px;
+  }
+  .sk-field textarea, .sk-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 96px;
+    padding: 12px 14px;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+    border-radius: 12px;
+  }
+  .sk-form input[type="date"], .sk-field input[type="date"],
+  .sk-date-label input[type="date"], .sk-btn-row input[type="date"],
+  input[type="date"].sk-input {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    text-align: left;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+    min-height: 1.25em;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    margin-left: auto;
+    opacity: .55;
+  }
+  .sk-form-label, .sk-date-label, .sk-field label, .sk-picker-title {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    font-size: .85rem;
+    font-weight: 650;
+    color: var(--color-text-secondary);
+    text-align: left;
+  }
+  .sk-picker-title { margin-bottom: 6px; }
+  .btn { min-height: 52px; font-size: .95rem; }
+  .sk-segmented__option, .sk-section-switch__option { min-height: 48px; font-size: .92rem; }
+
+  /* Entry line card: item search on top, Qty/Price/Disc/Amount one row,
+     every box the same height, labels one size, nothing squeezed. */
+  .sk-batch-row { position: relative; }
+  .sk-item-picker { position: relative; min-width: 0; }
+  .sk-item-picker .sk-compact-input { width: 100%; }
+  .sk-item-suggest {
+    position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 40;
+    max-height: 264px; overflow-y: auto;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(11,31,58,.18);
+    padding: 6px;
+  }
+  .sk-item-suggest[hidden] { display: none; }
+  .sk-item-suggest__option {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; min-height: 48px; padding: 10px 12px;
+    background: none; border: 0; border-radius: 10px;
+    font-family: inherit; font-size: 16px; color: var(--color-text);
+    text-align: left; cursor: pointer; box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sk-item-suggest__option:active { background: var(--color-accent-tint); }
+  .sk-item-suggest__name { font-weight: 600; overflow-wrap: anywhere; }
+  .sk-item-suggest__price {
+    flex: none; font-weight: 750; white-space: nowrap;
+    font-variant-numeric: tabular-nums; color: var(--color-text-secondary);
+  }
+
+  /* Sliding tables (bulk stock, owner goods): boxes match the system. */
+  .sk-bulk-table input, .sk-goods-table input {
+    height: 48px; min-height: 48px; padding: 10px;
+    font-size: 16px; border-radius: 10px; box-sizing: border-box;
+  }
+}
+@media screen and (max-width: 600px) {
+  .sk-batch-row {
+    grid-template-rows: 52px 16px 52px;
+    column-gap: 8px; row-gap: 4px;
+  }
+  .sk-batch-row > :nth-child(6) { line-height: 52px; font-size: 16px; }
+  .sk-batch-row::before, .sk-batch-row::after, .sk-batch-disc-label,
+  .sk-batch-row > :nth-child(6)::before {
+    font-size: .72rem; letter-spacing: .04em;
+  }
+}
