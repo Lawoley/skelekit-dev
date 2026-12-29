@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 6
+version: 7
 
 entities:
   - name: Customer
@@ -30,8 +30,8 @@ entities:
   - name: Entry
     title: Entry
     fields:
-      - { name: customer, type: ref, target: Customer, required: true }
-      - { name: kind, type: enum, values: [credit, payment], required: true }
+      - { name: customer, type: ref, target: Customer }
+      - { name: kind, type: enum, values: [credit, payment, sale], required: true }
       - { name: item, type: text }
       - { name: quantity, type: number }
       - { name: unitPrice, type: money }
@@ -47,7 +47,9 @@ entities:
       - { name: orderId, type: text, system: true }
       - { name: orderNo, type: number, system: true }
     validation:
-      - "item is required when kind = credit (a payment needs no item)"
+      - "customer is required when kind = credit (a walk-in sale has no customer)"
+      - "item is required when kind = credit"
+      - "item is required when kind = sale"
       - "amount must be greater than 0"
 
   - name: StockDay

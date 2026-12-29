@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 6,
+  "version": 7,
   "entities": [
     {
       "name": "Customer",
@@ -57,15 +57,15 @@ export const schema = {
         {
           "name": "customer",
           "type": "ref",
-          "target": "Customer",
-          "required": true
+          "target": "Customer"
         },
         {
           "name": "kind",
           "type": "enum",
           "values": [
             "credit",
-            "payment"
+            "payment",
+            "sale"
           ],
           "required": true
         },
@@ -120,7 +120,9 @@ export const schema = {
         }
       ],
       "validation": [
-        "item is required when kind = credit (a payment needs no item)",
+        "customer is required when kind = credit (a walk-in sale has no customer)",
+        "item is required when kind = credit",
+        "item is required when kind = sale",
         "amount must be greater than 0"
       ]
     },

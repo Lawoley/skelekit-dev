@@ -1,0 +1,147 @@
+/**
+ * Walk-in sale: paid in full at the counter, no customer registration.
+ * Sales Today includes it live, Credit Today and balances never do,
+ * expected money counts its payment once, stock leaves the shelf.
+ * Run: node apps/konto/tests/walk-in-sale.js
+ */
+try { await import('fake-indexeddb/auto'); } catch (_) { console.error('needs fake-indexeddb'); process.exit(2); }
+let JSDOM;
+try { ({ JSDOM } = await import('jsdom')); } catch (_) { console.error('needs jsdom'); process.exit(2); }
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(appDir, 'index.html'), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/apps/konto/', pretendToBeVisual: true });
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.Option = dom.window.Option;
+globalThis.Node = dom.window.Node;
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.localStorage = dom.window.localStorage;
+globalThis.Event = dom.window.Event;
+globalThis.MouseEvent = dom.window.MouseEvent;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.confirm = () => true;
+globalThis.alert = () => {};
+dom.window.confirm = globalThis.confirm;
+dom.window.alert = globalThis.alert;
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+
+let passed = 0, failed = 0;
+function report(name, ok, detail = '') {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, timeout = 6000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) { if (await fn()) return true; await sleep(25); }
+  throw new Error('timeout waiting for: ' + what);
+}
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function click(elm) { elm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); }
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+}
+function btnByText(text, root = document) { return $$('button', root).find(b => b.textContent.trim() === text); }
+const view = document.getElementById('view');
+const { db } = await import('../generated/db.js');
+const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = iso(new Date());
+const stat = (label) => $$('.sk-home-stat', view)
+  .find(x => x.querySelector('.sk-home-stat__label').textContent === label)
+  ?.querySelector('.sk-home-stat__value').textContent;
+
+// One credit customer owing 18,600; Goldberg morning 10, no evening count.
+const custId = await db.Customer.add({ firstName: 'Ejatonsoro' });
+await db.Good.add({ name: 'Goldberg', costPrice: 8000, sellingPrice: 9700, lowStockAt: 2 });
+await db.StockDay.add({ date: today, item: 'Goldberg', morningStock: 10, additions: 0, eveningStock: null, sold: null, unitPrice: 9700, salesAmount: 0 });
+await db.Entry.add({ customer: custId, kind: 'credit', item: 'Goldberg', quantity: 2, unitPrice: 9700, grossAmount: 19400, discountPerUnit: 400, discountAmount: 800, amount: 18600, date: today, orderId: 'o1' });
+
+await import('../app.js');
+await until(() => view.querySelector('.sk-home'), 'home');
+report('before walk-in: Sales Today 18,600, Credit Today 18,600',
+  stat('Sales Today').includes('18,600') && stat('Credit Today').includes('18,600'),
+  stat('Sales Today') + ' / ' + stat('Credit Today'));
+
+// Home pivot opens Walk-in Sale with no customer picker.
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Walk-in Sale')));
+await until(() => view.textContent.includes('No customer needed'), 'walk-in form');
+report('walk-in form has no customer picker and no bottle deposit',
+  !view.querySelector('.sk-ref-picker') && !view.textContent.includes('Bottle deposit'));
+
+// 1 Goldberg at 9,700, discount 200/unit: net 9,500. Paid Cash auto-fills.
+const row = view.querySelector('.sk-batch-row');
+const inputs = $$('input', row);
+type(inputs[0], 'Goldberg');
+type(inputs[1], '1');
+type(inputs[2], '9700');
+await sleep(150);
+type($$('.sk-batch-row input', view)[3], '200');
+await sleep(150);
+const paidCash = $$('label', view).find(l => l.textContent.startsWith('Paid Cash'))?.querySelector('input');
+report('Paid Cash auto-fills the net total 9,500', paidCash && paidCash.value === '9500', paidCash && paidCash.value);
+
+// Underpaying is refused: a walk-in sale is paid in full.
+type(paidCash, '9000');
+click(btnByText('Save Sale', view));
+await sleep(300);
+report('underpayment refused with the match message',
+  view.textContent.includes('paid in full') && view.textContent.includes('9,500'));
+report('nothing saved on refusal', (await db.Entry.list()).filter(e => e.kind === 'sale').length === 0);
+
+// Split cash 5,000 + transfer 4,500 saves with no customer anywhere.
+type(paidCash, '5000');
+const paidTransfer = $$('label', view).find(l => l.textContent.startsWith('Paid Transfer'))?.querySelector('input');
+type(paidTransfer, '4500');
+click(btnByText('Save Sale', view));
+await until(() => view.textContent.includes('Walk-in sale'), 'entries after save');
+const saleLines = (await db.Entry.list()).filter(e => e.kind === 'sale');
+const salePay = (await db.Entry.list()).filter(e => e.kind === 'payment' && !e.customer);
+report('sale line + payment saved, customer null on both',
+  saleLines.length === 1 && saleLines[0].customer == null && saleLines[0].amount === 9500
+  && salePay.length === 1 && salePay[0].amount === 9500
+  && salePay[0].cashAmount === 5000 && salePay[0].transferAmount === 4500,
+  JSON.stringify(saleLines.map(e => [e.kind, e.customer, e.amount])));
+report('entries list names it Walk-in sale, summary splits walk-in from credit',
+  view.textContent.includes('Walk-in sale') && view.textContent.includes('walk-in sales'));
+
+// Home: Sales 28,100 (18,600 credit + 9,500 walk-in), Credit still 18,600,
+// Paid 9,500, Advances 0, outstanding unchanged.
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home again');
+report('Sales Today includes walk-in, Credit Today does not',
+  stat('Sales Today').includes('28,100') && stat('Credit Today').includes('18,600'),
+  stat('Sales Today') + ' / ' + stat('Credit Today'));
+report('Paid/Cash/Transfer include walk-in money, Advances stay 0',
+  stat('Paid Today').includes('9,500') && stat('Cash Today').includes('5,000')
+  && stat('Transfer Today').includes('4,500') && stat('Advances Today').includes('0'),
+  [stat('Paid Today'), stat('Cash Today'), stat('Transfer Today'), stat('Advances Today')].join(' / '));
+report('outstanding unchanged by walk-in', view.textContent.includes('18,600'));
+
+// Stock Book: available drops by credit 2 + walk-in 1 = 7 on hand.
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Stock Book')));
+await until(() => view.textContent.includes('Available stock'), 'stock book');
+report('available stock counts walk-in goods out (7 on hand)',
+  view.textContent.includes('7 on hand'), view.textContent.slice(0, 400));
+
+// Reports reconciliation: gross 29,100 - discount 1,000 = net 28,100;
+// net credit 18,600; walk-in 9,500; immediate 9,500; expected money
+// 9,500 once (payment), never double-counted.
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home third');
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Reports')));
+await until(() => view.textContent.includes('Expected money in'), 'reports');
+const rep = view.textContent;
+report('reconciliation gross/discount/net with walk-in line',
+  rep.includes('29,100') && rep.includes('28,100') && rep.includes('Walk-in sales (paid, no customer)')
+  && rep.includes('9,500'), rep.slice(0, 900));
+report('expected money counts walk-in payment once',
+  /Expected money in[^₦]*₦9,500/.test(rep), rep.match(/Expected money in[^\n]*/)?.[0]);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

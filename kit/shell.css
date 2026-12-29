@@ -1712,6 +1712,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 }
 .sk-kind { font-weight:700; }
 .sk-kind--credit { color: var(--color-danger); }
+.sk-kind--sale { color: var(--color-accent-dark); }
 .sk-kind--payment { color: var(--color-accent-dark); } /* AA on surface: #007A3D light, #35C26E dark */
 .sk-order-head { display:flex; align-items:center; gap:8px; cursor:pointer; }
 .sk-order-name { font-weight:700; }

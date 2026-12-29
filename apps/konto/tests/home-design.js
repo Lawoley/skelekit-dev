@@ -163,7 +163,7 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Expenses', 'Owner']),
+    === JSON.stringify(['Customers', 'Add Entries', 'Walk-in Sale', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Expenses', 'Owner']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));

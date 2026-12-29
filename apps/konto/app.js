@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.16 · 29 Dec 2026';
+const BUILD = 'v2.17 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -127,15 +127,19 @@ function paymentSplitText(record) {
 function salesIdentity({ entries = [], stock = [], from, to }) {
   const inRange = (d) => { const x = String(d || '').slice(0, 10); return x && x >= from && x <= to; };
   let recordedGross = 0, discount = 0, recordedNet = 0, recordedUnits = 0, deliveryCharges = 0;
+  let creditGross = 0, creditNet = 0, walkInNet = 0, creditDeliveryCharges = 0;
   for (const e of entries) {
-    if (e.kind !== 'credit') continue;
+    if (!isGoodsLine(e)) continue;
     if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
     const delivery = entryDelivery(e);
     deliveryCharges += delivery;
+    if (e.kind === 'credit') creditDeliveryCharges += delivery;
     if (delivery > 0) continue;
     recordedGross += entryGross(e);
     discount += entryDiscount(e);
     recordedNet += Number(e.amount) || 0;
+    if (e.kind === 'credit') { creditGross += entryGross(e); creditNet += Number(e.amount) || 0; }
+    else walkInNet += Number(e.amount) || 0;
     const qty = Number(e.quantity);
     recordedUnits += Number.isFinite(qty) && qty > 0 ? qty : 1;
   }
@@ -158,9 +162,14 @@ function salesIdentity({ entries = [], stock = [], from, to }) {
   const netSales = Math.max(0, recordedNet, countedNet ?? 0);
   return {
     recordedGross, discount, recordedNet, recordedUnits, deliveryCharges,
+    creditGross, creditNet, walkInNet, creditDeliveryCharges,
     countedGross: hasCounted ? countedGross : null, countedNet, countedUnits, hasCounted,
     grossSales: netSales + discount, netSales,
-    immediateSales: netSales - recordedNet,
+    // Immediate = everything not on credit: recorded walk-in sales plus
+    // the unrecorded residual the evening count reveals. Only the
+    // residual's money is missing from payment records.
+    immediateSales: netSales - creditNet,
+    unrecordedSales: netSales - recordedNet,
     unitsSold: Math.max(recordedUnits, countedUnits),
     // Gross-basis shortfall: discount belongs to the entries, so a counted
     // gross of 0 against recorded gross G is a G mismatch, never G+discount.
@@ -208,15 +217,16 @@ function stockChecks(r) {
 function computeReconciliation({ entries = [], stock = [], deposits = [], expenses = [], from, to }) {
   const inRange = (d) => { const s = String(d || '').slice(0, 10); return s && s >= from && s <= to; };
   const identity = salesIdentity({ entries, stock, from, to });
-  const grossCredit = identity.recordedGross, discount = identity.discount;
-  const netCredit = identity.recordedNet, deliveryCharges = identity.deliveryCharges;
-  let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0;
+  const grossCredit = identity.creditGross, discount = identity.discount;
+  const netCredit = identity.creditNet, deliveryCharges = identity.deliveryCharges;
+  let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0, walkInPayments = 0;
   for (const e of entries) {
     if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
     if (e.kind === 'payment') {
       const cash = Number(e.cashAmount) || 0, transfer = Number(e.transferAmount) || 0;
       const amount = Number(e.amount) || 0;
       paymentsCash += cash; paymentsTransfer += transfer; paymentsTotal += amount;
+      if (!e.customer) walkInPayments += amount;
       if (cash + transfer < amount) paymentsUnsplit += amount - cash - transfer;
     }
   }
@@ -256,7 +266,7 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
   const netSales = identity.netSales;
   const immediateSales = identity.immediateSales;
-  const expectedMoneyIn = immediateSales + paymentsTotal + depositsTaken - refunds - expensesTotal;
+  const expectedMoneyIn = identity.unrecordedSales + paymentsTotal + depositsTaken - refunds - expensesTotal;
   const held = bottleTotalsAsOf(deposits, to);
   return {
     from, to, grossSales: identity.grossSales, netSales,
@@ -264,12 +274,13 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     countedShortfall: identity.countedShortfall, hasCounted: identity.hasCounted,
     unitsSold: identity.unitsSold, stockChecksFlagged: identity.stockChecksFlagged,
     grossCredit, discount, netCredit, deliveryCharges, immediateSales,
+    walkInNet: identity.walkInNet, walkInPayments, unrecordedSales: identity.unrecordedSales,
     expensesCash, expensesTransfer, expensesTotal, expensesUnsplit, expensesByCategory,
     paymentsCash, paymentsTransfer, paymentsTotal, paymentsUnsplit,
     depositsTakenCash, depositsTakenTransfer, depositsTaken,
     refundsCash, refundsTransfer, refunds,
     expectedMoneyIn,
-    receivablesChange: netCredit + deliveryCharges - paymentsTotal,
+    receivablesChange: netCredit + identity.creditDeliveryCharges - (paymentsTotal - walkInPayments),
     bottlesOwed: held.bottlesOwed, cratesOwed: held.cratesOwed || 0,
     depositsHeld: held.depositsHeld, overdueBottles: held.overdue || 0,
     overdueCrates: held.overdueCrates || 0,
@@ -291,6 +302,7 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Net credit given: ' + formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
     'Delivery charges: ' + formatMoney(r.deliveryCharges || 0),
+    ...((r.walkInNet || 0) > 0 ? ['Walk-in sales (paid, no customer): ' + formatMoney(r.walkInNet)] : []),
     'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales),
     ...(r.countedShortfall > 0
       ? ['⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
@@ -310,7 +322,7 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Expenses paid out, transfer: −' + formatMoney(r.expensesTransfer || 0),
     ...((r.expensesUnsplit || 0) > 0 ? ['Expenses paid out, unsplit: −' + formatMoney(r.expensesUnsplit)] : []),
     'Expenses paid out, total: −' + formatMoney(r.expensesTotal || 0),
-    'Expected money in (immediate sales + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
+    'Expected money in (unrecorded immediate sales + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
     'Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : ''),
     'Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : ''),
     'Deposits held: ' + formatMoney(r.depositsHeld) + ' (held for customers, not income)',
@@ -376,6 +388,7 @@ function reconciliationCard(r, title, opts = {}) {
     figureRow('Net credit given', formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : '')),
     figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0)),
+    (r.walkInNet || 0) > 0 ? figureRow('Walk-in sales (paid, no customer)', formatMoney(r.walkInNet)) : null,
     figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)),
     r.countedShortfall > 0
       ? figureRow('⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
@@ -459,7 +472,7 @@ function entriesSoldSince(entries, itemName, fromDate, inclusive = true) {
   const key = String(itemName || '').trim().toLowerCase();
   let sold = 0;
   for (const e of entries || []) {
-    if (e.kind !== 'credit') continue;
+    if (!isGoodsLine(e) || entryDelivery(e) > 0) continue;
     if (String(e.item || '').trim().toLowerCase() !== key) continue;
     const d = String(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : '')).slice(0, 10);
     if (!d || (inclusive ? d < fromDate : d <= fromDate)) continue;
@@ -668,6 +681,7 @@ async function advancesToday(day) {
   for (const e of entries) {
     const d = e.date ? String(e.date) : (e.createdAt ? String(e.createdAt).slice(0, 10) : '');
     if (!d || d > day) continue;
+    if (!e.customer || (e.kind !== 'credit' && e.kind !== 'payment')) continue;
     const amt = Number(e.amount) || 0, signed = e.kind === 'payment' ? -amt : amt;
     after.set(e.customer, (after.get(e.customer) || 0) + signed);
     if (d < day) before.set(e.customer, (before.get(e.customer) || 0) + signed);
@@ -692,7 +706,7 @@ async function renderHomeView() {
   const today = todayISO();
   const identity = salesIdentity({
     entries: todays, stock: await db.StockDay.list({ date: today }), from: today, to: today });
-  const salesToday = identity.netSales, creditToday = identity.recordedNet;
+  const salesToday = identity.netSales, creditToday = identity.creditNet;
   const moneyNode = (x) => { const v = document.createElement('span'); fillMoney(v, formatMoney(x)); return v; };
   setHeroHeadline({
     label: 'Total Outstanding',
@@ -716,6 +730,7 @@ async function renderHomeView() {
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
     { label: 'Add Entries', view: 'addEntries', icon: 'plus', detail: 'Goods out to a customer' },
+    { label: 'Walk-in Sale', view: 'addEntries', params: { walkIn: true }, icon: 'payment', detail: 'Paid now, no customer needed' },
     { label: 'Record Payment', view: 'recordPayment', icon: 'payment', detail: 'Money in' },
     { label: 'Entries', view: 'entries', icon: 'chart', detail: 'Every order and payment' },
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
@@ -731,7 +746,7 @@ async function renderHomeView() {
     pivots,
     notice: autoBackup.renderPrompt(),
     setupPrompt: profile.displayName() ? null : { label: 'Set up your shop profile', view: 'profile' },
-    onNavigate: (v) => navigate(v, (v === 'addEntries' || v === 'recordPayment') ? { from: 'home' } : {}),
+    onNavigate: (v, params) => navigate(v, { ...(params || {}), ...((v === 'addEntries' || v === 'recordPayment') ? { from: 'home' } : {}) }),
   });
   viewEl.appendChild(homeEl);
   // Price check stays out of the way: one discreet button, then a sheet.
@@ -920,7 +935,7 @@ async function renderCustomersView() {
 
   // --- Customer list with computed balances ---
   const entryTotals = new Map();
-  for (const e of await db.Entry.list()) { const t = entryTotals.get(e.customer) || { taken: 0, paid: 0, last: '' }; if (e.kind === 'credit') t.taken += Number(e.amount) || 0; if (e.kind === 'payment') t.paid += Number(e.amount) || 0; if (String(e.date || '') > t.last) t.last = String(e.date || ''); entryTotals.set(e.customer, t); }
+  for (const e of await db.Entry.list()) { if (!e.customer) continue; const t = entryTotals.get(e.customer) || { taken: 0, paid: 0, last: '' }; if (e.kind === 'credit') t.taken += Number(e.amount) || 0; if (e.kind === 'payment') t.paid += Number(e.amount) || 0; if (String(e.date || '') > t.last) t.last = String(e.date || ''); entryTotals.set(e.customer, t); }
   const allCustomerTotals = totalsFromEnriched([...entryTotals.values()].map(t => ({ balance: t.taken - t.paid })));
   const balanceText = (b) => (Number(b) || 0) === 0 ? 'Settled' : formatBalance(b ?? 0);
   const list = listFor('Customer', {
@@ -1115,7 +1130,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
     defaultSort: 'newest',
     filter: { customer: customerId },
     summary: entriesSummary,
-    groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
+    groupActions: (records, helpers) => { const credits = records.filter(r => isGoodsLine(r)); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
     expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
     onEdit: editEntry,
@@ -1363,10 +1378,12 @@ async function renderEntriesView(params = {}) {
 
   // --- Actions sit above the list: each opens its own screen ---
   const addBtn = el('button', 'btn btn-primary', 'Add Entries');
+  const walkBtn = el('button', 'btn', 'Walk-in Sale');
   const payBtn = el('button', 'btn', 'Record Payment');
   addBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries' }));
+  walkBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries', walkIn: true }));
   payBtn.addEventListener('click', () => navigate('recordPayment', { from: 'entries' }));
-  viewEl.appendChild(headRow(addBtn, payBtn));
+  viewEl.appendChild(headRow(addBtn, walkBtn, payBtn));
 
   // --- Customer filter select ---
   const selectRow = el('div');
@@ -1406,15 +1423,17 @@ async function renderEntriesView(params = {}) {
     listHolder.innerHTML = '';
     const editEntry = async (record) => {
       const records = record.orderId
-        ? (await db.Entry.list({ customer: record.customer }))
-            .filter(e => e.orderId === record.orderId)
+        ? (record.customer
+            ? (await db.Entry.list({ customer: record.customer })).filter(e => e.orderId === record.orderId)
+            : (await db.Entry.list()).filter(e => e.orderId === record.orderId))
         : [record];
-      const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
+      const isWalkInOrder = records.some(r => r.kind === 'sale');
+      const title = isWalkInOrder ? 'Edit Walk-in Sale' : record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
       const BACK = () => navigate('entries', { customerId: params.customerId });
       const SAVED = BACK;
       const closeOverlay = async () => { if (await confirmDiscard()) { nav.setOverlayCloser(null); BACK(); } };
       const wrapCb = (fn) => () => { nav.setOverlayCloser(null); fn(); };
-      if (record.kind === 'payment') {
+      if (record.kind === 'payment' && !isWalkInOrder) {
         clearView();
         viewEl.appendChild(viewHeader('Edit Payment', closeOverlay));
         viewEl.appendChild(makePaymentForm({
@@ -1447,14 +1466,14 @@ async function renderEntriesView(params = {}) {
     ],
     defaultSort: 'newest',
       filter: currentFilter(),
-    groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
+    groupActions: (records, helpers) => { const credits = records.filter(r => isGoodsLine(r)); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
+    expandContent: (record) => factList([record.customer ? (customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer)) : 'Walk-in sale — no customer', record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
       onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
-      renderGroup: (records, helpers) => entryGroupContent(records, helpers, customerNameById.get(records[0].customer)),
-      renderItem: (record) => entryContent(record, customerNameById.get(record.customer)),
+      renderGroup: (records, helpers) => entryGroupContent(records, helpers, records[0].customer ? customerNameById.get(records[0].customer) : 'Walk-in sale'),
+      renderItem: (record) => entryContent(record, record.customer ? customerNameById.get(record.customer) : 'Walk-in sale'),
     }));
   }
   renderList();
@@ -1478,18 +1497,21 @@ function entryScreenExits(params) {
 
 async function renderAddEntriesView(params = {}) {
   const exits = entryScreenExits(params);
-  viewEl.appendChild(viewHeader('Add Entries', exits.back, exits.backLabel));
+  const walkIn = !!params.walkIn;
+  viewEl.appendChild(viewHeader(walkIn ? 'Walk-in Sale' : 'Add Entries', exits.back, exits.backLabel));
   let customer = null;
-  if (params.customerId) customer = await db.Customer.get(Number(params.customerId));
+  if (params.customerId && !walkIn) customer = await db.Customer.get(Number(params.customerId));
   const form = makeBatchEntryForm({
     customerId: customer ? customer.id : null,
     customerName: customer ? personName(customer) : null,
+    walkIn,
     onCancel: exits.back,
     onSaved: exits.saved,
   });
   // The screen's own heading names the job; the form's duplicate heading is dropped.
   const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
   if (customer) viewEl.appendChild(el('p', 'detail-meta', 'Customer: ' + personName(customer)));
+  if (walkIn) viewEl.appendChild(el('p', 'detail-meta', 'No customer needed. Goods, discount if any, and the money paid.'));
   viewEl.appendChild(form);
 }
 
@@ -1522,12 +1544,15 @@ function entryItemText(record, fallback) {
  * discountAmount, and amount = net, so every balance and total that sums
  * amount already reads what the customer truly owes. Legacy lines have no
  * grossAmount: gross is amount plus any discount share. */
-const entryDiscount = (r) => (r && r.kind === 'credit' ? Number(r.discountAmount) || 0 : 0);
-const entryGross = (r) => (r && r.kind === 'credit'
+/** A goods line: credit to a customer, or a walk-in sale (kind 'sale',
+ * no customer, paid in full at the counter). */
+const isGoodsLine = (r) => !!r && (r.kind === 'credit' || r.kind === 'sale');
+const entryDiscount = (r) => (isGoodsLine(r) ? Number(r.discountAmount) || 0 : 0);
+const entryGross = (r) => (isGoodsLine(r)
   ? (r.grossAmount != null ? Number(r.grossAmount) || 0 : (Number(r.amount) || 0) + entryDiscount(r))
   : Number(r && r.amount) || 0);
 const entryDiscountPerUnit = (r) => {
-  if (!r || r.kind !== 'credit' || entryDiscount(r) <= 0) return 0;
+  if (!isGoodsLine(r) || entryDiscount(r) <= 0) return 0;
   if (r.discountPerUnit != null && Number(r.discountPerUnit) > 0) return Number(r.discountPerUnit);
   const qty = Number(r.quantity) || 0;
   return qty > 0 ? entryDiscount(r) / qty : 0;
@@ -1542,14 +1567,14 @@ const orderGross = (credits) => credits.reduce((s, r) => s + entryGross(r), 0);
 
 /** Delivery charge on a credit line: its own line on the order, owed by
  *  the customer, shown separate from goods everywhere. Not stock. */
-const entryDelivery = (r) => (r && r.kind === 'credit'
+const entryDelivery = (r) => (isGoodsLine(r)
   ? Math.min(Number(r.amount) || 0, Number(r.deliveryAmount) || 0) : 0);
 const isDeliveryLine = (r) => entryDelivery(r) > 0;
 const orderDelivery = (credits) => credits.reduce((s, r) => s + entryDelivery(r), 0);
 
 /** The kind word — the only coloured text on an entry card. */
 function kindWordEl(record) {
-  const s = el('span', 'sk-entry-kind ' + (record.kind === 'credit' ? 'sk-kind--credit' : 'sk-kind--payment'), record.kind === 'credit' ? 'Credit' : 'Payment');
+  const s = el('span', 'sk-entry-kind ' + (record.kind === 'credit' ? 'sk-kind--credit' : record.kind === 'sale' ? 'sk-kind--sale' : 'sk-kind--payment'), record.kind === 'credit' ? 'Credit' : record.kind === 'sale' ? 'Walk-in sale' : 'Payment');
   return s;
 }
 
@@ -1566,7 +1591,7 @@ function entryContent(record, customerName) {
   const dateSpan = el('span', 'sk-entry-date', ` · ${formatDateDisplay(record.date)}`);
   meta.appendChild(dateSpan);
   wrapper.appendChild(meta);
-  if (record.kind === 'credit') {
+  if (isGoodsLine(record)) {
     wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
@@ -1603,7 +1628,7 @@ function entryGroupContent(records, helpers, customerName) {
   head.appendChild(chevron);
   wrapper.appendChild(head);
 
-  const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
+  const credits = records.filter(r => isGoodsLine(r)).sort((a, b) => a.id - b.id);
   const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
   const deliveryTotal = orderDelivery(credits);
   const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0) - deliveryTotal;
@@ -1679,14 +1704,14 @@ function entryGroupRepresentative(records, comparator) {
   } else {
     for (const r of records) { if (r.id > rep.id) rep = r; }
   }
-  const goods = records.filter(r => r.kind === 'credit').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const goods = records.filter(r => isGoodsLine(r)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
   return { ...rep, amount: goods };
 }
 
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, delivery = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r) - entryDelivery(r); discount += entryDiscount(r); delivery += entryDelivery(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, walkIn = 0, gross = 0, discount = 0, delivery = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (isGoodsLine(r)) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else walkIn += Number(r.amount) || 0; gross += entryGross(r) - entryDelivery(r); discount += entryDiscount(r); delivery += entryDelivery(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }); if (walkIn > 0) out.push({ value: formatMoney(walkIn), label: 'walk-in sales', valueFirst: true }); out.push( { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -2090,12 +2115,15 @@ async function renderBottleSection(customerId, onChanged) {
  * reconciled onto the order's first payment record (extras removed, a new
  * one added when the order had none).
  */
-function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
+function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = false, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
   const editing = editOrder != null;
+  // A walk-in sale: goods paid in full at the counter, no customer on the
+  // book. Editing one keeps that shape; it never gains a customer.
+  const isWalkIn = walkIn || (editing && editOrder.some(r => r.kind === 'sale'));
   const orderCustomerId = editing ? editOrder[0].customer : customerId;
   const wrap = el('div');
   if (!editing) {
-    const heading = el('h2', null, 'Add Entries');
+    const heading = el('h2', null, isWalkIn ? 'Walk-in Sale' : 'Add Entries');
     heading.className = 'sk-form-heading';
     wrap.appendChild(heading);
   }
@@ -2113,7 +2141,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   // No preset customer (the global Entries flow): pick the customer at the top.
   let customerPicker = null;
-  if (editing || !customerId) {
+  if (!isWalkIn && (editing || !customerId)) {
     const pickerWrap = el('div');
     pickerWrap.style.cssText = 'display:flex;flex-direction:column;';
     const pickerTitle = el('span', null, 'Customer');
@@ -2301,7 +2329,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     return row;
   }
 
-  const originalCredits = editing ? editOrder.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id) : [];
+  const originalCredits = editing ? editOrder.filter(r => isGoodsLine(r)).sort((a, b) => a.id - b.id) : [];
   const originalDelivery = originalCredits.find(r => isDeliveryLine(r)) || null;
   const originalGoods = originalCredits.filter(r => !isDeliveryLine(r));
   const originalPayments = editing ? editOrder.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id) : [];
@@ -2329,7 +2357,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   // and changeable here (legacy unsplit payments open with the total in Cash).
   let paidCashInput = null, paidTransferInput = null, paidErrorEl = null, paidTotalEl = null;
   {
-    const paidWord = editing ? 'Amount Paid' : 'Paid Now';
+    const paidWord = isWalkIn ? 'Paid' : editing ? 'Amount Paid' : 'Paid Now';
     const makePaid = (labelText) => {
       const input = document.createElement('input');
       input.type = 'text';
@@ -2377,7 +2405,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     };
     for (const input of [paidCashInput, paidTransferInput]) {
       input.addEventListener('blur', () => { const m = paidProblem(); paidErrorEl.textContent = m || ''; paidErrorEl.style.display = m ? '' : 'none'; });
-      input.addEventListener('input', () => { updatePaidTotal(); if (!paidProblem()) { paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; } });
+      input.addEventListener('input', () => { paidCashInput.dataset.touched = '1'; updatePaidTotal(); if (!paidProblem()) { paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; } });
     }
     paidCashInput.paidProblem = paidProblem;
     paidCashInput.paidParts = paidParts;
@@ -2393,7 +2421,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   let bottleToggle = null, bottleSection = null;
   let bottleOutInput = null, crateOutInput = null, bottleAmountInput = null, bottleCashInput = null, bottleTransferInput = null;
   let bottleMode = 'cash';
-  if (!editing) {
+  // No bottle deposit on a walk-in sale: a deposit needs a customer to
+  // return the bottles against.
+  if (!editing && !isWalkIn) {
     const toggleRow = el('div', 'sk-toggle-row');
     const toggleLabel = el('span', 'sk-toggle-label', 'Bottle deposit');
     bottleToggle = el('button', 'sk-toggle');
@@ -2565,7 +2595,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   discountLine.appendChild(discountEl);
   discountLine.style.display = 'none';
   summary.appendChild(discountLine);
-  const netLine = el('div', null, 'Net total (customer owes): ');
+  const netLine = el('div', null, isWalkIn ? 'Net total: ' : 'Net total (customer owes): ');
   const netEl = el('span', 'money');
   netLine.appendChild(netEl);
   netLine.style.display = 'none';
@@ -2575,7 +2605,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   deliveryLine.appendChild(deliveryEl);
   deliveryLine.style.display = 'none';
   summary.appendChild(deliveryLine);
-  const orderLine = el('div', null, 'Order total (customer owes): ');
+  const orderLine = el('div', null, isWalkIn ? 'Order total: ' : 'Order total (customer owes): ');
   const orderEl = el('span', 'money');
   orderLine.appendChild(orderEl);
   orderLine.style.display = 'none';
@@ -2591,7 +2621,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   }
 
   const btns = el('div', 'sk-btn-row');
-  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : 'Save Entries');
+  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : isWalkIn ? 'Save Sale' : 'Save Entries');
   saveBtn.type = 'submit';
   const cancelBtn = el('button', 'btn', 'Cancel');
   cancelBtn.type = 'button';
@@ -2661,6 +2691,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (deliveryValid) {
       deliveryEl.textContent = formatMoney(delivery);
       orderEl.textContent = formatMoney(Math.max(0, goods - discount) + delivery);
+    }
+    if (isWalkIn && !editing && paidCashInput && !paidCashInput.dataset.touched) {
+      const net = Math.max(0, goods - discount) + (deliveryValid ? delivery : 0);
+      paidCashInput.value = net > 0 ? String(Math.round(net * 100) / 100) : '';
+      paidCashInput.updatePaidTotal();
     }
   }
   updateSummary();
@@ -2774,7 +2809,14 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       else { const parts = paidCashInput.paidParts(); paidCash = parts.cash; paidTransfer = parts.transfer; paidNow = paidCash + paidTransfer; }
     }
     if (bottleToggle) { const bp = bottleToggle.bottleProblem(); if (bp) problems.push(bp); }
-    if (!targetCustomerId) problems.unshift('Choose the customer first.');
+    if (!isWalkIn && !targetCustomerId) problems.unshift('Choose the customer first.');
+    if (isWalkIn && problems.length === 0) {
+      const netTotal = completed.reduce((s, c) => s + c.amount, 0) + deliveryCharge;
+      if (Math.abs(paidNow - netTotal) > 0.005) {
+        problems.push('A walk-in sale is paid in full: the net total is ' + formatMoney(netTotal)
+          + ' and Paid is ' + formatMoney(paidNow) + '. Make them match, cash, transfer or both.');
+      }
+    }
     if (problems.length) { submittingBatch = false; saveBtn.disabled = false; showErrors(problems); return; }
     const date = dateInput.value || todayISO();
     try {
@@ -2786,12 +2828,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         stamp = await nextOrderStamp(targetCustomerId);
       }
       for (const c of completed) {
-        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
       if (deliveryCharge > 0) {
-        const fields = { customer: targetCustomerId, kind: 'credit', item: 'Delivery charge',
+        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: 'Delivery charge',
           quantity: 1, unitPrice: deliveryCharge, amount: deliveryCharge,
           grossAmount: deliveryCharge, discountAmount: 0, discountPerUnit: 0,
           discountReason: null, deliveryAmount: deliveryCharge,
@@ -2811,12 +2853,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
           await db.Entry.update(first.id, { amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
           for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
         } else if (paidNow > 0) {
-          await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+          await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
         } else {
           for (const pay of originalPayments) await db.Entry.remove(pay.id);
         }
       } else if (paidNow > 0) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+        await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (!editing && bottleToggle && bottleToggle.bottleOn()) {
         await db.BottleDeposit.add({ customer: targetCustomerId, date,
@@ -2839,13 +2881,14 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       return;
     }
     cleanBatch = snapBatch();
-    if (onSaved) onSaved(targetCustomerId);
+    if (onSaved) onSaved(isWalkIn ? null : targetCustomerId);
+    else if (isWalkIn) navigate('entries');
     else navigate('customer', { customerId: targetCustomerId });
   });
 
   if (editing) {
     const stampedRec = editOrder.find(r => r.orderId);
-    const label = (stampedRec || originalCredits.length > 1) ? 'Delete Order' : 'Delete Entry';
+    const label = isWalkIn ? 'Delete Walk-in Sale' : (stampedRec || originalCredits.length > 1) ? 'Delete Order' : 'Delete Entry';
     const deleteBtn = el('button', 'btn-text btn-text-danger', label);
     deleteBtn.type = 'button';
     deleteBtn.addEventListener('click', async () => {
@@ -3484,7 +3527,7 @@ async function renderOwnerView() {
     const recs = allRecs.filter(inRange);
     // Same sales identity per good: recorded entries are the live floor,
     // the evening count can only raise sold/sales, never zero them.
-    const goodEntries = ownerEntries.filter(e => e.kind === 'credit'
+    const goodEntries = ownerEntries.filter(e => isGoodsLine(e)
       && entryDelivery(e) === 0 && norm(e.item) === norm(g.name));
     const idn = salesIdentity({ entries: goodEntries, stock: recs, from: range.from, to: range.to });
     const sold = idn.unitsSold;
@@ -3566,12 +3609,12 @@ async function renderOwnerView() {
   // Discounts recorded on credit orders in the range reconcile here:
   // stock sales are at selling price (gross), so net sales and profit
   // come after discounts given.
-  const discountedEntries = ownerEntries.filter(r => r.kind === 'credit' && entryDiscount(r) > 0 && inRange(r));
+  const discountedEntries = ownerEntries.filter(r => isGoodsLine(r) && entryDiscount(r) > 0 && inRange(r));
   const discountsGiven = discountedEntries.reduce((s, r) => s + entryDiscount(r), 0);
   const netSales = totalSales - discountsGiven;
   const profitAfterDiscount = knownSales - discountsGiven - totalCost;
   const deliveryCharges = ownerEntries
-    .filter(r => r.kind === 'credit' && inRange(r))
+    .filter(r => isGoodsLine(r) && inRange(r))
     .reduce((sum, r) => sum + entryDelivery(r), 0);
   const ownerExpenses = (db.Expense ? await db.Expense.list() : [])
     .filter(inRange)
@@ -4613,17 +4656,17 @@ async function historyRows(from, to) {
   const inRange = all
     .map((e) => ({ e, date: historyDateOf(e) }))
     .filter((x) => x.date && x.date >= from && x.date <= to);
-  let credit = 0, paid = 0, gross = 0, discount = 0, delivery = 0, expensesTotal = 0;
+  let credit = 0, walkIn = 0, paid = 0, gross = 0, discount = 0, delivery = 0, expensesTotal = 0;
   const rows = [];
   const groups = new Map();
   for (const { e, date } of inRange) {
     const amount = Number(e.amount) || 0;
     if (e.kind === 'payment') {
       paid += amount;
-      rows.push({ type: 'payment', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: 'Payment' });
+      rows.push({ type: 'payment', date, id: e.id, customer: e.customer, name: e.customer ? (nameById.get(e.customer) || 'Unknown customer') : 'Walk-in sale', amount, details: 'Payment' });
       continue;
     }
-    credit += amount;
+    if (e.kind === 'sale') walkIn += amount; else credit += amount;
     gross += entryGross(e) - entryDelivery(e);
     discount += entryDiscount(e);
     delivery += entryDelivery(e);
@@ -4632,7 +4675,7 @@ async function historyRows(from, to) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ e, date });
     } else {
-      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + ', net ' + formatMoney(amount) : '') });
+      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: e.customer ? (nameById.get(e.customer) || 'Unknown customer') : 'Walk-in sale', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + ', net ' + formatMoney(amount) : '') });
     }
   }
   for (const list of groups.values()) {
@@ -4642,7 +4685,7 @@ async function historyRows(from, to) {
       date: list.reduce((m, x) => (x.date > m ? x.date : m), ''),
       id: Math.min(...list.map((x) => x.e.id)),
       customer: first.customer,
-      name: nameById.get(first.customer) || 'Unknown customer',
+      name: first.customer ? (nameById.get(first.customer) || 'Unknown customer') : 'Walk-in sale',
       amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
       details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', ')
         + (orderDiscount(list.map(x => x.e)) > 0
@@ -4696,7 +4739,7 @@ async function historyRows(from, to) {
       overdue: false });
   }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  return { rows, credit, paid, gross, discount, delivery, expenses: expensesTotal };
+  return { rows, credit, walkIn, paid, gross, discount, delivery, expenses: expensesTotal };
 }
 
 async function renderHistoryView() {
@@ -4755,8 +4798,8 @@ async function renderHistoryView() {
       if (from > to) [from, to] = [to, from];
     }
     const title = historyRangeLabel(from, to);
-    const { rows, credit, paid, gross, discount, delivery, expenses } = await historyRows(from, to);
-    current = { title, rows, credit, paid, gross, discount, delivery, expenses, recon: await reconcilePeriod(from, to) };
+    const { rows, credit, walkIn, paid, gross, discount, delivery, expenses } = await historyRows(from, to);
+    current = { title, rows, credit, walkIn, paid, gross, discount, delivery, expenses, recon: await reconcilePeriod(from, to) };
     historyCap.reset();
     await prepareHistoryPrint();
     totalsLine.textContent = '';
@@ -4764,6 +4807,7 @@ async function renderHistoryView() {
     const histStats = [];
     if (discount > 0) histStats.push({ label: 'Gross credit', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
     histStats.push({ label: discount > 0 ? 'Net credit given' : 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
+    if (walkIn > 0) histStats.push({ label: 'Walk-in sales', value: formatMoney(walkIn) });
     if (delivery > 0) histStats.push({ label: 'Delivery charges', value: formatMoney(delivery) });
     if (expenses > 0) histStats.push({ label: 'Expenses', value: formatMoney(expenses) });
     totalsLine.appendChild(statStrip(histStats));
@@ -4791,7 +4835,7 @@ async function renderHistoryView() {
       if (r.overdue) card.classList.add('sk-bottle-overdue-card');
       const open = () => r.type === 'expense'
         ? navigate('expenses')
-        : navigate('customer', { customerId: r.customer });
+        : r.customer ? navigate('customer', { customerId: r.customer }) : navigate('entries');
       card.addEventListener('click', open);
       card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       listEl.appendChild(card);
@@ -4815,6 +4859,7 @@ async function renderHistoryView() {
       printTotals([...(current.discount > 0 ? [['Gross credit', formatMoney(current.gross)], ['Discounts given', formatMoney(current.discount)]] : []),
         [current.discount > 0 ? 'Net credit given' : 'Credit given', formatMoney(current.credit)],
         ['Payments received', formatMoney(current.paid)],
+        ...((current.walkIn || 0) > 0 ? [['Walk-in sales', formatMoney(current.walkIn)]] : []),
         ...(current.delivery > 0 ? [['Delivery charges', formatMoney(current.delivery)]] : []),
         ...(current.expenses > 0 ? [['Expenses', formatMoney(current.expenses)]] : [])]),
     ]),
@@ -4869,6 +4914,7 @@ async function periodSummary(from, to) {
     for (const e of entries) {
       const d = historyDateOf(e);
       if (!d || d > bound) continue;
+      if (!e.customer || (e.kind !== 'credit' && e.kind !== 'payment')) continue;
       const amt = Number(e.amount) || 0;
       bal.set(e.customer, (bal.get(e.customer) || 0) + (e.kind === 'payment' ? -amt : amt));
     }
@@ -4968,6 +5014,7 @@ async function renderReportsView() {
       ['Gross credit given', formatMoney(r.grossCredit)],
       ['Net credit given', formatMoney(r.netCredit)],
       ['Delivery charges', formatMoney(r.deliveryCharges || 0)],
+      ...((r.walkInNet || 0) > 0 ? [['Walk-in sales (paid, no customer)', formatMoney(r.walkInNet)]] : []),
       ['Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)],
       ...(r.countedShortfall > 0
         ? [['⚠ Counted stock below recorded entry sales by', formatMoney(r.countedShortfall)]] : []),
@@ -5006,6 +5053,7 @@ async function renderReportsView() {
         figureRow('Gross credit given', formatMoney(r.grossCredit)),
         figureRow('Net credit given', formatMoney(r.netCredit)),
         figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0)),
+        (r.walkInNet || 0) > 0 ? figureRow('Walk-in sales (paid, no customer)', formatMoney(r.walkInNet)) : null,
         figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)),
         r.countedShortfall > 0
           ? figureRow('⚠ Counted stock below recorded entry sales by ' + formatMoney(r.countedShortfall), null, 'warn') : null,

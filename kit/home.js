@@ -216,7 +216,7 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
         btn.appendChild(pivotLabel(p.label));
       }
       btn.appendChild(chev());
-      btn.addEventListener('click', () => { if (onNavigate) onNavigate(p.view); });
+      btn.addEventListener('click', () => { if (onNavigate) onNavigate(p.view, p.params || {}); });
       list.appendChild(btn);
     }
     root.appendChild(list);
