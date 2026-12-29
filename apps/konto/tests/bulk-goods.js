@@ -1,6 +1,6 @@
 /**
  * Bulk goods + bulk stock + profit range + wording.
- * 30+ goods cannot go one by one: paste catalogue, one-screen stock table,
+ * 30+ goods cannot go one by one: Owner bulk table boxes, one-screen stock table,
  * worker selling prices visible, owner cost separate, credit wording only
  * where credit is meant, profit audit range today/week/month/custom.
  * Run: node apps/konto/tests/bulk-goods.js
@@ -65,23 +65,100 @@ await until(() => view.querySelector('.sk-home'), 'home');
 report('Add Entries subscript does not say credit', !view.textContent.includes('Goods out on credit') && view.textContent.includes('Goods out to a customer'));
 report('no Goods entry on home; goods live in Owner', !view.querySelector('.sk-home-pivot[data-view-target="goods"]'));
 
-// Paste 35 goods at once, in Owner behind the PIN.
+// Fill 35 goods in the Owner bulk table, behind the PIN. No paste format.
 click(view.querySelector('.sk-home-pivot[data-view-target="owner"]'));
 await until(() => btnByText('Set Owner PIN'), 'set pin first');
 let pinForm = document.querySelector('#view form.sk-form');
 type(labelInput(pinForm, 'Owner PIN'), '1234');
 type(labelInput(pinForm, 'Confirm PIN'), '1234');
 submitForm(pinForm);
-await until(() => btnByText('Add Good'), 'owner goods management');
-const lines = ['Rice, 5000', 'Beans, 4200'];
-for (let i = 3; i <= 35; i++) lines.push('Good ' + i + ', ' + (1000 + i));
-const area = view.querySelector('textarea');
-type(area, lines.join('\n'));
-click(btnByText('Add these goods'));
-await until(async () => (await db.Good.list()).length === 35, '35 goods pasted');
-report('35 goods pasted in one go', true);
+await until(() => btnByText('Save All'), 'owner goods bulk table');
+report('no paste goods format in Owner', !view.textContent.includes('Paste or import many goods') && !btnByText('Add Good'));
+let goodsForm = view.querySelector('form.sk-goods-bulk');
+report('goods table boxes name selling cost low',
+  ['Good', 'Selling price', 'Cost price', 'Low at'].every(h => goodsForm.textContent.includes(h)));
+let goodsRows = () => $$('tbody tr', goodsForm);
+report('blank rows ready to fill', goodsRows().length === 10, goodsRows().length + ' rows');
+// A half-filled row is refused by row number, nothing saves.
+type($$('input', goodsRows()[0])[0], 'Rice');
+submitForm(goodsForm);
+await sleep(100);
+report('half-filled row refused, nothing saved',
+  goodsForm.textContent.includes('Row 1 (Rice): selling price') && (await db.Good.list()).length === 0);
+// Add rows up to 40, fill 35 goods box by box, Save All once.
+click(btnByText('Add 10 Rows', goodsForm));
+click(btnByText('Add 10 Rows', goodsForm));
+click(btnByText('Add 10 Rows', goodsForm));
+report('add 10 rows grows the table', goodsRows().length === 40, goodsRows().length + ' rows');
+const goodsData = [['Rice', '5000', '4000', '3'], ['Beans', '4200', '', '']];
+for (let i = 3; i <= 35; i++) goodsData.push(['Good ' + i, String(1000 + i), '', '']);
+goodsData.forEach(([name, sell, cost, low], i) => {
+  const ins = $$('input', goodsRows()[i]);
+  type(ins[0], name); type(ins[1], sell); type(ins[2], cost); type(ins[3], low);
+});
+submitForm(goodsForm);
+await until(async () => (await db.Good.list()).length === 35, '35 goods saved');
+report('35 goods saved in one Save All', true);
+const riceGood = (await db.Good.list()).find(g => g.name === 'Rice');
+report('cost and low level saved from boxes', riceGood.costPrice === 4000 && riceGood.lowStockAt === 3,
+  JSON.stringify(riceGood));
 await until(() => view.textContent.includes('Selling price: ₦5,000'), 'goods listed');
 report('owner sees selling prices', view.textContent.includes('Rice') && view.textContent.includes('₦4,200'));
+// Existing goods come back filled in; a duplicate row is refused.
+goodsForm = view.querySelector('form.sk-goods-bulk');
+const filledRice = $$('tbody tr', goodsForm).find(tr => tr.querySelector('input').value === 'Rice');
+report('existing goods prefilled in table',
+  $$('input', filledRice).map(i => i.value).join('|') === 'Rice|5000|4000|3',
+  $$('input', filledRice).map(i => i.value).join('|'));
+const blankRow = $$('tbody tr', goodsForm).find(tr => tr.querySelector('input').value === '');
+type($$('input', blankRow)[0], 'rice');
+type($$('input', blankRow)[1], '9999');
+submitForm(goodsForm);
+await sleep(100);
+report('duplicate good row refused', goodsForm.textContent.includes('already in row')
+  && (await db.Good.list()).find(g => g.name === 'Rice').sellingPrice === 5000);
+type($$('input', blankRow)[0], '');
+type($$('input', blankRow)[1], '');
+
+// Add one / Add many options: switching keeps typed work, Add one saves.
+report('Add one and Add many options present', !!btnByText('Add one') && !!btnByText('Add many'));
+type($$('input', blankRow)[0], 'Typed But Unsaved');
+click(btnByText('Add one'));
+await sleep(50);
+let singleForm = view.querySelector('form.sk-good-single');
+report('Add one shows single boxes, many hidden',
+  singleForm.style.display !== 'none' && view.querySelector('form.sk-goods-bulk').style.display === 'none'
+  && ['Good', 'Selling price', 'Cost price'].every(t => singleForm.textContent.includes(t)));
+click(btnByText('Add many'));
+await sleep(50);
+report('switching back keeps typed bulk row',
+  $$('tbody tr', view.querySelector('form.sk-goods-bulk'))
+    .some(tr => tr.querySelector('input').value === 'Typed But Unsaved'));
+const typedRow = $$('tbody tr', view.querySelector('form.sk-goods-bulk'))
+  .find(tr => tr.querySelector('input').value === 'Typed But Unsaved');
+type($$('input', typedRow)[0], '');
+click(btnByText('Add one'));
+await sleep(50);
+singleForm = view.querySelector('form.sk-good-single');
+let singleIns = $$('input', singleForm);
+type(singleIns[0], 'Rice'); type(singleIns[1], '9999');
+submitForm(singleForm);
+await sleep(100);
+report('Add one duplicate refused', singleForm.textContent.includes('already in your goods')
+  && (await db.Good.list()).length === 35);
+type(singleIns[0], 'Palm Oil'); type(singleIns[1], '3200');
+type(singleIns[2], '2600'); type(singleIns[3], '4');
+report('Add one margin shown', singleForm.textContent.includes('Margin per unit: ₦600'));
+submitForm(singleForm);
+await until(async () => (await db.Good.list()).length === 36, 'add one saved');
+const palm = (await db.Good.list()).find(g => g.name === 'Palm Oil');
+report('Add one saved with cost and low', palm.sellingPrice === 3200 && palm.costPrice === 2600 && palm.lowStockAt === 4,
+  JSON.stringify(palm));
+await until(() => btnByText('Add many'), 'owner rerendered');
+report('mode stays on Add one after save',
+  view.querySelector('form.sk-good-single').style.display !== 'none');
+click(btnByText('Add many'));
+await sleep(50);
 
 // Bulk stock table: all goods one screen, fill two rows, paste a third.
 click($$('button').find(b => /Home/.test(b.textContent)));

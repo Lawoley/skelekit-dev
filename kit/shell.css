@@ -2441,6 +2441,18 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-stock-badge--low { background: var(--color-warn-bg); color: var(--color-warn); }
   .sk-stock-badge--out { background: var(--color-danger-bg); color: var(--color-danger-dark); }
   .sk-stock-badge--uncounted { background: var(--color-btn2-bg); color: var(--color-text-secondary); }
+
+  /* Owner goods bulk table: name pinned, price boxes slide. */
+  .sk-goods-table { min-width: 600px; }
+  .sk-goods-table th:first-child, .sk-goods-table td:first-child {
+    min-width: 176px; max-width: 176px;
+  }
+  .sk-goods-table td:first-child input { width: 160px !important; }
+  .sk-goods-table td:nth-child(2) input,
+  .sk-goods-table td:nth-child(3) input { width: 112px !important; font-variant-numeric: tabular-nums; }
+  .sk-goods-table td:nth-child(4) input { width: 76px !important; font-variant-numeric: tabular-nums; }
+  .sk-goods-table td:last-child { width: 44px; text-align: center; }
+  .sk-goods-table .btn-text { min-width: 40px; min-height: 44px; font-size: 1rem; }
 }
 @media screen {
   .sk-form .sk-date-label { align-items: stretch; text-align: left; }
