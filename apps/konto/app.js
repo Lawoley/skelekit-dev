@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.8 · 29 Dec 2026';
+const BUILD = 'v2.9 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -1187,16 +1187,19 @@ const entryDiscount = (r) => (r && r.kind === 'credit' ? Number(r.discountAmount
 const entryGross = (r) => (r && r.kind === 'credit'
   ? (r.grossAmount != null ? Number(r.grossAmount) || 0 : (Number(r.amount) || 0) + entryDiscount(r))
   : Number(r && r.amount) || 0);
+const entryDiscountPerUnit = (r) => {
+  if (!r || r.kind !== 'credit' || entryDiscount(r) <= 0) return 0;
+  if (r.discountPerUnit != null && Number(r.discountPerUnit) > 0) return Number(r.discountPerUnit);
+  const qty = Number(r.quantity) || 0;
+  return qty > 0 ? entryDiscount(r) / qty : 0;
+};
 const discountText = (r) => (entryDiscount(r) > 0
-  ? 'Gross: ' + formatMoney(entryGross(r)) + ' · Discount: −' + formatMoney(entryDiscount(r))
-    + (r.discountReason ? ' (' + r.discountReason + ')' : '') + ' · Net: ' + formatMoney(r.amount)
+  ? 'Gross: ' + formatMoney(entryGross(r)) + ' · Discount: −' + formatMoney(entryDiscountPerUnit(r))
+    + '/unit × ' + (Number(r.quantity) || 1) + ' = −' + formatMoney(entryDiscount(r))
+    + ' · Net: ' + formatMoney(r.amount)
   : null);
 const orderDiscount = (credits) => credits.reduce((s, r) => s + entryDiscount(r), 0);
 const orderGross = (credits) => credits.reduce((s, r) => s + entryGross(r), 0);
-const orderDiscountReason = (credits) => {
-  const hit = credits.find(r => entryDiscount(r) > 0 && r.discountReason);
-  return hit ? hit.discountReason : null;
-};
 
 /** The kind word — the only coloured text on an entry card. */
 function kindWordEl(record) {
@@ -1260,10 +1263,8 @@ function entryGroupContent(records, helpers, customerName) {
   const discountTotal = orderDiscount(credits);
 
   if (discountTotal > 0) {
-    const reason = orderDiscountReason(credits);
     wrapper.appendChild(el('div', 'sk-order-total', `Gross: ${formatMoney(grossTotal)}`));
-    wrapper.appendChild(el('div', 'sk-order-total',
-      `Discount: −${formatMoney(discountTotal)}` + (reason ? ` (${reason})` : '')));
+    wrapper.appendChild(el('div', 'sk-order-total', `Discount: −${formatMoney(discountTotal)}`));
     wrapper.appendChild(el('div', 'sk-order-total', `Net total: ${formatMoney(goodsTotal)}`));
   } else {
     const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
@@ -1792,7 +1793,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     headCell('Item', 'flex:1 1 auto;'),
     headCell('Qty', 'width:60px;flex:0 0 60px;'),
     headCell('Price', 'width:96px;flex:0 0 96px;'),
-    headCell('Amount', 'width:120px;flex:0 0 120px;text-align:right;'),
+    headCell('Discount/unit', 'width:96px;flex:0 0 96px;'),
+    headCell('Amount', 'width:110px;flex:0 0 110px;text-align:right;'),
     headCell('', 'width:28px;flex:0 0 28px;')
   );
   form.appendChild(head);
@@ -1822,7 +1824,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     return label;
   }
 
-  function makeRow({ item = '', qty = '', price = '', entryId = null } = {}) {
+  function makeRow({ item = '', qty = '', price = '', discount = '', entryId = null } = {}) {
     const root = el('div', 'sk-batch-row');
 
     const itemInput = document.createElement('input');
@@ -1842,14 +1844,23 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     priceInput.className = 'sk-compact-input';
     priceInput.style.cssText = 'width:96px;flex:0 0 96px;min-width:0;';
 
+    const discountInput = document.createElement('input');
+    discountInput.type = 'text';
+    discountInput.setAttribute('inputmode', 'decimal');
+    discountInput.className = 'sk-compact-input sk-batch-discount';
+    discountInput.style.cssText = 'width:96px;flex:0 0 96px;min-width:0;';
+    discountInput.placeholder = '0';
+    discountInput.setAttribute('aria-label', 'Discount per unit');
+    const discountLabel = el('span', 'sk-batch-disc-label', 'Discount/unit');
+
     const totalEl = el('span', 'money', formatMoney(0));
-    totalEl.style.cssText = 'width:120px;flex:0 0 120px;text-align:right;white-space:nowrap;';
+    totalEl.style.cssText = 'width:110px;flex:0 0 110px;text-align:right;white-space:nowrap;';
 
     const removeBtn = el('button', null, '✕');
     removeBtn.type = 'button';
     removeBtn.className = 'sk-batch-remove';
 
-    root.append(itemInput, qtyInput, priceInput, totalEl, removeBtn);
+    root.append(itemInput, qtyInput, priceInput, discountLabel, discountInput, totalEl, removeBtn);
 
     const errorEl = el('div', 'sk-batch-row-error sk-inline-error');
     errorEl.style.display = 'none';
@@ -1863,7 +1874,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     });
     qtyInput.value = String(qty);
     priceInput.value = String(price);
-    const row = { root, itemInput, qtyInput, priceInput, totalEl, errorEl, entryId };
+    discountInput.value = discount === '' || discount == null ? '' : String(Math.round(Number(discount) * 10000) / 10000);
+    const row = { root, itemInput, qtyInput, priceInput, discountInput, totalEl, errorEl, entryId };
     rows.push(row);
     const rowWrap = el('div');
     rowWrap.append(root, errorEl);
@@ -1876,7 +1888,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     };
     const onBlur = () => setRowError(checkRow(row));
     const onInput = () => { if (errorEl.textContent && !checkRow(row)) setRowError(null); };
-    for (const inp of [itemInput, qtyInput, priceInput]) {
+    for (const inp of [itemInput, qtyInput, priceInput, discountInput]) {
       inp.addEventListener('blur', onBlur);
       inp.addEventListener('input', onInput);
     }
@@ -1884,6 +1896,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     itemInput.addEventListener('input', updateSummary);
     qtyInput.addEventListener('input', updateSummary);
     priceInput.addEventListener('input', updateSummary);
+    discountInput.addEventListener('input', updateSummary);
     removeBtn.addEventListener('click', () => {
       const i = rows.indexOf(row);
       if (i !== -1) rows.splice(i, 1);
@@ -1900,7 +1913,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       makeRow({
         item: entry.item || '',
         qty: entry.quantity != null ? entry.quantity : 1,
-        price: entry.unitPrice != null ? entry.unitPrice : entry.amount,
+        price: entry.unitPrice != null ? entry.unitPrice : entryGross(entry),
+        discount: entryDiscountPerUnit(entry) || '',
         entryId: entry.id,
       });
     }
@@ -1961,80 +1975,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     paidCashInput.paidParts = paidParts;
   }
 
-  // Discount: a toggle, no tab. Off, nothing shows. On, amount + reason for
-  // the whole order; lines record normally at selling price and the customer
-  // owes the net. Editing a discounted order opens with it on.
-  const existingDiscount = editing ? orderDiscount(originalCredits) : 0;
-  const existingReason = editing ? (orderDiscountReason(originalCredits) || '') : '';
-  const discountToggleRow = el('div', 'sk-toggle-row');
-  const discountToggleLabel = el('span', 'sk-toggle-label', 'Discount');
-  const discountToggle = el('button', 'sk-toggle');
-  discountToggle.type = 'button';
-  discountToggle.setAttribute('role', 'switch');
-  discountToggle.setAttribute('aria-checked', existingDiscount > 0 ? 'true' : 'false');
-  discountToggle.setAttribute('aria-label', 'Discount');
-  if (existingDiscount > 0) discountToggle.classList.add('sk-toggle--on');
-  discountToggle.appendChild(el('span', 'sk-toggle-knob'));
-  discountToggleRow.append(discountToggleLabel, discountToggle);
-  form.appendChild(discountToggleRow);
-
-  const discountSection = el('section', 'sk-discount-entry');
-  discountSection.style.display = existingDiscount > 0 ? '' : 'none';
-  discountSection.appendChild(el('p', 'sk-muted-line',
-    'Goods record at full price. The discount comes off the order total, '
-    + 'and the customer owes the net.'));
-  const mkDiscount = (labelText, mode, placeholder) => {
-    const input = document.createElement('input');
-    input.type = 'text'; input.setAttribute('inputmode', mode);
-    input.className = 'sk-input'; input.placeholder = placeholder;
-    const label = document.createElement('label'); label.className = 'sk-form-label';
-    label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
-    discountSection.appendChild(label);
-    return input;
-  };
-  const discountAmountInput = mkDiscount('Discount amount', 'decimal', 'e.g. 5000');
-  const discountReasonInput = mkDiscount('Discount reason', 'text', 'Why this customer pays less');
-  if (existingDiscount > 0) {
-    discountAmountInput.value = String(existingDiscount);
-    discountReasonInput.value = existingReason;
-  }
-  form.appendChild(discountSection);
-
-  const discountOn = () => discountToggle.getAttribute('aria-checked') === 'true';
-  const discountValue = () => {
-    if (!discountOn()) return 0;
-    const raw = discountAmountInput.value.trim().replace(/[\u20A6#]/g, '');
-    return raw === '' ? NaN : looseNum(raw);
-  };
-  discountToggle.addEventListener('click', () => {
-    const on = !discountOn();
-    discountToggle.setAttribute('aria-checked', on ? 'true' : 'false');
-    discountToggle.classList.toggle('sk-toggle--on', on);
-    discountSection.style.display = on ? '' : 'none';
-    updateSummary();
-    if (on) discountAmountInput.focus();
-  });
-  discountAmountInput.addEventListener('input', () => updateSummary());
-  const discountProblem = (gross, lineCount = 1) => {
-    if (!discountOn()) return null;
-    const d = discountValue();
-    if (Number.isNaN(d) || d <= 0) return 'Discount: enter an amount above 0, or switch Discount off.';
-    if (!discountReasonInput.value.trim()) return 'Discount: give the reason, so the record explains itself later.';
-    if (gross > 0 && d > gross - lineCount) return 'Discount: it must leave at least ' + formatMoney(1) + ' net per item (goods total ' + formatMoney(gross) + ').';
-    return null;
-  };
-  const discountClear = () => {
-    discountToggle.setAttribute('aria-checked', existingDiscount > 0 ? 'true' : 'false');
-    discountToggle.classList.toggle('sk-toggle--on', existingDiscount > 0);
-    discountSection.style.display = existingDiscount > 0 ? '' : 'none';
-    discountAmountInput.value = existingDiscount > 0 ? String(existingDiscount) : '';
-    discountReasonInput.value = existingReason;
-  };
-
   // Bottle deposit: a toggle, no tab. The section appears only when on.
-  // Bottles out, deposit cash / transfer, collateral. No ID, no promised date.
+  // The deposit money itself is the collateral: tick Cash, Transfer or Both;
+  // Both reveals the split boxes. No ID, no promised date.
   let bottleToggle = null, bottleSection = null;
-  let bottleOutInput = null, crateOutInput = null, bottleCashInput = null, bottleTransferInput = null, bottleCollateralInput = null;
+  let bottleOutInput = null, crateOutInput = null, bottleAmountInput = null, bottleCashInput = null, bottleTransferInput = null;
+  let bottleMode = 'cash';
   if (!editing) {
     const toggleRow = el('div', 'sk-toggle-row');
     const toggleLabel = el('span', 'sk-toggle-label', 'Bottle deposit');
@@ -2050,8 +1996,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     bottleSection = el('section', 'sk-bottle-entry');
     bottleSection.style.display = 'none';
     bottleSection.appendChild(el('p', 'sk-muted-line',
-      'Bottles and crates going out with this order, each in its own box — either or both — and what they left for them. '
-      + 'Still out after ' + BOTTLE_OVERDUE_DAYS + ' days reads Overdue.'));
+      'Bottles and crates going out with this order, each in its own box — either or both. '
+      + 'The deposit money is the collateral. Still out after ' + BOTTLE_OVERDUE_DAYS + ' days reads Overdue.'));
     const mkBottle = (labelText, mode, placeholder) => {
       const input = document.createElement('input');
       input.type = 'text'; input.setAttribute('inputmode', mode);
@@ -2063,9 +2009,33 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     };
     bottleOutInput = mkBottle('Bottles out', 'numeric', 'e.g. 12');
     crateOutInput = mkBottle('Crates out', 'numeric', 'e.g. 2');
+    bottleSection.appendChild(el('div', 'sk-form-label', 'Deposit paid by'));
+    const modeRow = el('div', 'sk-segmented');
+    const modeBtns = {};
+    for (const [key, label] of [['cash', 'Cash'], ['transfer', 'Transfer'], ['both', 'Both']]) {
+      const b = el('button', 'sk-segmented__option' + (key === bottleMode ? ' sk-segmented__option--current' : ''), label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', key === bottleMode ? 'true' : 'false');
+      b.addEventListener('click', () => setBottleMode(key));
+      modeBtns[key] = b;
+      modeRow.appendChild(b);
+    }
+    bottleSection.appendChild(modeRow);
+    bottleAmountInput = mkBottle('Deposit amount', 'decimal', '');
     bottleCashInput = mkBottle('Deposit cash', 'decimal', '');
     bottleTransferInput = mkBottle('Deposit transfer', 'decimal', '');
-    bottleCollateralInput = mkBottle('Collateral', 'text', 'What they left with you, if anything');
+    const setBottleMode = (key) => {
+      bottleMode = key;
+      for (const [k, b] of Object.entries(modeBtns)) {
+        b.classList.toggle('sk-segmented__option--current', k === key);
+        b.setAttribute('aria-pressed', k === key ? 'true' : 'false');
+      }
+      bottleAmountInput.parentElement.style.display = key === 'both' ? 'none' : '';
+      bottleCashInput.parentElement.style.display = key === 'both' ? '' : 'none';
+      bottleTransferInput.parentElement.style.display = key === 'both' ? '' : 'none';
+    };
+    setBottleMode('cash');
+    bottleToggle.setBottleMode = setBottleMode;
     form.appendChild(bottleSection);
 
     bottleToggle.addEventListener('click', () => {
@@ -2083,7 +2053,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       if (!Number.isInteger(bottles) || bottles < 0) return 'Bottle deposit: bottles out must be a whole number, 0 or more.';
       if (!Number.isInteger(crates) || crates < 0) return 'Bottle deposit: crates out must be a whole number, 0 or more.';
       if (bottles === 0 && crates === 0) return 'Bottle deposit: enter bottles out, crates out, or both.';
-      for (const [input, label] of [[bottleCashInput, 'deposit cash'], [bottleTransferInput, 'deposit transfer']]) {
+      const moneyInputs = bottleMode === 'both'
+        ? [[bottleCashInput, 'deposit cash'], [bottleTransferInput, 'deposit transfer']]
+        : [[bottleAmountInput, 'deposit amount']];
+      for (const [input, label] of moneyInputs) {
         const raw = input.value.trim();
         if (raw === '') continue;
         const n = looseNum(raw.replace(/[\u20A6#]/g, ''));
@@ -2091,18 +2064,22 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       }
       return null;
     };
-    bottleToggle.bottleData = () => ({
-      bottlesOut: bottleOutInput.value.trim() === '' ? 0 : looseNum(bottleOutInput.value.trim()),
-      cratesOut: crateOutInput.value.trim() === '' ? 0 : looseNum(crateOutInput.value.trim()),
-      depositCash: bottleCashInput.value.trim() === '' ? 0 : looseNum(bottleCashInput.value.trim().replace(/[\u20A6#]/g, '')),
-      depositTransfer: bottleTransferInput.value.trim() === '' ? 0 : looseNum(bottleTransferInput.value.trim().replace(/[\u20A6#]/g, '')),
-      collateral: bottleCollateralInput.value.trim() || null,
-    });
+    bottleToggle.bottleData = () => {
+      const num = (input) => input.value.trim() === '' ? 0 : looseNum(input.value.trim().replace(/[\u20A6#]/g, ''));
+      return {
+        bottlesOut: bottleOutInput.value.trim() === '' ? 0 : looseNum(bottleOutInput.value.trim()),
+        cratesOut: crateOutInput.value.trim() === '' ? 0 : looseNum(crateOutInput.value.trim()),
+        depositCash: bottleMode === 'both' ? num(bottleCashInput) : (bottleMode === 'cash' ? num(bottleAmountInput) : 0),
+        depositTransfer: bottleMode === 'both' ? num(bottleTransferInput) : (bottleMode === 'transfer' ? num(bottleAmountInput) : 0),
+        collateral: null,
+      };
+    };
     bottleToggle.bottleClear = () => {
       bottleToggle.setAttribute('aria-checked', 'false');
       bottleToggle.classList.remove('sk-toggle--on');
       bottleSection.style.display = 'none';
-      for (const i of [bottleOutInput, crateOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput]) i.value = '';
+      for (const i of [bottleOutInput, crateOutInput, bottleAmountInput, bottleCashInput, bottleTransferInput]) i.value = '';
+      setBottleMode('cash');
     };
   }
 
@@ -2147,7 +2124,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         makeRow({
           item: entry.item || '',
           qty: entry.quantity != null ? entry.quantity : 1,
-          price: entry.unitPrice != null ? entry.unitPrice : entry.amount,
+          price: entry.unitPrice != null ? entry.unitPrice : entryGross(entry),
+        discount: entryDiscountPerUnit(entry) || '',
           entryId: entry.id,
         });
       }
@@ -2160,7 +2138,6 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (customerPicker && !editing) customerPicker.value = '';
     if (paidCashInput) { paidCashInput.value = ''; paidTransferInput.value = ''; paidTotalEl.textContent = 'Paid Now Total: ' + formatMoney(0); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     if (bottleToggle) bottleToggle.bottleClear();
-    discountClear();
     showErrors([]);
     updateSummary();
   });
@@ -2168,29 +2145,34 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   form.appendChild(btns);
 
   function updateSummary() {
-    let goods = 0;
+    let goods = 0, discount = 0;
     rows.forEach((row) => {
-      const q = row.qtyInput.value.trim();
-      const p = row.priceInput.value.trim();
-      const line = (q !== '' && p !== '' && !Number.isNaN(looseNum(q)) && !Number.isNaN(looseNum(p))) ? looseNum(q) * looseNum(p) : 0;
-      row.totalEl.textContent = formatMoney(line);
-      goods += line;
+      const q = looseNum(row.qtyInput.value.trim());
+      const p = looseNum(row.priceInput.value.trim());
+      const dRaw = row.discountInput.value.trim();
+      const d = dRaw === '' ? 0 : looseNum(dRaw.replace(/[\u20A6#]/g, ''));
+      const valid = row.qtyInput.value.trim() !== '' && row.priceInput.value.trim() !== ''
+        && !Number.isNaN(q) && !Number.isNaN(p) && !Number.isNaN(d);
+      const gross = valid ? q * p : 0;
+      const lineDiscount = valid ? q * d : 0;
+      row.totalEl.textContent = formatMoney(Math.max(0, gross - lineDiscount));
+      goods += gross;
+      discount += lineDiscount;
     });
-    const noContent = rows.every(r => !r.itemInput.value.trim() && !r.qtyInput.value.trim() && !r.priceInput.value.trim());
+    const noContent = rows.every(r => !r.itemInput.value.trim() && !r.qtyInput.value.trim() && !r.priceInput.value.trim() && !r.discountInput.value.trim());
     orderEmptied = editing && noContent;
     if (warnEl) warnEl.style.display = orderEmptied ? '' : 'none';
     goodsEl.textContent = formatMoney(goods);
-    const d = discountValue();
-    const showDiscount = discountOn() && !Number.isNaN(d) && d > 0;
+    const showDiscount = discount > 0;
     discountLine.style.display = showDiscount ? '' : 'none';
     netLine.style.display = showDiscount ? '' : 'none';
     if (showDiscount) {
-      discountEl.textContent = '−' + formatMoney(d);
-      netEl.textContent = formatMoney(Math.max(0, goods - d));
+      discountEl.textContent = '−' + formatMoney(discount);
+      netEl.textContent = formatMoney(Math.max(0, goods - discount));
     }
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + [bottleOutInput, crateOutInput, bottleCashInput, bottleTransferInput, bottleCollateralInput].map(i => i.value).join('~') : '', discountToggle.getAttribute('aria-checked') + '~' + discountAmountInput.value + '~' + discountReasonInput.value].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value, r.discountInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + bottleMode + '~' + [bottleOutInput, crateOutInput, bottleAmountInput, bottleCashInput, bottleTransferInput].map(i => i.value).join('~') : ''].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -2200,19 +2182,23 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const item = row.itemInput.value.trim();
     const qtyRaw = row.qtyInput.value.trim();
     const priceRaw = row.priceInput.value.trim();
+    const discountRaw = row.discountInput.value.trim();
     const qty = looseNum(qtyRaw);
     const price = looseNum(priceRaw);
+    const discountPerUnit = discountRaw === '' ? 0 : looseNum(discountRaw.replace(/[\u20A6#]/g, ''));
     let ok = true;
     if (!item) { out.push('Row ' + n + ': give the item a name.'); ok = false; }
     if (qtyRaw === '' || !Number.isInteger(qty) || qty <= 0) { out.push('Row ' + n + ': Quantity must be a whole number above 0.'); ok = false; }
     if (priceRaw === '' || Number.isNaN(price) || price < 0) { out.push('Row ' + n + ': Unit Price must be a number, 0 or more.'); ok = false; }
-    if (ok && qty * price < 1) out.push('Row ' + n + ': the total for this row must be at least ' + formatMoney(1) + '.');
+    if (Number.isNaN(discountPerUnit) || discountPerUnit < 0) { out.push('Row ' + n + ': Discount per unit must be a number, 0 or more.'); ok = false; }
+    if (ok && discountPerUnit > price) { out.push('Row ' + n + ': Discount per unit cannot be more than the price.'); ok = false; }
+    if (ok && qty * (price - discountPerUnit) < 1) out.push('Row ' + n + ': the total for this row after discount must be at least ' + formatMoney(1) + '.');
     return out;
   }
 
   /** One row's check: its first message, or null. Empty rows pass. */
   function checkRow(row) {
-    if (!row.itemInput.value.trim() && !row.qtyInput.value.trim() && !row.priceInput.value.trim()) return null;
+    if (!row.itemInput.value.trim() && !row.qtyInput.value.trim() && !row.priceInput.value.trim() && !row.discountInput.value.trim()) return null;
     const list = rowProblemsFor(row, rows.indexOf(row) + 1);
     return list.length ? list.join(' ') : null;
   }
@@ -2248,12 +2234,19 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       const item = row.itemInput.value.trim();
       const qtyRaw = row.qtyInput.value.trim();
       const priceRaw = row.priceInput.value.trim();
-      if (!item && !qtyRaw && !priceRaw) return; // completely empty row: ignored
+      if (!item && !qtyRaw && !priceRaw && !row.discountInput.value.trim()) return; // completely empty row: ignored
       const rowProblems = rowProblemsFor(row, n);
       if (rowProblems.length) { problems.push(...rowProblems); return; }
       const qty = looseNum(qtyRaw);
       const price = looseNum(priceRaw);
-      completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price, entryId: row.entryId || null });
+      const discountRaw = row.discountInput.value.trim();
+      const discountPerUnit = discountRaw === '' ? 0 : looseNum(discountRaw.replace(/[\u20A6#]/g, ''));
+      const grossAmount = Math.round(qty * price * 100) / 100;
+      const discountAmount = Math.round(qty * discountPerUnit * 100) / 100;
+      completed.push({ item, quantity: qty, unitPrice: price, discountPerUnit,
+        grossAmount, discountAmount,
+        amount: Math.round((grossAmount - discountAmount) * 100) / 100,
+        entryId: row.entryId || null });
     });
     if (problems.length === 0 && completed.length === 0) problems.push('Add at least one item before saving.');
     let paidNow = 0, paidCash = 0, paidTransfer = 0;
@@ -2263,48 +2256,6 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       else { const parts = paidCashInput.paidParts(); paidCash = parts.cash; paidTransfer = parts.transfer; paidNow = paidCash + paidTransfer; }
     }
     if (bottleToggle) { const bp = bottleToggle.bottleProblem(); if (bp) problems.push(bp); }
-    const grossTotal = completed.reduce((s, c) => s + c.amount, 0);
-    const dp = discountProblem(grossTotal, completed.length);
-    if (dp) problems.push(dp);
-    const discountTotal = discountOn() && !dp ? discountValue() : 0;
-    const discountReason = discountTotal > 0 ? discountReasonInput.value.trim() : null;
-    // Share the discount across lines in proportion to gross; the last line
-    // takes the rounding remainder, so shares sum to the discount exactly
-    // and net amounts sum to gross − discount.
-    if (discountTotal > 0 && grossTotal > 0) {
-      // Proportional shares, capped so every line nets at least 1; any
-      // capped excess redistributes over the lines still above the floor.
-      const shares = completed.map(() => 0);
-      let remaining = discountTotal;
-      let open = completed.map((c, i) => i);
-      while (remaining > 0.004 && open.length) {
-        const openGross = open.reduce((s, i) => s + completed[i].amount, 0);
-        const nextOpen = [];
-        let spent = 0;
-        for (const i of open) {
-          const cap = completed[i].amount - 1 - shares[i];
-          const want = remaining * completed[i].amount / openGross;
-          const give = Math.min(cap, want);
-          shares[i] += give; spent += give;
-          if (cap - give > 0.004) nextOpen.push(i);
-        }
-        remaining -= spent;
-        if (spent <= 0.004) break;
-        open = nextOpen;
-      }
-      let allocated = 0;
-      completed.forEach((c, i) => {
-        const share = i === completed.length - 1
-          ? Math.round((discountTotal - allocated) * 100) / 100
-          : Math.round(shares[i] * 100) / 100;
-        allocated += share;
-        c.grossAmount = c.amount;
-        c.discountAmount = share;
-        c.amount = Math.round((c.amount - share) * 100) / 100;
-      });
-    } else {
-      for (const c of completed) { c.grossAmount = c.amount; c.discountAmount = 0; }
-    }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
@@ -2318,7 +2269,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         stamp = await nextOrderStamp(targetCustomerId);
       }
       for (const c of completed) {
-        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountReason, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
@@ -2869,9 +2820,6 @@ async function renderOwnerView() {
         { label: 'Discount', value: '−' + formatMoney(orderDiscount(lines)), valueFirst: true },
         { label: 'Net', value: formatMoney(net), valueFirst: true },
       ]));
-      if (orderDiscountReason(lines)) {
-        order.appendChild(el('div', 'sk-figure-note', 'Reason: ' + orderDiscountReason(lines)));
-      }
       discCard.appendChild(order);
     }
     viewEl.appendChild(discCard);
@@ -3873,7 +3821,7 @@ async function historyRows(from, to) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ e, date });
     } else {
-      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + (e.discountReason ? ' (' + e.discountReason + ')' : '') + ', net ' + formatMoney(amount) : '') });
+      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + ', net ' + formatMoney(amount) : '') });
     }
   }
   for (const list of groups.values()) {
@@ -3889,7 +3837,6 @@ async function historyRows(from, to) {
         + (orderDiscount(list.map(x => x.e)) > 0
           ? ' · gross ' + formatMoney(orderGross(list.map(x => x.e)))
             + ', discount −' + formatMoney(orderDiscount(list.map(x => x.e)))
-            + (orderDiscountReason(list.map(x => x.e)) ? ' (' + orderDiscountReason(list.map(x => x.e)) + ')' : '')
             + ', net ' + formatMoney(list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0))
           : ''),
     });

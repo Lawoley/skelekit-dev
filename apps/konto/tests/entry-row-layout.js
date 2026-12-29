@@ -22,13 +22,13 @@ const ok = (c, m) => { if (c) { pass++; console.log('PASS ' + m); } else { fail+
 const mq = css.match(/@media screen and \(max-width: 600px\) \{\s*\.sk-batch-head[\s\S]*?\n\}\n/);
 ok(!!mq, 'the batch-row phone rules apply up to 600px');
 const m = mq ? mq[0] : '';
-ok(/\.sk-batch-row > :nth-child\(1\) \{[^}]*grid-column:1 \/ 4; grid-row:1;/.test(m), 'item sits on its own tier across the row');
-ok(/grid-template-columns: minmax\(0,1fr\) minmax\(0,1\.6fr\) auto 44px/.test(m), 'Qty and Price are flexible tracks, Amount is sized to its figure');
+ok(/\.sk-batch-row > :nth-child\(1\) \{[^}]*grid-column:1 \/ 5; grid-row:1;/.test(m), 'item sits on its own tier across the row');
+ok(/grid-template-columns: minmax\(0,\.75fr\) minmax\(0,1fr\) minmax\(0,1fr\) auto 44px/.test(m), 'Qty, Price and Discount/unit are flexible tracks, Amount is sized to its figure');
 ok(/\.sk-batch-row > \* \{ min-width:0; \}/.test(m), 'every cell may shrink (min-width 0)');
-ok(/:nth-child\(4\) \{[^}]*white-space:nowrap;[^}]*text-align:right/.test(m), 'Amount is right-aligned text that never wraps');
+ok(/:nth-child\(6\) \{[^}]*white-space:nowrap;[^}]*text-align:right/.test(m), 'Amount is right-aligned text that never wraps');
 ok(!/max-width: 380px\) \{\s*\.sk-batch-head/.test(css), 'the old 380px-only rule is gone');
 ok(/\.sk-btn-row \{[^}]*flex-wrap:wrap/.test(css), 'the form button row wraps instead of overflowing');
 ok(/priceInput\.style\.cssText = 'width:96px;[^']*min-width:0;/.test(app), 'wide-row Price is 96px with min-width 0');
-ok(/totalEl\.style\.cssText = 'width:120px;[^']*white-space:nowrap;/.test(app), 'wide-row Amount is 120px and nowrap');
+ok(/totalEl\.style\.cssText = 'width:110px;[^']*white-space:nowrap;/.test(app), 'wide-row Amount is 110px and nowrap');
 console.log(`\n${fail ? 'FAIL' : 'PASS'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

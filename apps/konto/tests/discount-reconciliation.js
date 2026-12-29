@@ -1,6 +1,6 @@
 /**
- * Discount toggle + proper reconciliation + crates.
- * Order records at full price, discount amount + reason, customer owes net.
+ * Per-line discount/unit + proper reconciliation + crates.
+ * Each row: discount per unit box, line discount and net auto, customer owes net.
  * Reconciliation identity on Stock / History / Reports / Owner:
  * gross stock sales - discounts = net sales = net credit + immediate sales;
  * expected money in = immediate + payments + deposits taken - refunds.
@@ -89,20 +89,20 @@ click(btnByText('Add Entries'));
 await until(() => view.querySelector('form.sk-form'), 'add entries');
 let form = view.querySelector('form.sk-form');
 
-const discToggle = form.querySelector('[role="switch"][aria-label="Discount"]');
-const discSection = form.querySelector('.sk-discount-entry');
-report('discount toggle present, section hidden while off',
-  !!discToggle && discToggle.getAttribute('aria-checked') === 'false' && discSection.style.display === 'none');
-const discLabels = $$('label', discSection).map(l => l.childNodes[0].textContent);
-report('discount boxes are amount and reason',
-  JSON.stringify(discLabels) === JSON.stringify(['Discount amount', 'Discount reason']), discLabels.join('|'));
+report('no order discount toggle or reason clump',
+  !form.querySelector('[role="switch"][aria-label="Discount"]')
+  && !form.querySelector('.sk-discount-entry')
+  && !form.textContent.includes('Discount reason'));
+report('each row has a Discount/unit box',
+  form.textContent.includes('Discount/unit')
+  && $$('.sk-batch-discount', form).length === 1);
 
 let batchIns = $$('.sk-batch-row input', form);
-type(batchIns[0], 'Heineken crate'); type(batchIns[1], '2'); type(batchIns[2], '20000');
+type(batchIns[0], 'Heineken crate'); type(batchIns[1], '2'); type(batchIns[2], '20000'); type(batchIns[3], '2000');
 click(btnByText('+ Add Item', form));
 await sleep(50);
 batchIns = $$('.sk-batch-row input', form);
-type(batchIns[3], 'Malt crate'); type(batchIns[4], '1'); type(batchIns[5], '10000');
+type(batchIns[4], 'Malt crate'); type(batchIns[5], '1'); type(batchIns[6], '10000'); type(batchIns[7], '1000');
 // Gross 50,000. Paid now 10,000 cash. Bottles 0, crates 3 (crates only).
 const paidLabels = $$('label', form);
 const paidCash = paidLabels.find(l => l.childNodes[0].textContent === 'Paid Now Cash').querySelector('input');
@@ -110,29 +110,20 @@ type(paidCash, '10000');
 const bottleToggle = form.querySelector('[role="switch"][aria-label="Bottle deposit"]');
 click(bottleToggle);
 const bottleIns = $$('input', form.querySelector('.sk-bottle-entry'));
-type(bottleIns[0], ''); type(bottleIns[1], '3'); type(bottleIns[2], '6000'); type(bottleIns[3], '');
-// Discount on, amount without reason must be refused.
-click(discToggle);
-const discIns = $$('input', discSection);
-type(discIns[0], '5000');
-report('summary shows gross, discount, net live',
+type(bottleIns[0], ''); type(bottleIns[1], '3'); type(bottleIns[2], '6000');
+report('summary shows gross, discount total auto, net live',
   form.textContent.includes('Total for goods: ₦50,000')
   && form.textContent.includes('Discount: −₦5,000')
   && form.textContent.includes('Net total (customer owes): ₦45,000'),
   form.textContent.replace(/\s+/g, ' ').slice(0, 400));
 submitForm(form);
-await sleep(200);
-report('discount without reason refused, nothing saved',
-  form.textContent.includes('give the reason') && (await db.Entry.list()).length === 0);
-type(discIns[1], 'Regular customer price');
-submitForm(form);
 await until(async () => (await db.Entry.list()).length === 3, 'order saved');
 const entries = await db.Entry.list();
 const credits = entries.filter(e => e.kind === 'credit').sort((a, b) => a.id - b.id);
-report('lines record gross, discount share, net',
-  credits[0].grossAmount === 40000 && credits[0].discountAmount === 4000 && credits[0].amount === 36000
-  && credits[1].grossAmount === 10000 && credits[1].discountAmount === 1000 && credits[1].amount === 9000
-  && credits.every(e => e.discountReason === 'Regular customer price'),
+report('lines record gross, discount per unit, line discount, net',
+  credits[0].grossAmount === 40000 && credits[0].discountPerUnit === 2000 && credits[0].discountAmount === 4000 && credits[0].amount === 36000
+  && credits[1].grossAmount === 10000 && credits[1].discountPerUnit === 1000 && credits[1].discountAmount === 1000 && credits[1].amount === 9000
+  && credits.every(e => !e.discountReason),
   JSON.stringify(credits));
 const cust = await db.Customer.get(custId);
 const bal = (await db.Customer.withComputed(cust)).balance;
@@ -143,8 +134,8 @@ report('crates-only deposit saved, bottles zero',
 
 // Customer page order card shows gross / discount / net.
 await until(() => view.textContent.includes('Gross: ₦50,000'), 'order card gross');
-report('order card gross, discount with reason, net',
-  view.textContent.includes('Discount: −₦5,000 (Regular customer price)')
+report('order card gross, discount, net, no reason',
+  view.textContent.includes('Discount: −₦5,000') && !view.textContent.includes('Regular customer price')
   && view.textContent.includes('Net total: ₦45,000'));
 report('customer section crates still out',
   view.textContent.includes('0 bottles still out') && view.textContent.includes('3 crates still out'));
@@ -208,8 +199,8 @@ report('owner gross, discounts, net, profit after discounts',
   && own.includes('Discounts given') && own.includes('₦5,000')
   && own.includes('Net sales') && own.includes('₦45,000')
   && own.includes('Profit after discounts') && own.includes('₦9,000'), own.slice(0, 700));
-report('owner lists discounted order with reason',
-  own.includes('Regular customer price') && own.includes('Martins Buyer'));
+report('owner lists discounted order, no reason',
+  !own.includes('Regular customer price') && own.includes('Martins Buyer'));
 report('owner reconciliation card with deposits not profit',
   view.querySelector('.sk-reconciliation') && own.includes('Deposits held are not profit')
   && own.includes('Crates owed: 3'));

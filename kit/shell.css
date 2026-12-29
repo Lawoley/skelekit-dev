@@ -1675,6 +1675,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   border-bottom:1px solid var(--color-border-subtle); }
 .sk-batch-summary { border-top:1px solid var(--color-border); padding-top:12px;
   display:flex; flex-direction:column; gap:4px; font-weight:600; }
+.sk-batch-disc-label { display:none; }
 .sk-batch-remove { width:44px; min-width:44px; height:44px; flex:none; background:none; border:none;
   color: var(--color-danger); font-size:1rem; cursor:pointer; padding:0;
   display:inline-flex; align-items:center; justify-content:center; }
@@ -1688,24 +1689,26 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 @media screen and (max-width: 600px) {
   .sk-batch-head > :nth-child(n+2) { display:none; }
   .sk-batch-row { display:grid; align-items:center; column-gap:6px; row-gap:2px;
-    grid-template-columns: minmax(0,1fr) minmax(0,1.6fr) auto 44px;
+    grid-template-columns: minmax(0,.75fr) minmax(0,1fr) minmax(0,1fr) auto 44px;
     grid-template-rows: 44px 16px 44px; }
   .sk-batch-row > * { min-width:0; }
   .sk-batch-row > .sk-compact-input { padding-left:8px; padding-right:8px; }
-  .sk-batch-row > :nth-child(1) { grid-column:1 / 4; grid-row:1; width:auto !important;
+  .sk-batch-row > :nth-child(1) { grid-column:1 / 5; grid-row:1; width:auto !important;
     flex:none !important; }
-  .sk-batch-row::before, .sk-batch-row::after, .sk-batch-row > :nth-child(4)::before {
+  .sk-batch-row::before, .sk-batch-row::after, .sk-batch-disc-label, .sk-batch-row > :nth-child(6)::before {
     font-size:.78rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
     color: var(--color-text-secondary); line-height:16px; height:16px; display:block; }
   .sk-batch-row::before { content:"Qty"; grid-column:1; grid-row:2; }
   .sk-batch-row::after { content:"Price"; grid-column:2; grid-row:2; }
   .sk-batch-row > :nth-child(2) { grid-column:1; grid-row:3; width:auto !important; }
   .sk-batch-row > :nth-child(3) { grid-column:2; grid-row:3; width:auto !important; }
-  .sk-batch-row > :nth-child(4) { grid-column:3 / 5; grid-row:2 / 4; width:auto !important;
+  .sk-batch-disc-label { grid-column:3; grid-row:2; white-space:nowrap; }
+  .sk-batch-row > :nth-child(5) { grid-column:3; grid-row:3; width:auto !important; }
+  .sk-batch-row > :nth-child(6) { grid-column:4 / 6; grid-row:2 / 4; width:auto !important;
     min-width:max-content; display:flex; flex-direction:column; align-items:flex-end;
     line-height:44px; white-space:nowrap; text-align:right; font-size:.9rem; }
-  .sk-batch-row > :nth-child(4)::before { content:"Amount"; line-height:16px; }
-  .sk-batch-row > :nth-child(5) { grid-column:4; grid-row:1; }
+  .sk-batch-row > :nth-child(6)::before { content:"Amount"; line-height:16px; }
+  .sk-batch-row > :nth-child(7) { grid-column:5; grid-row:1; }
 }
 .sk-kind { font-weight:700; }
 .sk-kind--credit { color: var(--color-danger); }

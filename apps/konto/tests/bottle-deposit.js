@@ -121,20 +121,26 @@ await sleep(50);
 report('section appears only when toggle on',
   toggle.getAttribute('aria-checked') === 'true' && section.style.display !== 'none');
 const labels = $$('label', section).map(l => l.childNodes[0].textContent);
-report('boxes are bottles out, crates out, deposit cash/transfer, collateral',
-  JSON.stringify(labels) === JSON.stringify(['Bottles out', 'Crates out', 'Deposit cash', 'Deposit transfer', 'Collateral']),
+report('boxes are bottles/crates out and deposit amount, no collateral box',
+  JSON.stringify(labels) === JSON.stringify(['Bottles out', 'Crates out', 'Deposit amount', 'Deposit cash', 'Deposit transfer'])
+  && !section.textContent.includes('Collateral'),
   labels.join('|'));
-report('no ID or promised-date field', !/ID|promis|return date/i.test(section.textContent));
+report('deposit tick Cash/Transfer/Both, split hidden until Both',
+  ['Cash','Transfer','Both'].every(t => btnByText(t, section))
+  && $$('label', section)[3].style.display === 'none');
+click(btnByText('Both', section));
+report('Both reveals split boxes, single amount hidden',
+  $$('label', section)[2].style.display === 'none' && $$('label', section)[3].style.display !== 'none');
+report('no ID or promised-date field', !/\bID\b|promis|return date/i.test(section.textContent));
 const batchIns = $$('.sk-batch-row input', form);
 type(batchIns[0], 'Heineken crate'); type(batchIns[1], '2'); type(batchIns[2], '18500');
 const bottleIns = $$('input', section);
-type(bottleIns[0], '12'); type(bottleIns[1], '2'); type(bottleIns[2], '2000'); type(bottleIns[3], '3000');
-type(bottleIns[4], 'red crate');
+type(bottleIns[0], '12'); type(bottleIns[1], '2'); type(bottleIns[3], '2000'); type(bottleIns[4], '3000');
 submitForm(form);
 await until(async () => (await db.BottleDeposit.list()).length === 2, 'new deposit saved');
 dep = (await db.BottleDeposit.list()).find(d => d.bottlesOut === 12);
-report('deposit saved with order, cash+transfer+collateral',
-  dep.cratesOut === 2 && dep.depositCash === 2000 && dep.depositTransfer === 3000 && dep.collateral === 'red crate'
+report('deposit saved with order, cash+transfer split, no collateral',
+  dep.cratesOut === 2 && dep.depositCash === 2000 && dep.depositTransfer === 3000 && dep.collateral === null
   && dep.orderNo != null, JSON.stringify(dep));
 report('goods entry saved as usual', (await db.Entry.list()).some(e => e.kind === 'credit' && e.amount === 37000));
 
