@@ -17,7 +17,7 @@ export function statStrip(items, extraClass = '') {
   strip.className = ('sk-stats sk-stats--n' + items.length + ' ' + extraClass).trim();
   items.forEach((it, i) => {
     const cell = document.createElement('div');
-    cell.className = 'sk-stat';
+    cell.className = 'sk-stat' + (it.cls ? ' ' + it.cls : '');
     if (i > 0) cell.appendChild(span('sk-sep', ' · '));
     if (it.valueFirst) {
       cell.appendChild(span('sk-stat__value', String(it.value)));

@@ -60,6 +60,7 @@ const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); retur
 // Old stock: Rice sold 10 two months ago (outside month), for range checks.
 await db.Customer.add({ firstName: 'Bulk', lastName: 'Tester', phone: '0803 000 0000' });
 await db.StockDay.add({ date: daysAgo(60), item: 'Rice', morningStock: 20, additions: 0, eveningStock: 10, sold: 10, unitPrice: 5000, salesAmount: 50000 });
+localStorage.setItem('konto-low-stock-global', '100'); // old global level must be ignored and cleared
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home');
 report('Add Entries subscript does not say credit', !view.textContent.includes('Goods out on credit') && view.textContent.includes('Goods out to a customer'));
@@ -195,6 +196,8 @@ const saved = await db.StockDay.list({ date: today });
 const riceRec = saved.find(r => r.item === 'Rice');
 report('bulk rows saved with auto sold/sales', riceRec.sold === 12 && riceRec.salesAmount === 60000, JSON.stringify(riceRec));
 report('untouched catalogue rows skipped', saved.length === 3);
+const beansAvail = $$('.sk-avail-row').find(r => r.textContent.includes('Beans'));
+report('blank low means no low warning, global ignored', !!beansAvail && beansAvail.textContent.includes('Available') && !beansAvail.textContent.includes('low at'), beansAvail && beansAvail.textContent);
 
 // Evening above morning+additions refused in bulk.
 await until(() => btnByText('Bulk Stock Entry'), 'stock again');
@@ -218,7 +221,10 @@ form = document.querySelector('#view form.sk-form');
 type(labelInput(form, 'Owner PIN'), '1234');
 submitForm(form);
 await until(() => view.textContent.includes('Profit Audit'), 'owner unlocked');
-report('global low-stock level settable in Owner', view.textContent.includes('Low-stock warning') && view.textContent.includes('Warn me at or below'));
+report('no global low-stock tab in Owner', !view.textContent.includes('Warn me at or below') && !btnByText('Save Level') && !/global/i.test(view.textContent));
+report('old global level cleared from device', localStorage.getItem('konto-low-stock-global') === null);
+report('low warning is per good in Owner cards', view.textContent.includes('Low warning') && view.textContent.includes('At or below 3') && view.textContent.includes('Not set'));
+report('owner report is figure cards, not text clump', !!view.querySelector('.sk-reconciliation .sk-figure-group') && view.querySelectorAll('.sk-figure-row').length >= 10 && !!view.querySelector('.sk-good-card .sk-stats'));
 report('range buttons present', ['Today', 'Week', 'Month', 'Custom', 'All'].every(t => btnByText(t)));
 report('goods with no cost flagged, profit not counted', view.textContent.includes('no cost price set yet'));
 click(btnByText('Today'));

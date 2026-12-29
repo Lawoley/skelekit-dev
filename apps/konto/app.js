@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.7 · 29 Dec 2026';
+const BUILD = 'v2.8 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -239,34 +239,97 @@ function reconciliationLines(r, { profit = null } = {}) {
   if (profit) lines.push(...profit);
   return lines;
 }
+/** One figure row: label left, value right, tabular. kind: total|hero|warn|note */
+function figureRow(label, value, kind = '') {
+  const row = el('div', 'sk-figure-row' + (kind ? ' sk-figure-row--' + kind : ''));
+  row.appendChild(el('span', 'sk-figure-row__label', label));
+  if (value != null && value !== '') {
+    row.appendChild(el('span', 'sk-sep', ': '));
+    row.appendChild(el('span', 'sk-figure-row__value', value));
+  }
+  return row;
+}
+function figureGroup(title, rows) {
+  const group = el('div', 'sk-figure-group');
+  group.appendChild(el('div', 'sk-figure-group__title', title));
+  for (const row of rows) if (row) group.appendChild(row);
+  return group;
+}
+/** Reconciliation as grouped figure cards, not a wall of text. Same figures
+ *  as reconciliationLines (print), one identity everywhere. */
 function reconciliationCard(r, title, opts = {}) {
   const card = el('section', 'sk-detail-notes sk-reconciliation');
   card.appendChild(el('div', 'sk-detail-title', title));
-  for (const line of reconciliationLines(r, opts)) card.appendChild(el('div', null, line));
+  card.appendChild(figureGroup('Sales', [
+    figureRow('Gross stock sales', formatMoney(r.grossStockSales) + ' (' + r.unitsSold + ' units)'),
+    figureRow('Discounts given', '−' + formatMoney(r.discount)),
+    figureRow('Net stock sales', formatMoney(r.netStockSales), 'total'),
+    figureRow('Net credit given', formatMoney(r.netCredit)
+      + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : '')),
+    r.immediateSales >= 0
+      ? figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales))
+      : figureRow('⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
+          + ' — stock count, prices or entries need checking', null, 'warn'),
+  ]));
+  card.appendChild(figureGroup('Money in', [
+    figureRow('Payments received, cash', formatMoney(r.paymentsCash)),
+    figureRow('Payments received, transfer', formatMoney(r.paymentsTransfer)),
+    r.paymentsUnsplit > 0 ? figureRow('Payments received, unsplit', formatMoney(r.paymentsUnsplit)) : null,
+    figureRow('Payments received, total', formatMoney(r.paymentsTotal), 'total'),
+    figureRow('Bottle deposits taken, cash', formatMoney(r.depositsTakenCash)),
+    figureRow('Bottle deposits taken, transfer', formatMoney(r.depositsTakenTransfer)),
+    figureRow('Bottle deposits taken, total', formatMoney(r.depositsTaken), 'total'),
+    figureRow('Bottle refunds paid, cash', formatMoney(r.refundsCash)),
+    figureRow('Bottle refunds paid, transfer', formatMoney(r.refundsTransfer)),
+    figureRow('Bottle refunds paid, total', formatMoney(r.refunds), 'total'),
+    figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero'),
+    el('div', 'sk-figure-note', 'Immediate sales + payments + deposits taken − refunds.'),
+  ]));
+  card.appendChild(figureGroup('Bottles and deposits', [
+    figureRow('Bottles owed', String(r.bottlesOwed) + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')),
+    figureRow('Crates owed', String(r.cratesOwed) + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')),
+    figureRow('Deposits held', formatMoney(r.depositsHeld), 'total'),
+    el('div', 'sk-figure-note', 'Held for customers, not income.'),
+  ]));
+  if (r.stockChecksFlagged) {
+    card.appendChild(figureRow('⚠ Stock checks flagged: ' + r.stockChecksFlagged
+      + ' record(s) disagree with stock movement or sold × price', null, 'warn'));
+  }
+  if (opts.profit) {
+    const p = opts.profit;
+    if (Array.isArray(p)) {
+      card.appendChild(figureGroup('Profit', p.map(line => {
+        const at = line.indexOf(': ');
+        return at > 0 ? figureRow(line.slice(0, at), line.slice(at + 2)) : el('div', 'sk-figure-note', line);
+      })));
+    } else {
+      card.appendChild(figureGroup('Profit', [
+        figureRow('Cost of goods sold', formatMoney(p.cost)),
+        figureRow('Profit after discounts', formatMoney(p.profit), 'hero'),
+        p.excludedSales > 0
+          ? el('div', 'sk-figure-note', 'Only goods with cost set. Sales without cost '
+              + formatMoney(p.excludedSales) + ' excluded.')
+          : null,
+        el('div', 'sk-figure-note', 'Deposits held are not profit. Discounts are those recorded on credit orders.'),
+      ]));
+    }
+  }
   return card;
 }
 
-// Low / out of stock benchmarks: a global level set in Owner, with a
-// per-good override (Good.lowStockAt) for goods that run faster or slower.
-const LOW_STOCK_KEY = 'konto-low-stock-global';
-function globalLowStock() {
-  try {
-    const v = Number(window.localStorage.getItem(LOW_STOCK_KEY));
-    return Number.isFinite(v) && v >= 0 && window.localStorage.getItem(LOW_STOCK_KEY) !== null ? v : 5;
-  } catch (_) { return 5; }
-}
-function setGlobalLowStock(v) {
-  try { window.localStorage.setItem(LOW_STOCK_KEY, String(v)); } catch (_) { /* nicety */ }
-}
+// Low / out of stock: the warning level is per good (Good.lowStockAt),
+// set in Owner, because it is relative among goods. No global level.
+// Blank means no low warning for that good; out of stock still flags at zero.
+try { window.localStorage.removeItem('konto-low-stock-global'); } catch (_) { /* old global level, gone */ }
 function lowBenchmark(good) {
   const own = good && good.lowStockAt != null && good.lowStockAt !== '' ? Number(good.lowStockAt) : null;
-  return own != null && Number.isFinite(own) && own >= 0 ? own : globalLowStock();
+  return own != null && Number.isFinite(own) && own >= 0 ? own : null;
 }
 function stockStatus(onHand, benchmark) {
   if (onHand == null || !Number.isFinite(Number(onHand))) return { key: 'uncounted', label: 'Not counted' };
   const n = Number(onHand);
   if (n <= 0) return { key: 'out', label: 'Out of stock' };
-  if (n <= benchmark) return { key: 'low', label: 'Low stock' };
+  if (benchmark != null && n <= benchmark) return { key: 'low', label: 'Low stock' };
   return { key: 'available', label: 'Available' };
 }
 /** Latest counted on-hand per good name, from stock records. */
@@ -2380,7 +2443,7 @@ async function renderStockView(params = {}) {
       main.appendChild(el('div', 'sk-avail-sub',
         a.onHand == null ? 'No count yet'
           : a.onHand + ' on hand' + (a.date ? ' · counted ' + formatDateDisplay(a.date) : '') +
-            ' · low at ' + a.benchmark));
+            (a.benchmark != null ? ' · low at ' + a.benchmark : '')));
       const badge = el('span', 'sk-stock-badge sk-stock-badge--' + a.status.key, a.status.label);
       row.append(main, badge);
       list.appendChild(row);
@@ -2779,7 +2842,7 @@ async function renderOwnerView() {
     { label: 'Discounts given', value: formatMoney(discountsGiven), valueFirst: true },
     { label: 'Net sales', value: formatMoney(netSales), valueFirst: true },
     { label: 'Cost of goods sold', value: formatMoney(totalCost), valueFirst: true },
-    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true },
+    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true, cls: 'sk-stat--hero' },
     { label: 'Units sold', value: String(totalSold), valueFirst: true },
   ]));
   if (discountedEntries.length) {
@@ -2797,13 +2860,19 @@ async function renderOwnerView() {
     for (const lines of orders) {
       const first = lines[0];
       const net = lines.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-      discCard.appendChild(el('div', null,
+      const order = el('div', 'sk-discount-order');
+      order.appendChild(el('div', 'sk-discount-order__head',
         formatDateDisplay(first.date) + ' · ' + (nameById.get(first.customer) || 'Unknown customer')
-        + (first.orderNo != null ? ' · Order #' + first.orderNo : '')
-        + ' · Gross ' + formatMoney(orderGross(lines))
-        + ' · Discount −' + formatMoney(orderDiscount(lines))
-        + (orderDiscountReason(lines) ? ' (' + orderDiscountReason(lines) + ')' : '')
-        + ' · Net ' + formatMoney(net)));
+        + (first.orderNo != null ? ' · Order #' + first.orderNo : '')));
+      order.appendChild(statStrip([
+        { label: 'Gross', value: formatMoney(orderGross(lines)), valueFirst: true },
+        { label: 'Discount', value: '−' + formatMoney(orderDiscount(lines)), valueFirst: true },
+        { label: 'Net', value: formatMoney(net), valueFirst: true },
+      ]));
+      if (orderDiscountReason(lines)) {
+        order.appendChild(el('div', 'sk-figure-note', 'Reason: ' + orderDiscountReason(lines)));
+      }
+      discCard.appendChild(order);
     }
     viewEl.appendChild(discCard);
   }
@@ -2813,69 +2882,59 @@ async function renderOwnerView() {
       from: range.from, to: range.to,
     });
     viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + range.label, {
-      profit: [
-        'Cost of goods sold: ' + formatMoney(totalCost),
-        'Profit after discounts: ' + formatMoney(profitAfterDiscount)
-          + (knownSales < totalSales ? ' (only goods with cost set; sales without cost ' + formatMoney(totalSales - knownSales) + ' excluded)' : ''),
-        'Deposits held are not profit; discounts above are those recorded on credit orders.',
-      ],
+      profit: { cost: totalCost, profit: profitAfterDiscount,
+        excludedSales: knownSales < totalSales ? totalSales - knownSales : 0 },
     }));
   }
-  if (unknownItems.length) {
-    viewEl.appendChild(el('p', 'sk-muted-line', '⚠ Stock items with no cost price yet: ' + unknownItems.join(', ') + '. Their profit is not counted.'));
-  }
-  if (noCostGoods.length) {
-    viewEl.appendChild(el('p', 'sk-muted-line', '⚠ Goods with no cost price set yet: ' + noCostGoods.join(', ') + '. Set cost in the table below; their profit is not counted.'));
+  for (const warning of [
+    unknownItems.length ? 'Stock items with no cost price yet: ' + unknownItems.join(', ') + '. Their profit is not counted.' : null,
+    noCostGoods.length ? 'Goods with no cost price set yet: ' + noCostGoods.join(', ') + '. Set cost in the table below; their profit is not counted.' : null,
+  ]) {
+    if (!warning) continue;
+    const alert = el('section', 'sk-detail-notes sk-alert-card');
+    alert.appendChild(el('div', 'sk-alert-card__title', '⚠ Needs cost price'));
+    alert.appendChild(el('div', 'sk-figure-note', warning));
+    viewEl.appendChild(alert);
   }
 
   viewEl.appendChild(el('h2', null, 'Goods and prices'));
-  const lowCard = el('section', 'sk-detail-notes');
-  lowCard.appendChild(el('div', 'sk-detail-title', 'Low-stock warning'));
-  lowCard.appendChild(el('p', 'sk-muted-line',
-    'Stock page flags a good Low at or below this level, and Out at zero. '
-    + 'A good with its own Low at level in the table below uses that instead.'));
-  const lowRow = el('div', 'sk-btn-row');
-  const lowLabel = el('label', 'sk-form-label');
-  lowLabel.appendChild(document.createTextNode('Warn me at or below (all goods)'));
-  const lowInput = document.createElement('input');
-  lowInput.type = 'text'; lowInput.setAttribute('inputmode', 'decimal');
-  lowInput.className = 'sk-input'; lowInput.value = String(globalLowStock());
-  lowLabel.appendChild(lowInput);
-  const lowSave = el('button', 'btn', 'Save Level'); lowSave.type = 'button';
-  const lowMsg = el('div', 'sk-muted-line');
-  lowSave.addEventListener('click', () => {
-    const v = looseNum(lowInput.value);
-    if (Number.isNaN(v) || v < 0) { lowMsg.textContent = 'Enter a number, 0 or more.'; return; }
-    setGlobalLowStock(v);
-    lowMsg.textContent = 'Saved. Stock page now flags low at ' + v + ' or below.';
-  });
-  lowRow.append(lowLabel, lowSave);
-  lowCard.append(lowRow, lowMsg);
-  viewEl.appendChild(lowCard);
-
   // Goods and prices are managed here, behind the owner PIN, nowhere else.
   // Add one or Add many: boxes for name / selling / cost / low either way.
   viewEl.appendChild(makeOwnerGoodsEntry({ goods, onSaved: () => navigate('owner') }));
 
   if (!goods.length) viewEl.appendChild(el('p', 'sk-muted-line', 'No goods yet. Add your first good above. Stock entry will pick it up automatically.'));
   for (const row of rows) {
-    const card = el('section', 'sk-detail-notes');
-    card.appendChild(el('div', 'sk-detail-notes__label', row.g.name));
-    const lines = row.costKnown ? [
-      'Cost price: ' + formatMoney(row.g.costPrice) + ' · Selling price: ' + formatMoney(row.g.sellingPrice) +
-        ' · Margin per unit: ' + formatMoney((Number(row.g.sellingPrice) || 0) - (Number(row.g.costPrice) || 0)),
-      'Sold: ' + row.sold + ' · Sales: ' + formatMoney(row.sales) + ' · Cost of goods sold: ' + formatMoney(row.cost),
-      'Profit: ' + formatMoney(row.profit) + (row.margin != null ? ' (' + row.margin.toFixed(1) + '% of sales)' : ''),
-    ] : [
-      'Cost price: not set yet · Selling price: ' + formatMoney(row.g.sellingPrice),
-      'Sold: ' + row.sold + ' · Sales: ' + formatMoney(row.sales),
-      'Profit: set the cost price to see it.',
+    const card = el('section', 'sk-detail-notes sk-good-card');
+    const head = el('div', 'sk-good-card__head');
+    head.appendChild(el('div', 'sk-detail-notes__label', row.g.name));
+    if (row.onHand != null) {
+      const status = stockStatus(row.onHand, lowBenchmark(row.g));
+      head.appendChild(el('span', 'sk-stock-badge sk-stock-badge--' + status.key, status.label));
+    }
+    card.appendChild(head);
+    const figures = [
+      { label: 'Selling price', value: formatMoney(row.g.sellingPrice) },
+      { label: 'Cost price', value: row.costKnown ? formatMoney(row.g.costPrice) : 'Not set yet' },
+      { label: 'Margin per unit', value: row.costKnown
+          ? formatMoney((Number(row.g.sellingPrice) || 0) - (Number(row.g.costPrice) || 0)) : '—' },
+      { label: 'Sold', value: String(row.sold) },
+      { label: 'Sales', value: formatMoney(row.sales) },
+      { label: 'Cost of goods sold', value: row.costKnown ? formatMoney(row.cost) : '—' },
+      { label: 'Profit', value: row.costKnown
+          ? formatMoney(row.profit) + (row.margin != null ? ' (' + row.margin.toFixed(1) + '%)' : '')
+          : 'Set cost to see it', cls: 'sk-stat--hero' },
+      { label: 'Stock on hand', value: row.onHand != null ? String(row.onHand) : 'No count yet' },
+      { label: 'Low warning', value: lowBenchmark(row.g) != null
+          ? 'At or below ' + lowBenchmark(row.g) : 'Not set' },
     ];
-    lines.push('Low-stock level: ' + lowBenchmark(row.g) + (row.g.lowStockAt != null && row.g.lowStockAt !== '' ? ' (this good)' : ' (global)') + (row.onHand != null ? ' · ' + stockStatus(row.onHand, lowBenchmark(row.g)).label : ''));
-    if (row.onHand != null) lines.push('Stock on hand: ' + row.onHand + (row.costKnown ? ' · Value at cost: ' + formatMoney(row.onHand * Number(row.g.costPrice)) : '') + ' · Value at selling price: ' + formatMoney(row.onHand * (Number(row.g.sellingPrice) || 0)));
-    if (row.priceMismatch) lines.push('⚠ Some stock records used a different unit price than the selling price.');
-    if (row.g.notes) lines.push('Notes: ' + row.g.notes);
-    for (const line of lines) card.appendChild(el('div', null, line));
+    if (row.onHand != null) {
+      if (row.costKnown) figures.push({ label: 'Value at cost', value: formatMoney(row.onHand * Number(row.g.costPrice)) });
+      figures.push({ label: 'Value at selling price', value: formatMoney(row.onHand * (Number(row.g.sellingPrice) || 0)) });
+    }
+    card.appendChild(statStrip(figures));
+    if (row.priceMismatch) card.appendChild(el('div', 'sk-figure-note sk-figure-note--warn',
+      '⚠ Some stock records used a different unit price than the selling price.'));
+    if (row.g.notes) card.appendChild(el('div', 'sk-figure-note', 'Notes: ' + row.g.notes));
     const actions = el('div', 'sk-btn-row');
     const delBtn = el('button', 'btn-text btn-text-danger', 'Delete');
     delBtn.addEventListener('click', async () => {
@@ -2958,7 +3017,7 @@ function makeGoodSingleForm({ goods = [], onSaved }) {
   form.className = 'sk-form sk-good-single'; form.noValidate = true;
   form.appendChild(el('p', 'sk-muted-line',
     'One good, four boxes. Cost may be left blank until you know it. '
-    + 'Low at blank uses the global level (' + globalLowStock() + ').'));
+    + 'Low at is this good\'s own warning level; blank means no low warning.'));
   const errorBox = el('div', 'sk-form-errors sk-error-box');
   errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
   form.appendChild(errorBox);
@@ -2975,7 +3034,7 @@ function makeGoodSingleForm({ goods = [], onSaved }) {
   addField('name', 'Good', 'text', 'e.g. Heineken crate');
   addField('sellingPrice', 'Selling price', 'decimal', '18500');
   addField('costPrice', 'Cost price', 'decimal', '15200');
-  addField('lowStockAt', 'Low at (blank = global ' + globalLowStock() + ')', 'decimal', String(globalLowStock()));
+  addField('lowStockAt', 'Low at (blank = no warning)', 'decimal', 'e.g. 3');
   const marginLine = el('div', 'sk-muted-line'); form.appendChild(marginLine);
   const refresh = () => {
     const cost = looseNum(fields.costPrice.value.replace(/[\u20A6#]/g, ''));
@@ -3009,7 +3068,7 @@ function makeGoodSingleForm({ goods = [], onSaved }) {
     if (Number.isNaN(sellingPrice) || sellingPrice < 0) problems.push('Selling price must be a number, 0 or more.');
     if (Number.isNaN(costPrice) || costPrice < 0) problems.push('Cost price must be a number, 0 or more, or blank.');
     if (lowStockAt != null && (Number.isNaN(lowStockAt) || lowStockAt < 0)) {
-      problems.push('Low at must be a number, 0 or more, or blank for the global level.');
+      problems.push('Low at must be a number, 0 or more, or blank for no low warning.');
     }
     if (problems.length) {
       errorBox.innerHTML = '';
@@ -3043,8 +3102,8 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
   form.className = 'sk-form sk-goods-bulk'; form.noValidate = true;
   form.appendChild(el('p', 'sk-muted-line',
     'One row per good. Fill the boxes, add rows for more, then Save All. '
-    + 'Cost may be left blank until you know it. Low at blank uses the global level ('
-    + globalLowStock() + '). Stock entry picks these goods and prices up automatically.'));
+    + 'Cost may be left blank until you know it. Low at is each good\'s own warning level; '
+    + 'blank means no low warning. Stock entry picks these goods and prices up automatically.'));
   const errorBox = el('div', 'sk-form-errors sk-error-box');
   errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
   form.appendChild(errorBox);
@@ -3082,7 +3141,7 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
       { key: 'name', label: 'Good name', value: good ? good.name : '', mode: 'text', placeholder: showPlaceholder ? 'Heineken crate' : '' },
       { key: 'sellingPrice', label: 'Selling price', value: good ? String(good.sellingPrice ?? '') : '', mode: 'decimal', placeholder: showPlaceholder ? '18500' : '' },
       { key: 'costPrice', label: 'Cost price', value: good && Number(good.costPrice) > 0 ? String(good.costPrice) : '', mode: 'decimal', placeholder: showPlaceholder ? '15200' : '' },
-      { key: 'lowStockAt', label: 'Low-stock level', value: good && good.lowStockAt != null && good.lowStockAt !== '' ? String(good.lowStockAt) : '', mode: 'decimal', placeholder: showPlaceholder ? String(globalLowStock()) : '' },
+      { key: 'lowStockAt', label: 'Low-stock level', value: good && good.lowStockAt != null && good.lowStockAt !== '' ? String(good.lowStockAt) : '', mode: 'decimal', placeholder: showPlaceholder ? '3' : '' },
     ];
     for (const c of cells) {
       const td = document.createElement('td');
@@ -3169,7 +3228,7 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
         problems.push('Row ' + rowNo + ' (' + name + '): cost price must be a number, 0 or more, or blank.');
       }
       if (lowStockAt != null && (Number.isNaN(lowStockAt) || lowStockAt < 0)) {
-        problems.push('Row ' + rowNo + ' (' + name + '): Low at must be a number, 0 or more, or blank for the global level.');
+        problems.push('Row ' + rowNo + ' (' + name + '): Low at must be a number, 0 or more, or blank for no low warning.');
       }
       toSave.push({ id: tr.dataset.goodId ? Number(tr.dataset.goodId) : null,
         name, sellingPrice, costPrice, lowStockAt });
