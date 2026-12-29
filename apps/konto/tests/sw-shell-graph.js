@@ -116,7 +116,7 @@ async function install(w) {
 
 const swSource = read('apps/' + APP + '/sw.js');
 const nameMatch = swSource.match(/const CACHE = '([^']+)'/);
-report('(c) cache name is the v6 name', !!nameMatch && nameMatch[1] === APP + '-shell-v6', nameMatch && nameMatch[1]);
+report('(c) cache name is the v7 name', !!nameMatch && nameMatch[1] === APP + '-shell-v7', nameMatch && nameMatch[1]);
 
 // (a), (b), (e)
 const w = makeWorker();
@@ -126,25 +126,24 @@ report('install resolves on the real files', installError === null, String(insta
 const cacheName = nameMatch && nameMatch[1];
 const cached = [...(w.stores.get(cacheName) || new Map()).keys()].map((u) => decodeURIComponent(new URL(u).pathname.replace(/^\/repo\//, '')));
 const graph = [...walk('apps/' + APP + '/app.js')].sort();
-const missing = graph.filter((g) => !cached.includes(g));
-report('(a) every module in the static import graph is cached (' + graph.length + ' files walked from app.js)', missing.length === 0, 'missing: ' + missing.join(', '));
-const kitInGraph = graph.filter((g) => g.startsWith('kit/'));
-report('(a) the walk reaches the kit modules the app needs (' + kitInGraph.length + ')', kitInGraph.length >= 20 && graph.includes('kit/home.js') && graph.includes('kit/printdoc.js'));
-const shellFiles = ['apps/' + APP + '/', 'apps/' + APP + '/manifest.webmanifest', 'apps/' + APP + '/icon.svg', 'kit/shell.css'];
+report('(a) single-file shell: no module files are cached (' + graph.length + ' source modules inlined)', cached.every((c) => !c.endsWith('.js') && !c.endsWith('.mjs') && !c.endsWith('.css')), cached.join(', '));
+const indexHtml = read('apps/' + APP + '/index.html');
+report('(a) index.html inlines JS+CSS, no module waterfall', !indexHtml.includes('modulepreload') && !indexHtml.includes('src="app.js"') && !indexHtml.includes('apps/' + APP + '/index.html') && indexHtml.length > 300000);
+const shellFiles = ['apps/' + APP + '/', 'apps/' + APP + '/manifest.webmanifest', 'apps/' + APP + '/icon.svg', 'apps/' + APP + '/index.html'];
 const notShell = shellFiles.filter((f) => !cached.includes(f));
 report('(b) the page, manifest, icon and stylesheet are cached', notShell.length === 0, notShell.join(', '));
-const allowed = new Set([...graph, ...shellFiles, 'apps/' + APP + '/index.html']);
+const allowed = new Set([...shellFiles, 'apps/' + APP + '/index.html']);
 const stray = cached.filter((c) => !allowed.has(c));
 report('(e) nothing outside the shell and the module graph is cached', stray.length === 0, stray.join(', '));
 const everyFileOnDisc = cached.every((c) => c.endsWith('/') || fs.existsSync(path.join(ROOT, c)));
 report('(e) every cached entry is a real file on disc', everyFileOnDisc);
 
 // (d) install is all or nothing: a module that cannot be fetched fails the install
-const deep = 'kit/pagehead.js';
+const deep = 'apps/' + APP + '/index.html';
 const w2 = makeWorker({ failOn: deep });
 let failed2 = false;
 try { await install(w2); } catch (_) { failed2 = true; }
-report('(d) install fails as a whole when one module (kit/pagehead.js) cannot be fetched', failed2);
+report('(d) install fails as a whole when the single-file shell cannot be fetched', failed2);
 
 // (d) fetch handler: cache-first, same-origin only, offline served from cache
 const w3 = makeWorker();
@@ -152,7 +151,7 @@ await install(w3);
 let responded;
 const fakeEvent = (url, method = 'GET') => ({ request: { url, method, mode: 'cors' }, respondWith: (p) => { responded = p; }, waitUntil: () => {} });
 responded = undefined;
-w3.listeners.fetch(fakeEvent(BASE + 'kit/home.js', 'POST'));
+w3.listeners.fetch(fakeEvent(BASE + 'apps/' + APP + '/index.html', 'POST'));
 report('(d) non-GET requests are not handled', responded === undefined);
 responded = undefined;
 w3.listeners.fetch(fakeEvent('https://other.test/x.js'));
@@ -164,9 +163,9 @@ report('(d) a cross-origin response is not cached', crossAfter === crossBefore);
 responded = undefined;
 const offlineCtxFetch = w3.sandbox.fetch;
 w3.sandbox.fetch = async () => { throw new TypeError('offline'); };
-w3.listeners.fetch(fakeEvent(BASE + 'kit/home.js'));
+w3.listeners.fetch(fakeEvent(BASE + 'apps/' + APP + '/index.html'));
 const fromCache = await responded;
-report('(d) offline, a cached file is served from the cache', !!fromCache && fromCache.url === BASE + 'kit/home.js');
+report('(d) offline, a cached file is served from the cache', !!fromCache && fromCache.url === BASE + 'apps/' + APP + '/index.html');
 w3.sandbox.fetch = offlineCtxFetch;
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);

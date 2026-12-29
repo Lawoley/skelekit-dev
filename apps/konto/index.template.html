@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Konto</title>
+  <meta name="theme-color" content="#081226">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="__ICON_DATA_URI__" type="image/svg+xml">
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#EDF1F5}.app-header{background:#081226;color:#fff;padding:18px 20px}.app-header__title{font-size:28px;font-weight:700}.offline-indicator{float:right}.konto-opening{padding:32px 20px;text-align:center;color:#57616C}</style>
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="app-hero__top">
+      <span class="app-header__title">Konto</span>
+      <span class="offline-indicator is-online" id="offlineIndicator">Online</span>
+    </div>
+    <div class="app-hero__greeting"></div>
+    <div class="app-hero__headline" hidden></div>
+  </header>
+
+  <main class="view" id="view"><p class="konto-opening">Opening Konto…</p></main>
+
+
+  <script>
+    // Boot watchdog: never leave a blank page. If the module fails to load
+    // or boot stalls (stale service-worker cache, blocked database upgrade),
+    // offer a reload that clears the shell cache only — records in
+    // IndexedDB are untouched.
+    window.__kontoBootTimer = setTimeout(function () {
+      if (window.__kontoBooted) return;
+      var view = document.getElementById('view');
+      if (!view) return;
+      view.innerHTML = '<div style="padding:32px 20px;text-align:center;font-family:system-ui,sans-serif">'
+        + '<p style="font-size:18px;font-weight:600">Konto is taking too long to open.</p>'
+        + '<p>Close any other Konto tabs, then reload. Your records are safe on this phone.</p>'
+        + '<button id="kontoReload" style="padding:14px 28px;font-size:16px;border-radius:12px;border:0;background:#2563eb;color:#fff">Reload Konto</button></div>';
+      document.getElementById('kontoReload').addEventListener('click', async function () {
+        try {
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }
+          if (window.caches) {
+            var keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }
+        } catch (e) { /* reload anyway */ }
+        location.replace(location.pathname + '?fresh=' + Date.now());
+      });
+    }, 10000);
+  </script>
+  <style>__KONTO_CSS__</style>
+<script type="module">__KONTO_JS__</script>
+</body>
+</html>
