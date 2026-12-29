@@ -240,6 +240,8 @@ await sleep(100);
 await openCustomer('Paid Alpha');
 await until(() => groups().length >= 1, 'alpha card');
 click(groups()[0].querySelector('.sk-order-line-text'));
+await until(() => document.querySelector('#view h1') && document.querySelector('#view h1').textContent === 'Order #1', 'read-only view');
+click(btnByText('Edit Order'));
 await until(() => document.querySelector('#view h1') && document.querySelector('#view h1').textContent === 'Edit Order #1', 'edit form');
 {
   const f = document.querySelector('#view form.sk-form');

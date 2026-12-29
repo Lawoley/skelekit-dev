@@ -173,7 +173,7 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
     else if (stats.length % 2 === 1) panel.classList.add('sk-home-panel--lead');
     for (const s of stats) {
       const cell = document.createElement('div');
-      cell.className = 'sk-home-stat';
+      cell.className = 'sk-home-stat' + (s.tone ? ' sk-home-stat--' + s.tone : '');
       cell.setAttribute('role', 'group');
       if (s.label) cell.setAttribute('aria-label', s.label);
       const value = document.createElement('div');
@@ -186,7 +186,7 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
       cell.append(label, value);
       if (s.sub) {
         const sub = document.createElement('div');
-        sub.className = 'sk-home-stat__sub';
+        sub.className = 'sk-home-stat__sub' + (s.subTone ? ' sk-home-stat__sub--' + s.subTone : '');
         sub.textContent = s.sub;
         cell.appendChild(sub);
       }

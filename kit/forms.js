@@ -991,7 +991,7 @@ export function createFormEngine(db) {
       if (!query) return true;
       const qDigits = query.replace(/\D/g, '');
       for (const f of searchFields || []) {
-        const v = record[f];
+        const v = typeof f === 'function' ? f(record) : record[f];
         if (v === undefined || v === null) continue;
         if (String(v).toLowerCase().includes(query)) return true;
         if (qDigits && String(v).replace(/\D/g, '').includes(qDigits)) return true;
@@ -1060,7 +1060,16 @@ export function createFormEngine(db) {
 
     async function paint() {
       const token = ++paintToken;
-      const visible = allRecords.filter(matchesSearch);
+      // Search traces whole groups: if one line of an order matches,
+      // the full order shows, so its totals never read partial.
+      let visible = allRecords.filter(matchesSearch);
+      if (query && groupBy && visible.length) {
+        const hitGroups = new Set(visible.map(r => groupBy(r)).filter(g => g != null));
+        if (hitGroups.size) {
+          const seen = new Set(visible.map(r => r.id));
+          visible = allRecords.filter(r => seen.has(r.id) || hitGroups.has(groupBy(r)));
+        }
+      }
       rowsHolder.innerHTML = '';
       footerHolder.innerHTML = '';
 

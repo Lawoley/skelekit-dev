@@ -297,11 +297,14 @@ click(card.querySelector('.sk-order-head'));
 // C — removing one line of the order (in its edit form) leaves the rest
 // ---------------------------------------------------------------------------
 
-// Open the card, tap the Beans line: the whole order opens for editing.
+// Open the card, tap the Beans line: read-only view first, Edit separate.
 // Remove the Beans row there and save — only Beans goes.
 click(card.querySelector('.sk-order-head'));
 const beansLineEl = $$('.sk-order-line', card).find(l => l.textContent.includes('Beans'));
 click(beansLineEl.querySelector('.sk-order-line-text'));
+await until(() => document.querySelector('#view h1').textContent === 'Order #1'
+  && !document.querySelector('#view form'), 'read-only order view');
+click($$('button').find(b => b.textContent.trim() === 'Edit Order'));
 await until(() => document.querySelector('#view form')
   && document.querySelector('#view h1').textContent === 'Edit Order #1',
   'the order opens in the invoice edit form, headed Edit Order #1');
@@ -408,9 +411,12 @@ await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.inclu
   'the Entries view shows the Order #1 card');
 const order1 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #1'));
 click(order1.querySelector('.sk-order-paid'));
+await until(() => document.querySelector('#view h1').textContent === 'Order #1'
+  && !document.querySelector('#view form'), 'tapping the Paid line opens the read-only view');
+click(btnByText('Edit Payment'));
 await until(() => document.querySelector('#view form')
   && document.querySelector('#view h1').textContent === 'Edit Payment',
-  'tapping the Paid line opens the payment form');
+  'Edit Payment opens the payment form');
 check('the tap opened the payment form, not just toggled the card',
   !!document.querySelector('#view form'));
 const fForm = document.querySelector('#view form');
@@ -517,8 +523,10 @@ await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.inclu
   'the Edit Case card renders for the re-pay');
 const gCard2 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Edit Case'));
 click(gCard2.querySelector('.sk-order-paid'));
+await until(() => document.querySelector('#view h1').textContent === 'Order #1', 'read-only view');
+click(btnByText('Edit Payment'));
 await until(() => document.querySelector('#view h1').textContent === 'Edit Payment',
-  'the payment form opens from the Paid line');
+  'the payment form opens from Edit Payment');
 const gPayForm = document.querySelector('#view form');
 check('the payment form pre-fills the ₦200,000 payment',
   amountInputOf(gPayForm).value === '200000');
@@ -544,6 +552,9 @@ await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.inclu
   'the Advance Case card renders');
 const hCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Advance Case'));
 click(hCard.querySelector('.sk-order-paid'));
+await until(() => document.querySelector('#view h1').textContent === 'Order #1'
+  && !document.querySelector('#view form'), 'payment-only read-only view');
+click(btnByText('Edit Payment'));
 await until(() => document.querySelector('#view form')
   && document.querySelector('#view h1').textContent === 'Edit Payment',
   'the payment-only order opens in the payment form');

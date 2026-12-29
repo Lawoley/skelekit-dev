@@ -110,7 +110,7 @@ const paidTransfer = $$('label', view).find(l => l.textContent.startsWith('Paid 
 type(paidTransfer, '4500');
 click(btnByText('Save Sale', view));
 await until(async () => (await db.Entry.list()).some(e => e.kind === 'sale'), 'sale saved');
-await until(() => view.textContent.includes('walk-in sales'), 'entries after save');
+await until(() => view.textContent.includes('Walk-in sale'), 'entries after save');
 const saleLines = (await db.Entry.list()).filter(e => e.kind === 'sale');
 const salePay = (await db.Entry.list()).filter(e => e.kind === 'payment' && !e.customer);
 report('sale line + payment saved, customer null on both',
@@ -118,8 +118,9 @@ report('sale line + payment saved, customer null on both',
   && salePay.length === 1 && salePay[0].amount === 9500
   && salePay[0].cashAmount === 5000 && salePay[0].transferAmount === 4500,
   JSON.stringify(saleLines.map(e => [e.kind, e.customer, e.amount])));
-report('entries list names it Walk-in sale, summary splits walk-in from credit',
-  view.textContent.includes('Walk-in sale') && view.textContent.includes('walk-in sales'));
+report('entries list names it Walk-in sale, summary has net credit and no walk-in cell',
+  view.textContent.includes('Walk-in sale') && view.textContent.includes('net credit')
+  && !view.textContent.includes('walk-in sales'));
 report('note saved on the sale and shown on its card, payment due settled',
   saleLines[0].note === 'Paid at counter'
   && view.textContent.includes('Note: Paid at counter')
