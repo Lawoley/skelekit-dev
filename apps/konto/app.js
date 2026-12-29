@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.9 · 29 Dec 2026';
+const BUILD = 'v2.10 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -332,6 +332,19 @@ function stockStatus(onHand, benchmark) {
   if (benchmark != null && n <= benchmark) return { key: 'low', label: 'Low stock' };
   return { key: 'available', label: 'Available' };
 }
+/** On hand from one stock record: evening count when taken, otherwise the
+ *  latest morning count plus anything brought in that day. A morning-only
+ *  registration is a real count, never "Not counted". */
+function stockOnHand(r) {
+  if (!r) return null;
+  if (r.eveningStock != null && r.eveningStock !== '' && Number.isFinite(Number(r.eveningStock))) {
+    return Number(r.eveningStock);
+  }
+  if (r.morningStock != null && r.morningStock !== '' && Number.isFinite(Number(r.morningStock))) {
+    return Number(r.morningStock) + (Number(r.additions) || 0);
+  }
+  return null;
+}
 /** Latest counted on-hand per good name, from stock records. */
 function latestOnHand(records) {
   const map = new Map();
@@ -340,9 +353,8 @@ function latestOnHand(records) {
   for (const r of sorted) {
     const key = String(r.item || '').trim().toLowerCase();
     if (!key || map.has(key)) continue;
-    const checks = stockChecks(r);
-    const onHand = r.eveningStock != null ? Number(r.eveningStock)
-      : (checks.expectedSold != null ? Number(r.morningStock) + (Number(r.additions) || 0) - checks.expectedSold : null);
+    const onHand = stockOnHand(r);
+    if (onHand == null) continue; // unusable latest record: fall back to older count
     map.set(key, { onHand, date: r.date });
   }
   return map;
@@ -1418,10 +1430,8 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   dateInput.type = 'date';
   dateInput.value = editing ? editPayment.date : todayISO();
   dateInput.className = 'sk-input';
-  dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
   dateLabel.className = 'sk-date-label';
-  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
   dateLabel.appendChild(document.createTextNode('Date'));
   dateLabel.appendChild(dateInput);
   form.appendChild(dateLabel);
@@ -1779,10 +1789,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
     : todayISO();
   dateInput.className = 'sk-compact-input';
-  dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
   dateLabel.className = 'sk-date-label';
-  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
   dateLabel.appendChild(document.createTextNode('Date'));
   dateLabel.appendChild(dateInput);
   form.appendChild(dateLabel);
@@ -2490,7 +2498,6 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
     input.type = type;
     if (inputmode) input.setAttribute('inputmode', inputmode);
     input.className = 'sk-input';
-    if (type === 'date') input.style.width = '160px';
     const label = document.createElement('label');
     label.className = 'sk-form-label';
     label.appendChild(document.createTextNode(labelText));
@@ -2733,8 +2740,9 @@ async function renderOwnerView() {
     const costKnown = Number(g.costPrice) > 0;
     const cost = costKnown ? sold * Number(g.costPrice) : null;
     const profit = costKnown ? sales - cost : null;
-    const latest = allRecs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id))[0];
-    const onHand = latest && latest.eveningStock != null ? Number(latest.eveningStock) : null;
+    const latest = allRecs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id))
+      .find(r => stockOnHand(r) != null);
+    const onHand = stockOnHand(latest);
     totalSales += sales; totalSold += sold;
     if (costKnown) { totalCost += cost; knownSales += sales; }
     return { g, sold, sales, cost, profit, onHand, costKnown,
@@ -3921,7 +3929,7 @@ async function renderHistoryView() {
   customRow.style.display = 'none';
   const mkHistDate = (labelText) => {
     const input = el('input', 'sk-input'); input.type = 'date'; input.value = todayISO();
-    input.style.width = '160px'; input.setAttribute('aria-label', labelText);
+    input.setAttribute('aria-label', labelText);
     const label = el('label', 'sk-form-label');
     label.appendChild(document.createTextNode(labelText));
     label.appendChild(input);
@@ -4154,7 +4162,7 @@ async function renderReportsView() {
   customRow.style.display = 'none';
   const mkRepDate = (labelText) => {
     const input = el('input', 'sk-input'); input.type = 'date'; input.value = todayISO();
-    input.style.width = '160px'; input.setAttribute('aria-label', labelText);
+    input.setAttribute('aria-label', labelText);
     const label = el('label', 'sk-form-label');
     label.appendChild(document.createTextNode(labelText));
     label.appendChild(input);

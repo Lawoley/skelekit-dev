@@ -164,6 +164,7 @@ report('reconciliation card shows proper identity', view.textContent.includes('R
 
 // Mismatch is flagged, not corrected.
 await db.StockDay.add({ date: todayISO(), item: 'Beans', morningStock: 20, eveningStock: 15, sold: 9, unitPrice: 1000, salesAmount: 8000 });
+await db.StockDay.add({ date: todayISO(), item: 'Yam', morningStock: 7, additions: 3, eveningStock: null, sold: null, unitPrice: 3000, salesAmount: null });
 for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home 3');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
@@ -172,6 +173,9 @@ report('sold mismatch flagged', view.textContent.includes('Sold check'));
 report('sales mismatch flagged', view.textContent.includes('Sales check'));
 report('available stock list on stock page', view.textContent.includes('Available stock'));
 report('low/out stat on stock page', view.textContent.includes('Low / out'));
+report('morning-only count is on hand, not Not counted',
+  view.textContent.includes('10 on hand') && !view.textContent.includes('Not counted'),
+  view.textContent.replace(/\s+/g,' ').slice(0,600));
 
 // Backup carries StockDay (generic entity backup).
 const { createBackup } = await import('../../../kit/backup.js');

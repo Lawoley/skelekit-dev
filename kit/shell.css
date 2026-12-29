@@ -2361,7 +2361,14 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
   /* Forms: one label style, fields full width, dates never squeezed. */
   .sk-form-label, .sk-field label { font-size: .85rem; font-weight: 650; color: var(--color-text-secondary); gap: 6px; }
-  .sk-form input[type="date"], .sk-form-label input[type="date"] { width: 100% !important; max-width: 100%; }
+  .sk-form input[type="date"], .sk-form-label input[type="date"],
+  .sk-date-label input[type="date"], .sk-btn-row input[type="date"],
+  .sk-no-print > input[type="date"] {
+    display: block; width: 100% !important; max-width: 100%; box-sizing: border-box;
+    white-space: nowrap; min-height: 48px;
+  }
+  .sk-date-label { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .sk-btn-row > label:has(> input[type="date"]) { flex: 1 1 0; min-width: 0; }
   .sk-card-form { border: 1px solid var(--color-border); box-shadow: var(--shadow-1); padding: 16px; gap: 16px; }
 
   /* Hero identity steps back on inner pages; figures keep the weight. */
