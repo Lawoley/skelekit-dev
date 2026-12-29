@@ -2548,7 +2548,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-stats:not(.sk-stats--n3) > .sk-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
-/* Rebuilt surfaces: entry lines, deposit, price check, available stock. */
+/* Rebuilt surfaces: entry lines, deposit, price sheet, available stock. */
 .sk-batch-head { padding: 0 14px 6px; }
 .sk-batch-row {
   background: var(--color-surface); border: 1px solid var(--color-border);
@@ -2565,20 +2565,65 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   display: flex; flex-direction: column; gap: 10px;
 }
 .sk-bottle-entry .sk-segmented { width: 100%; }
-.sk-price-check {
-  background: var(--color-surface); border: 1px solid var(--color-border);
-  border-radius: 16px; padding: 14px 16px; margin: 12px 0; box-shadow: var(--shadow-1);
+.sk-price-check-bar {
+  display: flex; justify-content: flex-end; margin: 10px 0 2px;
 }
-.sk-price-check__title { font-weight: 750; margin-bottom: 10px; }
-.sk-price-check__search { width: 100%; box-sizing: border-box; min-height: 50px; }
-.sk-price-check__results { margin-top: 6px; }
-.sk-price-check__row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 2px; border-top: 1px solid var(--color-border-subtle);
+.sk-price-check-button {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px;
+  padding: 8px 13px; border: 1px solid var(--color-border); border-radius: 999px;
+  background: var(--color-surface); color: var(--color-text-secondary);
+  font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer;
+  box-shadow: var(--shadow-1); -webkit-tap-highlight-color: transparent;
 }
-.sk-price-check__name { font-weight: 600; overflow-wrap: anywhere; }
-.sk-price-check__price { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sk-price-check__empty { color: var(--color-text-secondary); padding: 10px 2px 2px; }
+.sk-price-check-button:active { transform: scale(.98); }
+.sk-price-check-button:focus-visible,
+.sk-price-sheet__close:focus-visible {
+  outline: 3px solid var(--color-accent-tint); outline-offset: 2px;
+}
+.sk-price-sheet[hidden] { display: none; }
+.sk-price-sheet {
+  position: fixed; inset: 0; z-index: 90; display: flex;
+  align-items: flex-end; justify-content: center;
+}
+.sk-price-sheet__backdrop {
+  position: absolute; inset: 0; border: 0; padding: 0; cursor: pointer;
+  background: rgba(7, 17, 31, .46); backdrop-filter: blur(2px);
+}
+.sk-price-sheet__panel {
+  position: relative; width: min(100%, 560px); max-height: min(82dvh, 620px);
+  overflow-y: auto; box-sizing: border-box; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  background: var(--color-surface); color: var(--color-text);
+  border-radius: 24px 24px 0 0; box-shadow: 0 -18px 50px rgba(7, 17, 31, .24);
+  animation: sk-price-sheet-in .18s ease-out;
+}
+@keyframes sk-price-sheet-in {
+  from { transform: translateY(18px); opacity: .7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-price-sheet__panel { animation: none; }
+  .sk-price-check-button:active { transform: none; }
+}
+.sk-price-sheet__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-bottom: 14px;
+}
+.sk-price-sheet__title { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+.sk-price-sheet__close {
+  width: 40px; height: 40px; flex: 0 0 40px; border: 0; border-radius: 999px;
+  background: var(--color-surface-muted, var(--color-accent-tint));
+  color: var(--color-text-secondary); font: inherit; font-size: 1.55rem; line-height: 1;
+  cursor: pointer;
+}
+.sk-price-sheet__search { width: 100%; box-sizing: border-box; min-height: 52px; }
+.sk-price-sheet__results { margin-top: 8px; }
+.sk-price-sheet__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 13px 2px; border-top: 1px solid var(--color-border-subtle);
+}
+.sk-price-sheet__name { font-weight: 650; overflow-wrap: anywhere; }
+.sk-price-sheet__price { font-weight: 850; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sk-price-sheet__empty { color: var(--color-text-secondary); padding: 14px 2px 4px; line-height: 1.45; }
 .sk-avail-list {
   background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: 16px; overflow: hidden; margin-bottom: 16px;

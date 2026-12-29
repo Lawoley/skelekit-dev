@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.11 · 29 Dec 2026';
+const BUILD = 'v2.12 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -601,41 +601,95 @@ async function renderHomeView() {
     onNavigate: (v) => navigate(v, (v === 'addEntries' || v === 'recordPayment') ? { from: 'home' } : {}),
   });
   viewEl.appendChild(homeEl);
-  // Price check: selling price only. Cost never renders here.
+  // Price check stays out of the way: one discreet button, then a sheet.
+  // Selling price only. Cost never renders here, and no list shows until
+  // the user actually searches.
   const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const priceCard = el('section', 'sk-price-check');
-  priceCard.appendChild(el('div', 'sk-price-check__title', 'Price check'));
+  const priceBar = el('div', 'sk-price-check-bar');
+  const priceButton = el('button', 'sk-price-check-button');
+  priceButton.type = 'button';
+  priceButton.setAttribute('aria-haspopup', 'dialog');
+  priceButton.setAttribute('aria-expanded', 'false');
+  priceButton.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg><span>Check price</span>';
+  priceBar.appendChild(priceButton);
+
+  const priceSheet = el('div', 'sk-price-sheet');
+  priceSheet.hidden = true;
+  const priceBackdrop = el('button', 'sk-price-sheet__backdrop');
+  priceBackdrop.type = 'button';
+  priceBackdrop.setAttribute('aria-label', 'Close price check');
+  const pricePanel = el('section', 'sk-price-sheet__panel');
+  pricePanel.setAttribute('role', 'dialog');
+  pricePanel.setAttribute('aria-modal', 'true');
+  pricePanel.setAttribute('aria-label', 'Check price');
+  const priceHead = el('div', 'sk-price-sheet__head');
+  priceHead.appendChild(el('div', 'sk-price-sheet__title', 'Check price'));
+  const priceClose = el('button', 'sk-price-sheet__close', '×');
+  priceClose.type = 'button';
+  priceClose.setAttribute('aria-label', 'Close price check');
+  priceHead.appendChild(priceClose);
+  pricePanel.appendChild(priceHead);
   const priceSearch = document.createElement('input');
   priceSearch.type = 'search';
-  priceSearch.className = 'sk-input sk-price-check__search';
+  priceSearch.className = 'sk-input sk-price-sheet__search';
   priceSearch.placeholder = 'Search a good…';
   priceSearch.setAttribute('aria-label', 'Price check search');
-  priceCard.appendChild(priceSearch);
-  const priceResults = el('div', 'sk-price-check__results');
-  priceCard.appendChild(priceResults);
+  priceSearch.autocomplete = 'off';
+  pricePanel.appendChild(priceSearch);
+  const priceResults = el('div', 'sk-price-sheet__results');
+  priceResults.setAttribute('aria-live', 'polite');
+  pricePanel.appendChild(priceResults);
+  priceSheet.append(priceBackdrop, pricePanel);
+
   const paintPrices = () => {
     const q = priceSearch.value.trim().toLowerCase();
     priceResults.innerHTML = '';
     if (!goods.length) {
-      priceResults.appendChild(el('div', 'sk-price-check__empty', 'No goods yet. Owner adds goods and selling prices.'));
+      priceResults.appendChild(el('div', 'sk-price-sheet__empty', 'No goods yet. Owner adds goods and selling prices.'));
       return;
     }
-    const hits = (q ? goods.filter(g => String(g.name).toLowerCase().includes(q)) : goods).slice(0, 8);
+    if (!q) {
+      priceResults.appendChild(el('div', 'sk-price-sheet__empty', 'Type a good to see its selling price.'));
+      return;
+    }
+    const hits = goods.filter(g => String(g.name).toLowerCase().includes(q)).slice(0, 8);
     if (!hits.length) {
-      priceResults.appendChild(el('div', 'sk-price-check__empty', 'No good matches that search.'));
+      priceResults.appendChild(el('div', 'sk-price-sheet__empty', 'No good matches that search.'));
       return;
     }
     for (const g of hits) {
-      const row = el('div', 'sk-price-check__row');
-      row.appendChild(el('span', 'sk-price-check__name', g.name));
-      row.appendChild(el('span', 'sk-price-check__price', formatMoney(g.sellingPrice)));
+      const row = el('div', 'sk-price-sheet__row');
+      row.appendChild(el('span', 'sk-price-sheet__name', g.name));
+      row.appendChild(el('span', 'sk-price-sheet__price', formatMoney(g.sellingPrice)));
       priceResults.appendChild(row);
     }
   };
+  const closePriceSheet = () => {
+    if (priceSheet.hidden) return;
+    priceSheet.hidden = true;
+    priceButton.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('keydown', onPriceKeydown);
+    priceButton.focus();
+  };
+  const onPriceKeydown = (event) => {
+    if (event.key === 'Escape') closePriceSheet();
+  };
+  const openPriceSheet = () => {
+    priceSearch.value = '';
+    paintPrices();
+    priceSheet.hidden = false;
+    priceButton.setAttribute('aria-expanded', 'true');
+    document.addEventListener('keydown', onPriceKeydown);
+    priceSearch.focus();
+  };
+  priceButton.addEventListener('click', openPriceSheet);
+  priceClose.addEventListener('click', closePriceSheet);
+  priceBackdrop.addEventListener('click', closePriceSheet);
   priceSearch.addEventListener('input', paintPrices);
-  paintPrices();
   const pivotsEl = homeEl.querySelector('.sk-home-pivots');
-  if (pivotsEl) pivotsEl.before(priceCard); else homeEl.appendChild(priceCard);
+  if (pivotsEl) pivotsEl.before(priceBar); else homeEl.appendChild(priceBar);
+  document.querySelector('.sk-price-sheet')?.remove();
+  document.body.appendChild(priceSheet);
 }
 
 function renderProfileView() {

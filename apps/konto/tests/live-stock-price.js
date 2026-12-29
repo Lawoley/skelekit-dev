@@ -1,4 +1,4 @@
-/** Live available stock + Home price check (selling only). */
+/** Live available stock + discreet Home price sheet (selling only). */
 try { await import('fake-indexeddb/auto'); } catch (_) { console.error('needs fake-indexeddb'); process.exit(2); }
 let JSDOM; try { ({ JSDOM } = await import('jsdom')); } catch (_) { console.error('needs jsdom'); process.exit(2); }
 import { readFileSync } from 'node:fs';
@@ -32,13 +32,30 @@ const stockId = await db.StockDay.add({date:today,item:'Heineken crate',morningS
 await db.Entry.add({customer:cust,kind:'credit',item:'Heineken crate',quantity:3,unitPrice:20000,amount:60000,grossAmount:60000,discountAmount:0,discountPerUnit:0,date:today});
 await import('../app.js');
 await until(()=>view.querySelector('.sk-home'),'home');
-// Price check selling only
-const card = view.querySelector('.sk-price-check');
-report('home price check present, selling only', !!card && card.textContent.includes('Heineken crate') && card.textContent.includes('₦20,000') && !card.textContent.includes('15,000') && !/cost/i.test(card.textContent), card?.textContent);
-type(card.querySelector('input'),'malt');
-report('price search filters', card.textContent.includes('Malt crate') && card.textContent.includes('₦10,000') && !card.textContent.includes('Heineken'));
-type(card.querySelector('input'),'zzz');
-report('price search no match stated', card.textContent.includes('No good matches'));
+// Price check is collapsed by default: no Home card/list, one button.
+const priceButton = view.querySelector('.sk-price-check-button');
+const sheet = document.querySelector('.sk-price-sheet');
+report('home has discreet price button, no price card/list',
+  !!priceButton && priceButton.textContent.includes('Check price') &&
+  !view.querySelector('.sk-price-check') && !!sheet && sheet.hidden &&
+  !view.textContent.includes('Heineken crate') && !view.textContent.includes('₦20,000'));
+click(priceButton);
+report('price sheet opens with prompt, no goods listed before search',
+  !sheet.hidden && priceButton.getAttribute('aria-expanded') === 'true' &&
+  sheet.textContent.includes('Type a good') && !sheet.textContent.includes('Heineken crate'));
+type(sheet.querySelector('input'), 'heineken');
+report('price sheet search shows selling only',
+  sheet.textContent.includes('Heineken crate') && sheet.textContent.includes('₦20,000') &&
+  !sheet.textContent.includes('15,000') && !/cost/i.test(sheet.textContent), sheet.textContent);
+type(sheet.querySelector('input'), 'malt');
+report('price search filters', sheet.textContent.includes('Malt crate') && sheet.textContent.includes('₦10,000') && !sheet.textContent.includes('Heineken'));
+type(sheet.querySelector('input'), 'zzz');
+report('price search no match stated', sheet.textContent.includes('No good matches'));
+click(sheet.querySelector('.sk-price-sheet__close'));
+report('price sheet closes and collapses', sheet.hidden && priceButton.getAttribute('aria-expanded') === 'false');
+click(priceButton);
+document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+report('price sheet closes with Escape', sheet.hidden);
 // Live stock morning+brought-entries = 9
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 await until(()=>view.textContent.includes('Available stock'),'stock');
