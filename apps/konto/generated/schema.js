@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 5,
+  "version": 6,
   "entities": [
     {
       "name": "Customer",
@@ -91,6 +91,7 @@ export const schema = {
         { "name": "discountAmount", "type": "money", "min": 0, "system": true },
         { "name": "discountPerUnit", "type": "money", "min": 0, "system": true },
         { "name": "discountReason", "type": "text", "system": true },
+        { "name": "deliveryAmount", "type": "money", "min": 0, "system": true },
         {
           "name": "cashAmount",
           "type": "money",
@@ -173,6 +174,21 @@ export const schema = {
       "validation": [
         "bottlesReturned must not exceed bottlesOut; cratesReturned must not exceed cratesOut; bottlesOut and cratesOut each have their own box, either or both",
         "refunds must not exceed the deposit held"
+      ]
+    },
+    {
+      "name": "Expense",
+      "title": "Expense",
+      "fields": [
+        { "name": "date", "type": "date", "required": true, "default": "today" },
+        { "name": "category", "type": "text", "required": true },
+        { "name": "amount", "type": "money", "required": true, "min": 1 },
+        { "name": "cashAmount", "type": "money", "min": 0 },
+        { "name": "transferAmount", "type": "money", "min": 0 },
+        { "name": "note", "type": "text", "showOptional": true }
+      ],
+      "validation": [
+        "amount must be greater than 0; cashAmount plus transferAmount equals amount"
       ]
     }
   ],

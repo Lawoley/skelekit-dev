@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.13 · 29 Dec 2026';
+const BUILD = 'v2.14 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -135,12 +135,16 @@ function stockChecks(r) {
  *   = net credit given + immediate (cash/transfer) sales not on credit
  * Money that should have come in over the period:
  *   immediate sales + payments received (cash/transfer, incl. old debts
- *   and Paid Now) + bottle deposits taken - bottle refunds.
+ *   and Paid Now) + bottle deposits taken - bottle refunds - expenses.
+ * Delivery charges are not stock: they sit on the order as their own
+ * credit line, owed by the customer, stated separately and kept out of
+ * goods credit so the stock identity still balances. Expenses are money
+ * taken out of the register, stated by category.
  * Deposits held are a liability, never income or profit. Immediate sales
  * are the residual: their cash/transfer split is not recorded, so only the
  * recorded payment/deposit splits are stated. A negative residual means
  * credit given exceeds net stock sales and is flagged, never hidden. */
-function computeReconciliation({ entries = [], stock = [], deposits = [], from, to }) {
+function computeReconciliation({ entries = [], stock = [], deposits = [], expenses = [], from, to }) {
   const inRange = (d) => { const s = String(d || '').slice(0, 10); return s && s >= from && s <= to; };
   let grossStockSales = 0, unitsSold = 0, stockChecksFlagged = 0;
   for (const r of stock) {
@@ -150,14 +154,16 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], from, 
     unitsSold += checks.expectedSold ?? Number(r.sold) ?? 0;
     if (!checks.ok) stockChecksFlagged++;
   }
-  let grossCredit = 0, discount = 0, netCredit = 0;
+  let grossCredit = 0, discount = 0, netCredit = 0, deliveryCharges = 0;
   let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0;
   for (const e of entries) {
     if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
     if (e.kind === 'credit') {
-      grossCredit += entryGross(e);
+      const delivery = entryDelivery(e);
+      deliveryCharges += delivery;
+      grossCredit += entryGross(e) - delivery;
       discount += entryDiscount(e);
-      netCredit += Number(e.amount) || 0;
+      netCredit += (Number(e.amount) || 0) - delivery;
     } else if (e.kind === 'payment') {
       const cash = Number(e.cashAmount) || 0, transfer = Number(e.transferAmount) || 0;
       const amount = Number(e.amount) || 0;
@@ -185,18 +191,33 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], from, 
   }
   const depositsTaken = depositsTakenCash + depositsTakenTransfer;
   const refunds = refundsCash + refundsTransfer;
+  let expensesCash = 0, expensesTransfer = 0, expensesTotal = 0, expensesUnsplit = 0;
+  const expenseByCategory = new Map();
+  for (const x of expenses) {
+    if (!inRange(x.date || (x.createdAt ? String(x.createdAt).slice(0, 10) : ''))) continue;
+    const cash = Number(x.cashAmount) || 0, transfer = Number(x.transferAmount) || 0;
+    const amount = Number(x.amount) || 0;
+    expensesCash += cash; expensesTransfer += transfer; expensesTotal += amount;
+    if (cash + transfer < amount) expensesUnsplit += amount - cash - transfer;
+    const cat = String(x.category || 'Other').trim() || 'Other';
+    expenseByCategory.set(cat, (expenseByCategory.get(cat) || 0) + amount);
+  }
+  const expensesByCategory = [...expenseByCategory.entries()]
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
   const netStockSales = grossStockSales - discount;
   const immediateSales = netStockSales - netCredit;
-  const expectedMoneyIn = immediateSales + paymentsTotal + depositsTaken - refunds;
+  const expectedMoneyIn = immediateSales + paymentsTotal + depositsTaken - refunds - expensesTotal;
   const held = bottleTotalsAsOf(deposits, to);
   return {
     from, to, grossStockSales, unitsSold, stockChecksFlagged,
-    grossCredit, discount, netCredit, netStockSales, immediateSales,
+    grossCredit, discount, netCredit, deliveryCharges, netStockSales, immediateSales,
+    expensesCash, expensesTransfer, expensesTotal, expensesUnsplit, expensesByCategory,
     paymentsCash, paymentsTransfer, paymentsTotal, paymentsUnsplit,
     depositsTakenCash, depositsTakenTransfer, depositsTaken,
     refundsCash, refundsTransfer, refunds,
     expectedMoneyIn,
-    receivablesChange: netCredit - paymentsTotal,
+    receivablesChange: netCredit + deliveryCharges - paymentsTotal,
     bottlesOwed: held.bottlesOwed, cratesOwed: held.cratesOwed || 0,
     depositsHeld: held.depositsHeld, overdueBottles: held.overdue || 0,
     overdueCrates: held.overdueCrates || 0,
@@ -204,9 +225,10 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], from, 
   };
 }
 async function reconcilePeriod(from, to) {
-  const [entries, stock, deposits] = await Promise.all([
-    db.Entry.list(), db.StockDay.list(), db.BottleDeposit.list()]);
-  return computeReconciliation({ entries, stock, deposits, from, to });
+  const [entries, stock, deposits, expenses] = await Promise.all([
+    db.Entry.list(), db.StockDay.list(), db.BottleDeposit.list(),
+    db.Expense ? db.Expense.list() : Promise.resolve([])]);
+  return computeReconciliation({ entries, stock, deposits, expenses, from, to });
 }
 /** Reconciliation lines shared by History / Reports / Owner / Stock. */
 function reconciliationLines(r, { profit = null } = {}) {
@@ -216,6 +238,7 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Net stock sales: ' + formatMoney(r.netStockSales),
     'Net credit given: ' + formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
+    'Delivery charges: ' + formatMoney(r.deliveryCharges || 0),
     r.immediateSales >= 0
       ? 'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales)
       : '⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
@@ -230,7 +253,12 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Bottle refunds paid, cash: ' + formatMoney(r.refundsCash),
     'Bottle refunds paid, transfer: ' + formatMoney(r.refundsTransfer),
     'Bottle refunds paid, total: ' + formatMoney(r.refunds),
-    'Expected money in (immediate sales + payments + deposits − refunds): ' + formatMoney(r.expectedMoneyIn),
+    ...((r.expensesByCategory || []).map(x => 'Expense — ' + x.category + ': −' + formatMoney(x.amount))),
+    'Expenses paid out, cash: −' + formatMoney(r.expensesCash || 0),
+    'Expenses paid out, transfer: −' + formatMoney(r.expensesTransfer || 0),
+    ...((r.expensesUnsplit || 0) > 0 ? ['Expenses paid out, unsplit: −' + formatMoney(r.expensesUnsplit)] : []),
+    'Expenses paid out, total: −' + formatMoney(r.expensesTotal || 0),
+    'Expected money in (immediate sales + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
     'Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : ''),
     'Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : ''),
     'Deposits held: ' + formatMoney(r.depositsHeld) + ' (held for customers, not income)',
@@ -266,6 +294,7 @@ function reconciliationCard(r, title, opts = {}) {
     figureRow('Net stock sales', formatMoney(r.netStockSales), 'total'),
     figureRow('Net credit given', formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : '')),
+    figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0)),
     r.immediateSales >= 0
       ? figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales))
       : figureRow('⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
@@ -283,7 +312,15 @@ function reconciliationCard(r, title, opts = {}) {
     figureRow('Bottle refunds paid, transfer', formatMoney(r.refundsTransfer)),
     figureRow('Bottle refunds paid, total', formatMoney(r.refunds), 'total'),
     figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero'),
-    el('div', 'sk-figure-note', 'Immediate sales + payments + deposits taken − refunds.'),
+    el('div', 'sk-figure-note', 'Immediate sales + payments + deposits taken − refunds − expenses.'),
+  ]));
+  card.appendChild(figureGroup('Expenses', [
+    ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount)))),
+    figureRow('Paid out, cash', '−' + formatMoney(r.expensesCash || 0)),
+    figureRow('Paid out, transfer', '−' + formatMoney(r.expensesTransfer || 0)),
+    (r.expensesUnsplit || 0) > 0 ? figureRow('Paid out, unsplit', '−' + formatMoney(r.expensesUnsplit)) : null,
+    figureRow('Expenses total', '−' + formatMoney(r.expensesTotal || 0), 'total'),
+    el('div', 'sk-figure-note', 'Money taken out of the register.'),
   ]));
   card.appendChild(figureGroup('Bottles and deposits', [
     figureRow('Bottles owed', String(r.bottlesOwed) + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')),
@@ -305,7 +342,10 @@ function reconciliationCard(r, title, opts = {}) {
     } else {
       card.appendChild(figureGroup('Profit', [
         figureRow('Cost of goods sold', formatMoney(p.cost)),
-        figureRow('Profit after discounts', formatMoney(p.profit), 'hero'),
+        figureRow('Profit after discounts', formatMoney(p.profit), 'total'),
+        figureRow('Delivery charges', '+' + formatMoney(p.delivery || 0)),
+        figureRow('Expenses', '−' + formatMoney(p.expenses || 0)),
+        figureRow('Profit after expenses', formatMoney(p.profit + (p.delivery || 0) - (p.expenses || 0)), 'hero'),
         p.excludedSales > 0
           ? el('div', 'sk-figure-note', 'Only goods with cost set. Sales without cost '
               + formatMoney(p.excludedSales) + ' excluded.')
@@ -497,6 +537,7 @@ async function renderView(viewName, params = {}) {
     case 'reports':     return renderReportsView(params);
     case 'history':     return renderHistoryView();
     case 'stock':       return renderStockView(params);
+    case 'expenses':    return renderExpensesView(params);
     case 'goods':       return renderOwnerView(params); // goods and prices live in Owner only
     case 'owner':       return renderOwnerView(params);
     default:            return renderHomeView();
@@ -573,13 +614,15 @@ async function renderHomeView() {
     sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you',
     secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal), amount: advanceTotal, glanceLabel: 'Advances' },
   });
+  // Sales Today is all sales (from the stock count, paid or credit);
+  // Credit Today is the part given on credit. Advances Today sits last.
   const stats = [
-    { label: 'Goods Out Today', value: moneyNode(goodsOut) },
+    { label: 'Sales Today', value: moneyNode(stockToday) },
+    { label: 'Credit Today', value: moneyNode(goodsOut) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
-    { label: 'Advances Today', value: moneyNode(advanceToday) },
     { label: 'Cash Today', value: moneyNode(cashToday) },
     { label: 'Transfer Today', value: moneyNode(transferToday) },
-    { label: 'Stock Sales Today', value: moneyNode(stockToday) },
+    { label: 'Advances Today', value: moneyNode(advanceToday) },
   ];
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
@@ -590,6 +633,7 @@ async function renderHomeView() {
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
     { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
     { label: 'Stock Book', view: 'stock', icon: 'chart', detail: stockToday ? 'Sales today ' + formatMoney(stockToday) : 'Morning, evening, sold, sales' },
+    { label: 'Expenses', view: 'expenses', icon: 'payment', detail: 'Money out of the register' },
     { label: 'Owner', view: 'owner', icon: 'chart', detail: 'Goods and prices · PIN required' },
   ];
   const homeEl = renderHome({
@@ -991,9 +1035,76 @@ async function renderCustomerDetailView(customerId, params = {}) {
     renderGroup: (records, helpers) => entryGroupContent(records, helpers),
     renderItem: (record) => entryContent(record),
   });
+  const timeline = await renderCustomerTimeline(customerId);
+  if (timeline) viewEl.appendChild(timeline);
   const bottleSection = await renderBottleSection(customerId, () => navigate('customer', { customerId }));
   if (bottleSection) viewEl.appendChild(bottleSection);
   viewEl.appendChild(entryList);
+}
+
+/**
+ * The customer's timeline: every goods, delivery and payment line in
+ * order, with the balance after each one. Nothing disappears when a
+ * debtor pays: the line that settles the balance reads Settled, with
+ * its date, and the full history stays. Newest first on screen.
+ */
+async function renderCustomerTimeline(customerId) {
+  const entries = (await db.Entry.list({ customer: customerId }))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.id - b.id));
+  if (!entries.length) return null;
+  let balance = 0;
+  let lastSettled = null;
+  const rows = entries.map((e) => {
+    const before = balance;
+    const amount = Number(e.amount) || 0;
+    balance += e.kind === 'payment' ? -amount : amount;
+    const settledHere = before > 0 && balance === 0;
+    if (settledHere) lastSettled = e.date;
+    return { e, amount, balanceAfter: balance, settledHere };
+  });
+  const wrap = el('section', 'sk-detail-notes sk-timeline');
+  wrap.appendChild(el('div', 'sk-detail-title', 'Timeline'));
+  const finalBalance = rows[rows.length - 1].balanceAfter;
+  wrap.appendChild(el('p', 'sk-muted-line',
+    finalBalance === 0 && lastSettled
+      ? 'Settled on ' + formatDateDisplay(lastSettled) + '. The full history stays below.'
+      : finalBalance < 0
+        ? 'In advance by ' + formatMoney(-finalBalance) + '. The full history stays below.'
+        : 'Still owing ' + formatMoney(finalBalance)
+          + (lastSettled ? '. Last settled on ' + formatDateDisplay(lastSettled) + '.' : '.')));
+  for (const { e, amount, balanceAfter, settledHere } of rows.slice().reverse()) {
+    const row = el('div', 'sk-timeline-row');
+    const main = el('div', 'sk-timeline-main');
+    const label = e.kind === 'payment'
+      ? 'Payment' + (paymentSplitText(e) ? ' (' + paymentSplitText(e) + ')' : '')
+      : (isDeliveryLine(e) ? 'Delivery charge' : entryItemText(e, 'goods'));
+    const labelEl = el('div', 'sk-timeline-label');
+    labelEl.appendChild(el('span', null, label));
+    if (e.kind !== 'payment' && e.orderNo != null) {
+      labelEl.appendChild(el('span', 'sk-timeline-sep', '·'));
+      labelEl.appendChild(el('span', null, 'Order #' + e.orderNo));
+    }
+    main.appendChild(labelEl);
+    const dateEl = el('div', 'sk-timeline-date');
+    dateEl.appendChild(el('span', null, formatDateDisplay(e.date)));
+    if (settledHere) {
+      dateEl.appendChild(el('span', 'sk-timeline-sep', '·'));
+      dateEl.appendChild(el('span', null, 'Settled'));
+    }
+    main.appendChild(dateEl);
+    row.appendChild(main);
+    const figures = el('div', 'sk-timeline-figures');
+    figures.appendChild(el('div', 'sk-timeline-amount',
+      (e.kind === 'payment' ? '−' : '+') + formatMoney(amount)));
+    figures.appendChild(el('div', 'sk-timeline-balance',
+      'Balance ' + (balanceAfter === 0 ? 'Settled'
+        : balanceAfter > 0 ? formatMoney(balanceAfter) + ' owing'
+        : formatMoney(-balanceAfter) + ' in advance')));
+    row.appendChild(figures);
+    if (settledHere) row.classList.add('sk-timeline-row--settled');
+    wrap.appendChild(row);
+  }
+  return wrap;
 }
 
 // ---------------------------------------------------------------------------
@@ -1136,10 +1247,16 @@ async function renderStatementDocument(customerId, customerName) {
     const data = await reports.getReportData(schema, 'customerStatement', { recordId: customerId });
     const credits = data.rows.filter(r => r.kind === 'credit');
     const disc = orderDiscount(credits);
-    if (disc > 0) {
-      const net = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const deliveryTotal = orderDelivery(credits);
+    if (deliveryTotal > 0) {
       wrap.appendChild(el('p', 'sk-muted-line',
-        'Discounts on this statement: gross ' + formatMoney(orderGross(credits))
+        'Delivery charges on this statement: ' + formatMoney(deliveryTotal)
+        + ', shown separate from goods. The balance includes them.'));
+    }
+    if (disc > 0) {
+      const net = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0) - deliveryTotal;
+      wrap.appendChild(el('p', 'sk-muted-line',
+        'Discounts on this statement: gross ' + formatMoney(orderGross(credits) - deliveryTotal)
         + ', discount −' + formatMoney(disc) + ', net credit ' + formatMoney(net)
         + '. Amounts above are net; the balance is what is owed.'));
     }
@@ -1334,6 +1451,13 @@ const discountText = (r) => (entryDiscount(r) > 0
 const orderDiscount = (credits) => credits.reduce((s, r) => s + entryDiscount(r), 0);
 const orderGross = (credits) => credits.reduce((s, r) => s + entryGross(r), 0);
 
+/** Delivery charge on a credit line: its own line on the order, owed by
+ *  the customer, shown separate from goods everywhere. Not stock. */
+const entryDelivery = (r) => (r && r.kind === 'credit'
+  ? Math.min(Number(r.amount) || 0, Number(r.deliveryAmount) || 0) : 0);
+const isDeliveryLine = (r) => entryDelivery(r) > 0;
+const orderDelivery = (credits) => credits.reduce((s, r) => s + entryDelivery(r), 0);
+
 /** The kind word — the only coloured text on an entry card. */
 function kindWordEl(record) {
   const s = el('span', 'sk-entry-kind ' + (record.kind === 'credit' ? 'sk-kind--credit' : 'sk-kind--payment'), record.kind === 'credit' ? 'Credit' : 'Payment');
@@ -1359,6 +1483,7 @@ function entryContent(record, customerName) {
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
   const disc = discountText(record);
   if (disc) wrapper.appendChild(el('div', 'sk-entry-detail', disc));
+  if (isDeliveryLine(record)) wrapper.appendChild(el('div', 'sk-entry-detail', 'Delivery charge'));
   const split = paymentSplitText(record);
   if (split) wrapper.appendChild(el('div', 'sk-entry-detail', split));
   return wrapper;
@@ -1391,8 +1516,9 @@ function entryGroupContent(records, helpers, customerName) {
 
   const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
   const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
-  const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  const grossTotal = orderGross(credits);
+  const deliveryTotal = orderDelivery(credits);
+  const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0) - deliveryTotal;
+  const grossTotal = orderGross(credits) - deliveryTotal;
   const discountTotal = orderDiscount(credits);
 
   if (discountTotal > 0) {
@@ -1402,6 +1528,10 @@ function entryGroupContent(records, helpers, customerName) {
   } else {
     const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
     wrapper.appendChild(total);
+  }
+  if (deliveryTotal > 0) {
+    wrapper.appendChild(el('div', 'sk-order-total', `Delivery charge: ${formatMoney(deliveryTotal)}`));
+    wrapper.appendChild(el('div', 'sk-order-total', `Order total: ${formatMoney(goodsTotal + deliveryTotal)}`));
   }
 
   for (const pay of payments) {
@@ -1464,7 +1594,7 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r); discount += entryDiscount(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, gross = 0, discount = 0, delivery = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (r.kind === 'credit') { credit += Number(r.amount) || 0; gross += entryGross(r) - entryDelivery(r); discount += entryDiscount(r); delivery += entryDelivery(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -2080,9 +2210,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   }
 
   const originalCredits = editing ? editOrder.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id) : [];
+  const originalDelivery = originalCredits.find(r => isDeliveryLine(r)) || null;
+  const originalGoods = originalCredits.filter(r => !isDeliveryLine(r));
   const originalPayments = editing ? editOrder.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id) : [];
-  if (originalCredits.length) {
-    for (const entry of originalCredits) {
+  if (originalGoods.length) {
+    for (const entry of originalGoods) {
       makeRow({
         item: entry.item || '',
         qty: entry.quantity != null ? entry.quantity : 1,
@@ -2271,6 +2403,66 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     };
   }
 
+
+  // Delivery charge: a toggle, no tab. Some orders are deliveries and the
+  // fuel charge varies, so it is typed per order and added to the total,
+  // shown separate from goods on the receipt, reports and timeline.
+  let deliveryToggle = null, deliverySection = null, deliveryInput = null;
+  {
+    const toggleRow = el('div', 'sk-toggle-row');
+    const toggleLabel = el('span', 'sk-toggle-label', 'Delivery charge');
+    deliveryToggle = el('button', 'sk-toggle');
+    deliveryToggle.type = 'button';
+    deliveryToggle.setAttribute('role', 'switch');
+    deliveryToggle.setAttribute('aria-checked', originalDelivery ? 'true' : 'false');
+    deliveryToggle.setAttribute('aria-label', 'Delivery charge');
+    if (originalDelivery) deliveryToggle.classList.add('sk-toggle--on');
+    deliveryToggle.appendChild(el('span', 'sk-toggle-knob'));
+    toggleRow.append(toggleLabel, deliveryToggle);
+    form.appendChild(toggleRow);
+
+    deliverySection = el('section', 'sk-delivery-entry');
+    deliverySection.style.display = originalDelivery ? '' : 'none';
+    deliverySection.appendChild(el('p', 'sk-muted-line',
+      'Fuel charge for this delivery, added to the order total and shown separate from goods.'));
+    deliveryInput = document.createElement('input');
+    deliveryInput.type = 'text'; deliveryInput.setAttribute('inputmode', 'decimal');
+    deliveryInput.className = 'sk-input';
+    if (originalDelivery) deliveryInput.value = String(entryDelivery(originalDelivery));
+    const deliveryLabel = document.createElement('label'); deliveryLabel.className = 'sk-form-label';
+    deliveryLabel.appendChild(document.createTextNode('Delivery charge'));
+    deliveryLabel.appendChild(deliveryInput);
+    deliverySection.appendChild(deliveryLabel);
+    form.appendChild(deliverySection);
+
+    deliveryToggle.addEventListener('click', () => {
+      const on = deliveryToggle.getAttribute('aria-checked') !== 'true';
+      deliveryToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      deliveryToggle.classList.toggle('sk-toggle--on', on);
+      deliverySection.style.display = on ? '' : 'none';
+      if (on) deliveryInput.focus();
+      updateSummary();
+    });
+    deliveryInput.addEventListener('input', () => updateSummary());
+    deliveryToggle.deliveryOn = () => deliveryToggle.getAttribute('aria-checked') === 'true';
+    deliveryToggle.deliveryProblem = () => {
+      if (!deliveryToggle.deliveryOn()) return null;
+      const raw = deliveryInput.value.trim();
+      const n = raw === '' ? NaN : looseNum(raw.replace(/[\u20A6#]/g, ''));
+      if (Number.isNaN(n) || n <= 0) return 'Delivery charge must be a number above 0, or turn the toggle off.';
+      return null;
+    };
+    deliveryToggle.deliveryAmount = () => deliveryToggle.deliveryOn()
+      ? looseNum(deliveryInput.value.trim().replace(/[\u20A6#]/g, '')) : 0;
+    deliveryToggle.deliveryReset = () => {
+      const on = !!originalDelivery;
+      deliveryToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      deliveryToggle.classList.toggle('sk-toggle--on', on);
+      deliverySection.style.display = on ? '' : 'none';
+      deliveryInput.value = originalDelivery ? String(entryDelivery(originalDelivery)) : '';
+    };
+  }
+
   const summary = el('div', 'sk-batch-summary');
   const goodsEl = el('span', 'money');
   const goodsLine = el('div', null, 'Total for goods: ');
@@ -2286,6 +2478,16 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   netLine.appendChild(netEl);
   netLine.style.display = 'none';
   summary.appendChild(netLine);
+  const deliveryLine = el('div', null, 'Delivery charge: ');
+  const deliveryEl = el('span', 'money');
+  deliveryLine.appendChild(deliveryEl);
+  deliveryLine.style.display = 'none';
+  summary.appendChild(deliveryLine);
+  const orderLine = el('div', null, 'Order total (customer owes): ');
+  const orderEl = el('span', 'money');
+  orderLine.appendChild(orderEl);
+  orderLine.style.display = 'none';
+  summary.appendChild(orderLine);
   form.appendChild(summary);
 
   let orderEmptied = false;
@@ -2307,8 +2509,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   resetBtn.addEventListener('click', () => {
     rows.length = 0;
     rowsHolder.innerHTML = '';
-    if (editing && originalCredits.length) {
-      for (const entry of originalCredits) {
+    if (editing && originalGoods.length) {
+      for (const entry of originalGoods) {
         makeRow({
           item: entry.item || '',
           qty: entry.quantity != null ? entry.quantity : 1,
@@ -2326,6 +2528,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (customerPicker && !editing) customerPicker.value = '';
     if (paidCashInput) { paidCashInput.value = paidCashInput.initialCash || ''; paidTransferInput.value = paidCashInput.initialTransfer || ''; paidCashInput.updatePaidTotal(); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     if (bottleToggle) bottleToggle.bottleClear();
+    if (deliveryToggle) deliveryToggle.deliveryReset();
     showErrors([]);
     updateSummary();
   });
@@ -2348,7 +2551,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       discount += lineDiscount;
     });
     const noContent = rows.every(r => !r.itemInput.value.trim() && !r.qtyInput.value.trim() && !r.priceInput.value.trim() && !r.discountInput.value.trim());
-    orderEmptied = editing && noContent;
+    const delivery = deliveryToggle && deliveryToggle.deliveryOn()
+      ? looseNum(deliveryInput.value.trim().replace(/[\u20A6#]/g, '')) : 0;
+    const deliveryValid = Number.isFinite(delivery) && delivery > 0;
+    orderEmptied = editing && noContent && !deliveryValid;
     if (warnEl) warnEl.style.display = orderEmptied ? '' : 'none';
     goodsEl.textContent = formatMoney(goods);
     const showDiscount = discount > 0;
@@ -2358,9 +2564,15 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       discountEl.textContent = '−' + formatMoney(discount);
       netEl.textContent = formatMoney(Math.max(0, goods - discount));
     }
+    deliveryLine.style.display = deliveryValid ? '' : 'none';
+    orderLine.style.display = deliveryValid ? '' : 'none';
+    if (deliveryValid) {
+      deliveryEl.textContent = formatMoney(delivery);
+      orderEl.textContent = formatMoney(Math.max(0, goods - discount) + delivery);
+    }
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value, r.discountInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + bottleMode + '~' + [bottleOutInput, crateOutInput, bottleAmountInput, bottleCashInput, bottleTransferInput].map(i => i.value).join('~') : ''].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value, r.discountInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', deliveryToggle ? deliveryToggle.getAttribute('aria-checked') + '~' + deliveryInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + bottleMode + '~' + [bottleOutInput, crateOutInput, bottleAmountInput, bottleCashInput, bottleTransferInput].map(i => i.value).join('~') : ''].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -2459,7 +2671,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         amount: Math.round((grossAmount - discountAmount) * 100) / 100,
         entryId: row.entryId || null });
     });
-    if (problems.length === 0 && completed.length === 0) problems.push('Add at least one item before saving.');
+    const deliveryProblem = deliveryToggle ? deliveryToggle.deliveryProblem() : null;
+    if (deliveryProblem) problems.push(deliveryProblem);
+    const deliveryCharge = !deliveryProblem && deliveryToggle ? deliveryToggle.deliveryAmount() : 0;
+    if (problems.length === 0 && completed.length === 0 && !(deliveryCharge > 0)) problems.push('Add at least one item before saving.');
     let paidNow = 0, paidCash = 0, paidTransfer = 0;
     if (paidCashInput) {
       const pp = paidCashInput.paidProblem();
@@ -2482,6 +2697,17 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
+      }
+      if (deliveryCharge > 0) {
+        const fields = { customer: targetCustomerId, kind: 'credit', item: 'Delivery charge',
+          quantity: 1, unitPrice: deliveryCharge, amount: deliveryCharge,
+          grossAmount: deliveryCharge, discountAmount: 0, discountPerUnit: 0,
+          discountReason: null, deliveryAmount: deliveryCharge,
+          date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        if (editing && originalDelivery) await db.Entry.update(originalDelivery.id, fields);
+        else await db.Entry.add(fields);
+      } else if (editing && originalDelivery) {
+        await db.Entry.remove(originalDelivery.id);
       }
       if (editing) {
         const paidUnchanged = paidNow === originalPaid.total
@@ -2509,6 +2735,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       }
       if (editing) {
         const keptIds = new Set(completed.map(c => c.entryId).filter(id => id != null));
+        if (originalDelivery) keptIds.add(originalDelivery.id);
         for (const orig of originalCredits) {
           if (!keptIds.has(orig.id)) await db.Entry.remove(orig.id);
         }
@@ -2879,6 +3106,212 @@ function ownerRangeBounds() {
   return { from: '', to: '9999-12-31', label: 'All time' };
 }
 
+// ---------------------------------------------------------------------------
+// Expenses — money taken out of the register: lunch, fuel, vehicle repair,
+// anything typed. Category typed or picked, amount, Cash / Transfer / Both
+// (Both reveals the split, which must add up), note. Shows in History,
+// Reports and the reconciliation; Owner profit is after expenses.
+// ---------------------------------------------------------------------------
+
+async function renderExpensesView() {
+  viewEl.appendChild(viewHeader('Expenses', () => nav.backTo('home'), '← Home'));
+  const expenses = (await db.Expense.list())
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
+  const today = todayISO();
+  const monthStart = today.slice(0, 8) + '01';
+  const sumWhere = (fn) => expenses.filter(fn).reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+  viewEl.appendChild(statStrip([
+    { label: 'Expenses today', value: formatMoney(sumWhere(x => String(x.date) === today)), valueFirst: true },
+    { label: 'Expenses this month', value: formatMoney(sumWhere(x => String(x.date) >= monthStart)), valueFirst: true },
+    { label: 'Expenses total', value: formatMoney(sumWhere(() => true)), valueFirst: true },
+  ]));
+
+  let editingExpense = null;
+  const form = document.createElement('form');
+  form.className = 'sk-form sk-expense-entry'; form.noValidate = true;
+  form.appendChild(el('div', 'sk-detail-title', 'Record expense'));
+  const errorBox = el('div', 'sk-form-errors sk-error-box');
+  errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
+  form.appendChild(errorBox);
+  const mk = (labelText, mode = 'text', type = 'text') => {
+    const input = document.createElement('input');
+    input.type = type; input.setAttribute('inputmode', mode);
+    input.className = 'sk-input';
+    const label = document.createElement('label'); label.className = 'sk-form-label';
+    label.appendChild(document.createTextNode(labelText)); label.appendChild(input);
+    form.appendChild(label);
+    return input;
+  };
+  const dateInput = mk('Date', 'text', 'date'); dateInput.value = today;
+  const categoryInput = mk('Category');
+  categoryInput.placeholder = 'Type it, or pick below';
+  const chips = el('div', 'sk-expense-chips');
+  const chipBtns = [];
+  for (const name of ['Lunch', 'Fuel', 'Vehicle repair', 'Other']) {
+    const chip = el('button', 'sk-expense-chip', name);
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      categoryInput.value = name === 'Other' ? '' : name;
+      paintChips();
+      if (name === 'Other') categoryInput.focus();
+    });
+    chipBtns.push(chip); chips.appendChild(chip);
+  }
+  form.appendChild(chips);
+  const paintChips = () => {
+    for (const chip of chipBtns) {
+      chip.classList.toggle('sk-expense-chip--current',
+        chip.textContent !== 'Other' && categoryInput.value.trim().toLowerCase() === chip.textContent.toLowerCase());
+    }
+  };
+  categoryInput.addEventListener('input', paintChips);
+  const amountInput = mk('Amount', 'decimal');
+  form.appendChild(el('div', 'sk-form-label', 'Paid by'));
+  let mode = 'cash';
+  const modeRow = el('div', 'sk-segmented');
+  const modeBtns = {};
+  for (const [key, label] of [['cash', 'Cash'], ['transfer', 'Transfer'], ['both', 'Both']]) {
+    const b = el('button', 'sk-segmented__option', label);
+    b.type = 'button';
+    b.addEventListener('click', () => setMode(key));
+    modeBtns[key] = b; modeRow.appendChild(b);
+  }
+  form.appendChild(modeRow);
+  const cashInput = mk('Cash', 'decimal');
+  const transferInput = mk('Transfer', 'decimal');
+  const noteInput = mk('Note');
+  function setMode(key) {
+    mode = key;
+    for (const [k, b] of Object.entries(modeBtns)) {
+      b.classList.toggle('sk-segmented__option--current', k === key);
+      b.setAttribute('aria-pressed', k === key ? 'true' : 'false');
+    }
+    cashInput.parentElement.style.display = key === 'both' ? '' : 'none';
+    transferInput.parentElement.style.display = key === 'both' ? '' : 'none';
+  }
+  setMode('cash');
+  const btns = el('div', 'sk-btn-row');
+  const saveBtn = el('button', 'btn btn-primary', 'Save Expense'); saveBtn.type = 'submit';
+  const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
+  cancelBtn.style.display = 'none';
+  btns.append(saveBtn, cancelBtn);
+  form.appendChild(btns);
+  viewEl.appendChild(form);
+
+  const clearForm = () => {
+    editingExpense = null;
+    dateInput.value = today; categoryInput.value = ''; amountInput.value = '';
+    cashInput.value = ''; transferInput.value = ''; noteInput.value = '';
+    setMode('cash'); paintChips();
+    saveBtn.textContent = 'Save Expense';
+    cancelBtn.style.display = 'none';
+    errorBox.style.display = 'none';
+    cleanExpense = snapExpense();
+  };
+  cancelBtn.addEventListener('click', clearForm);
+  const snapExpense = () => [dateInput.value, categoryInput.value, amountInput.value,
+    mode, cashInput.value, transferInput.value, noteInput.value].join('|');
+  let cleanExpense = snapExpense();
+  registerDirtyCheck(() => form.isConnected && snapExpense() !== cleanExpense);
+
+  let submittingExpense = false;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (submittingExpense) return;
+    const problems = [];
+    const category = categoryInput.value.trim();
+    if (!category) problems.push('Give the expense a category.');
+    const num = (input) => input.value.trim() === '' ? NaN
+      : looseNum(input.value.trim().replace(/[\u20A6#]/g, ''));
+    const amount = num(amountInput);
+    if (Number.isNaN(amount) || amount <= 0) problems.push('Amount must be a number above 0.');
+    let cash = 0, transfer = 0;
+    if (!problems.length) {
+      if (mode === 'cash') cash = amount;
+      else if (mode === 'transfer') transfer = amount;
+      else {
+        cash = cashInput.value.trim() === '' ? 0 : num(cashInput);
+        transfer = transferInput.value.trim() === '' ? 0 : num(transferInput);
+        if (Number.isNaN(cash) || cash < 0 || Number.isNaN(transfer) || transfer < 0) {
+          problems.push('Cash and transfer must be numbers, 0 or more.');
+        } else if (Math.abs(cash + transfer - amount) > 0.005) {
+          problems.push('Cash plus transfer must add up to the amount (' + formatMoney(amount) + ').');
+        }
+      }
+    }
+    if (problems.length) {
+      errorBox.innerHTML = '';
+      problems.forEach(pr => errorBox.appendChild(el('div', null, pr)));
+      errorBox.style.display = '';
+      return;
+    }
+    submittingExpense = true;
+    saveBtn.disabled = true;
+    try {
+      const fields = { date: dateInput.value || today, category, amount,
+        cashAmount: cash, transferAmount: transfer,
+        note: noteInput.value.trim() || null };
+      if (editingExpense) await db.Expense.update(editingExpense.id, fields);
+      else await db.Expense.add(fields);
+    } catch (err) {
+      submittingExpense = false;
+      saveBtn.disabled = false;
+      errorBox.innerHTML = '';
+      errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
+      errorBox.style.display = '';
+      return;
+    }
+    cleanExpense = snapExpense();
+    navigate('expenses');
+  });
+
+  if (!expenses.length) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'No expenses recorded yet.'));
+    return;
+  }
+  viewEl.appendChild(el('h2', null, 'Recorded expenses'));
+  for (const x of expenses) {
+    const card = el('section', 'sk-detail-notes sk-expense-card');
+    const head = el('div', 'sk-good-card__head');
+    head.appendChild(el('div', 'sk-detail-notes__label', x.category));
+    head.appendChild(el('span', 'sk-stock-badge', formatMoney(x.amount)));
+    card.appendChild(head);
+    const split = [];
+    if (Number(x.cashAmount)) split.push('Cash ' + formatMoney(x.cashAmount));
+    if (Number(x.transferAmount)) split.push('Transfer ' + formatMoney(x.transferAmount));
+    card.appendChild(el('div', 'sk-figure-note',
+      formatDateDisplay(x.date) + (split.length ? ' · ' + split.join(' · ') : '')
+      + (x.note ? ' · ' + x.note : '')));
+    const actions = el('div', 'sk-btn-row');
+    const editBtn = el('button', 'btn', 'Edit'); editBtn.type = 'button';
+    editBtn.addEventListener('click', () => {
+      editingExpense = x;
+      dateInput.value = String(x.date || today);
+      categoryInput.value = x.category || '';
+      amountInput.value = String(x.amount ?? '');
+      cashInput.value = Number(x.cashAmount) ? String(x.cashAmount) : '';
+      transferInput.value = Number(x.transferAmount) ? String(x.transferAmount) : '';
+      noteInput.value = x.note || '';
+      setMode(Number(x.cashAmount) && Number(x.transferAmount) ? 'both'
+        : Number(x.transferAmount) ? 'transfer' : 'cash');
+      paintChips();
+      saveBtn.textContent = 'Save Changes';
+      cancelBtn.style.display = '';
+      cleanExpense = snapExpense();
+      form.scrollIntoView?.({ block: 'start' });
+    });
+    const delBtn = el('button', 'btn-text btn-text-danger', 'Delete'); delBtn.type = 'button';
+    delBtn.addEventListener('click', async () => {
+      if (!confirm('Delete this expense (' + x.category + ', ' + formatMoney(x.amount) + ')?')) return;
+      await db.Expense.remove(x.id);
+      navigate('expenses');
+    });
+    actions.append(editBtn, delBtn);
+    card.appendChild(actions);
+    viewEl.appendChild(card);
+  }
+}
+
 async function renderOwnerView() {
   viewEl.appendChild(viewHeader('Owner', () => nav.backTo('home'), '← Home'));
 
@@ -2970,6 +3403,33 @@ async function renderOwnerView() {
   const noCostGoods = rows.filter(r => !r.costKnown && r.sold > 0).map(r => r.g.name);
   const unknownItems = [...new Set(stock.filter(inRange).map(r => r.item).filter(item => !goods.some(g => norm(g.name) === norm(item))))];
 
+  // Stock value KPI: money sitting in goods right now, at cost and at
+  // selling price, and the profit waiting on the shelf. Restocking is
+  // driven by the per-good low warnings; this is the capital picture.
+  {
+    let unitsOnHand = 0, valueAtCost = 0, valueAtSelling = 0, counted = 0;
+    for (const row of rows) {
+      if (row.onHand == null) continue;
+      counted++;
+      const units = Math.max(0, row.onHand);
+      unitsOnHand += units;
+      valueAtSelling += units * (Number(row.g.sellingPrice) || 0);
+      if (row.costKnown) valueAtCost += units * Number(row.g.costPrice);
+    }
+    viewEl.appendChild(el('h2', null, 'Stock value'));
+    viewEl.appendChild(statStrip([
+      { label: 'Value at cost', value: formatMoney(valueAtCost), valueFirst: true },
+      { label: 'Value at selling price', value: formatMoney(valueAtSelling), valueFirst: true },
+      { label: 'Profit on shelf', value: formatMoney(valueAtSelling - valueAtCost), valueFirst: true, cls: 'sk-stat--hero' },
+      { label: 'Units on hand', value: String(unitsOnHand), valueFirst: true },
+      { label: 'Goods counted', value: counted + ' of ' + rows.length, valueFirst: true },
+    ]));
+    if (counted < rows.length) {
+      viewEl.appendChild(el('p', 'sk-muted-line',
+        'Counted goods only. Goods with no stock count yet are not in these figures.'));
+    }
+  }
+
   viewEl.appendChild(el('h2', null, 'Profit Audit — ' + range.label));
   const rangeRow = el('div', 'sk-segmented');
   rangeRow.setAttribute('role', 'group');
@@ -3014,12 +3474,22 @@ async function renderOwnerView() {
   const discountsGiven = discountedEntries.reduce((s, r) => s + entryDiscount(r), 0);
   const netSales = totalSales - discountsGiven;
   const profitAfterDiscount = knownSales - discountsGiven - totalCost;
+  const deliveryCharges = ownerEntries
+    .filter(r => r.kind === 'credit' && inRange(r))
+    .reduce((sum, r) => sum + entryDelivery(r), 0);
+  const ownerExpenses = (db.Expense ? await db.Expense.list() : [])
+    .filter(inRange)
+    .reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+  const profitAfterExpenses = profitAfterDiscount + deliveryCharges - ownerExpenses;
   viewEl.appendChild(statStrip([
     { label: 'Gross sales', value: formatMoney(totalSales), valueFirst: true },
     { label: 'Discounts given', value: formatMoney(discountsGiven), valueFirst: true },
     { label: 'Net sales', value: formatMoney(netSales), valueFirst: true },
     { label: 'Cost of goods sold', value: formatMoney(totalCost), valueFirst: true },
-    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true, cls: 'sk-stat--hero' },
+    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true },
+    { label: 'Delivery charges', value: formatMoney(deliveryCharges), valueFirst: true },
+    { label: 'Expenses', value: formatMoney(ownerExpenses), valueFirst: true },
+    { label: 'Profit after expenses', value: formatMoney(profitAfterExpenses), valueFirst: true, cls: 'sk-stat--hero' },
     { label: 'Units sold', value: String(totalSold), valueFirst: true },
   ]));
   if (discountedEntries.length) {
@@ -3036,13 +3506,13 @@ async function renderOwnerView() {
       String(b[0].date || '').localeCompare(String(a[0].date || '')) || (b[0].id - a[0].id));
     for (const lines of orders) {
       const first = lines[0];
-      const net = lines.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const net = lines.reduce((s, r) => s + (Number(r.amount) || 0), 0) - orderDelivery(lines);
       const order = el('div', 'sk-discount-order');
       order.appendChild(el('div', 'sk-discount-order__head',
         formatDateDisplay(first.date) + ' · ' + (nameById.get(first.customer) || 'Unknown customer')
         + (first.orderNo != null ? ' · Order #' + first.orderNo : '')));
       order.appendChild(statStrip([
-        { label: 'Gross', value: formatMoney(orderGross(lines)), valueFirst: true },
+        { label: 'Gross', value: formatMoney(orderGross(lines) - orderDelivery(lines)), valueFirst: true },
         { label: 'Discount', value: '−' + formatMoney(orderDiscount(lines)), valueFirst: true },
         { label: 'Net', value: formatMoney(net), valueFirst: true },
       ]));
@@ -3053,10 +3523,12 @@ async function renderOwnerView() {
   {
     const rec = computeReconciliation({
       entries: ownerEntries, stock, deposits: await db.BottleDeposit.list(),
+      expenses: db.Expense ? await db.Expense.list() : [],
       from: range.from, to: range.to,
     });
     viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + range.label, {
       profit: { cost: totalCost, profit: profitAfterDiscount,
+        delivery: deliveryCharges, expenses: ownerExpenses,
         excludedSales: knownSales < totalSales ? totalSales - knownSales : 0 },
     }));
   }
@@ -4024,12 +4496,14 @@ function historyDateOf(e) {
  * total for goods); ungrouped credits stay single; every payment is its own row.
  */
 async function historyRows(from, to) {
-  const [all, customers, deposits] = await Promise.all([db.Entry.list(), db.Customer.list(), db.BottleDeposit.list()]);
+  const [all, customers, deposits, expenseRecords] = await Promise.all([
+    db.Entry.list(), db.Customer.list(), db.BottleDeposit.list(),
+    db.Expense ? db.Expense.list() : Promise.resolve([])]);
   const nameById = new Map(customers.map((c) => [c.id, personName(c)]));
   const inRange = all
     .map((e) => ({ e, date: historyDateOf(e) }))
     .filter((x) => x.date && x.date >= from && x.date <= to);
-  let credit = 0, paid = 0, gross = 0, discount = 0;
+  let credit = 0, paid = 0, gross = 0, discount = 0, delivery = 0, expensesTotal = 0;
   const rows = [];
   const groups = new Map();
   for (const { e, date } of inRange) {
@@ -4040,8 +4514,9 @@ async function historyRows(from, to) {
       continue;
     }
     credit += amount;
-    gross += entryGross(e);
+    gross += entryGross(e) - entryDelivery(e);
     discount += entryDiscount(e);
+    delivery += entryDelivery(e);
     const key = entryGroupBy(e);
     if (key) {
       if (!groups.has(key)) groups.set(key, []);
@@ -4061,7 +4536,7 @@ async function historyRows(from, to) {
       amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
       details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', ')
         + (orderDiscount(list.map(x => x.e)) > 0
-          ? ' · gross ' + formatMoney(orderGross(list.map(x => x.e)))
+          ? ' · gross ' + formatMoney(orderGross(list.map(x => x.e)) - orderDelivery(list.map(x => x.e)))
             + ', discount −' + formatMoney(orderDiscount(list.map(x => x.e)))
             + ', net ' + formatMoney(list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0))
           : ''),
@@ -4095,8 +4570,23 @@ async function historyRows(from, to) {
         overdue: false });
     }
   }
+  for (const x of expenseRecords) {
+    const date = String(x.date || '').slice(0, 10);
+    if (!date || date < from || date > to) continue;
+    const amount = Number(x.amount) || 0;
+    expensesTotal += amount;
+    const split = [];
+    if (Number(x.cashAmount)) split.push('cash ' + formatMoney(x.cashAmount));
+    if (Number(x.transferAmount)) split.push('transfer ' + formatMoney(x.transferAmount));
+    rows.push({ type: 'expense', date, id: x.id, customer: null, name: 'Expense',
+      amount, label: 'Expense — ' + (x.category || 'Other'),
+      details: 'Expense: ' + (x.category || 'Other')
+        + (split.length ? ' (' + split.join(', ') + ')' : '')
+        + (x.note ? ' · ' + x.note : ''),
+      overdue: false });
+  }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  return { rows, credit, paid, gross, discount };
+  return { rows, credit, paid, gross, discount, delivery, expenses: expensesTotal };
 }
 
 async function renderHistoryView() {
@@ -4184,14 +4674,16 @@ async function renderHistoryView() {
       if (from > to) [from, to] = [to, from];
     }
     const title = historyRangeLabel(from, to);
-    const { rows, credit, paid, gross, discount } = await historyRows(from, to);
-    current = { title, rows, credit, paid, gross, discount, recon: await reconcilePeriod(from, to) };
+    const { rows, credit, paid, gross, discount, delivery, expenses } = await historyRows(from, to);
+    current = { title, rows, credit, paid, gross, discount, delivery, expenses, recon: await reconcilePeriod(from, to) };
     historyCap.reset();
     await prepareHistoryPrint();
     totalsLine.textContent = '';
     const histStats = [{ label: 'Period', value: title }];
     if (discount > 0) histStats.push({ label: 'Gross credit', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
     histStats.push({ label: discount > 0 ? 'Net credit given' : 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
+    if (delivery > 0) histStats.push({ label: 'Delivery charges', value: formatMoney(delivery) });
+    if (expenses > 0) histStats.push({ label: 'Expenses', value: formatMoney(expenses) });
     totalsLine.appendChild(statStrip(histStats));
     reconHolder.innerHTML = '';
     reconHolder.appendChild(reconciliationCard(current.recon, 'Reconciliation — ' + title));
@@ -4213,9 +4705,11 @@ async function renderHistoryView() {
       card.appendChild(el('div', 'balance-card__name', label));
       const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(r.amount)); card.appendChild(amt);
       card.appendChild(el('div', 'balance-card__sub', formatDateDisplay(r.date)
-        + (r.details && r.type.startsWith('bottle') ? ' · ' + r.details : '')));
+        + (r.details && (r.type.startsWith('bottle') || r.type === 'expense') ? ' · ' + r.details : '')));
       if (r.overdue) card.classList.add('sk-bottle-overdue-card');
-      const open = () => navigate('customer', { customerId: r.customer });
+      const open = () => r.type === 'expense'
+        ? navigate('expenses')
+        : navigate('customer', { customerId: r.customer });
       card.addEventListener('click', open);
       card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       listEl.appendChild(card);
@@ -4238,7 +4732,9 @@ async function renderHistoryView() {
       printTable(['Reconciliation', ''], reconciliationLines(current.recon).map(l => [l, ''])),
       printTotals([...(current.discount > 0 ? [['Gross credit', formatMoney(current.gross)], ['Discounts given', formatMoney(current.discount)]] : []),
         [current.discount > 0 ? 'Net credit given' : 'Credit given', formatMoney(current.credit)],
-        ['Payments received', formatMoney(current.paid)]]),
+        ['Payments received', formatMoney(current.paid)],
+        ...(current.delivery > 0 ? [['Delivery charges', formatMoney(current.delivery)]] : []),
+        ...(current.expenses > 0 ? [['Expenses', formatMoney(current.expenses)]] : [])]),
     ]),
   });
   // The document is prepared as the list is painted; the tap only calls window.print().
@@ -4283,7 +4779,7 @@ function reportRange(period, iso) {
  * end; advances given is the growth of each customer's advance in the period.
  */
 async function periodSummary(from, to) {
-  const { rows, credit, paid, gross, discount } = await historyRows(from, to);
+  const { rows, credit, paid, gross, discount, delivery, expenses } = await historyRows(from, to);
   const entries = await db.Entry.list();
   const dayBefore = addDaysISO(from, -1);
   const balancesAt = (bound) => {
@@ -4307,7 +4803,7 @@ async function periodSummary(from, to) {
   }
   const bottles = bottleTotalsAsOf(await db.BottleDeposit.list(), to);
   const recon = await reconcilePeriod(from, to);
-  return { rows, credit, paid, gross, discount, change: outAfter - outBefore, advances, outAfter, bottles, recon };
+  return { rows, credit, paid, gross, discount, delivery, expenses, change: outAfter - outBefore, advances, outAfter, bottles, recon };
 }
 
 const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
@@ -4418,6 +4914,7 @@ async function renderReportsView() {
       ['Net stock sales', formatMoney(r.netStockSales)],
       ['Gross credit given', formatMoney(r.grossCredit)],
       ['Net credit given', formatMoney(r.netCredit)],
+      ['Delivery charges', formatMoney(r.deliveryCharges || 0)],
       [r.immediateSales >= 0 ? 'Immediate cash/transfer sales (not on credit)' : '⚠ Credit exceeds net stock sales by',
         formatMoney(Math.abs(r.immediateSales))],
       ['Payments received — cash', formatMoney(r.paymentsCash)],
@@ -4428,6 +4925,11 @@ async function renderReportsView() {
       ['Bottle deposits taken — transfer', formatMoney(r.depositsTakenTransfer)],
       ['Bottle refunds paid — cash', formatMoney(r.refundsCash)],
       ['Bottle refunds paid — transfer', formatMoney(r.refundsTransfer)],
+      ...((r.expensesByCategory || []).map(x => ['Expense — ' + x.category, '−' + formatMoney(x.amount)])),
+      ['Expenses paid out — cash', '−' + formatMoney(r.expensesCash || 0)],
+      ['Expenses paid out — transfer', '−' + formatMoney(r.expensesTransfer || 0)],
+      ...((r.expensesUnsplit || 0) > 0 ? [['Expenses paid out — unsplit', '−' + formatMoney(r.expensesUnsplit)]] : []),
+      ['Expenses paid out', '−' + formatMoney(r.expensesTotal || 0)],
       ['Expected money in', formatMoney(r.expectedMoneyIn)],
       ['Change in total outstanding', signedMoney(s.change)],
       ['Advances given', formatMoney(s.advances)],

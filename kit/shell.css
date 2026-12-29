@@ -2756,3 +2756,31 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
     font-size: .72rem; letter-spacing: .04em;
   }
 }
+
+/* Customer timeline, delivery toggle, expenses. */
+.sk-timeline-row {
+  display: flex; justify-content: space-between; gap: 14px;
+  padding: 10px 0; border-top: 1px solid var(--color-border);
+}
+.sk-timeline-main { min-width: 0; }
+.sk-timeline-label { font-weight: 650; overflow-wrap: anywhere; }
+.sk-timeline-date { color: var(--color-text-secondary); font-size: .88rem; margin-top: 2px; }
+.sk-timeline-figures { text-align: right; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.sk-timeline-amount { font-weight: 750; }
+.sk-timeline-balance { color: var(--color-text-secondary); font-size: .88rem; margin-top: 2px; }
+.sk-timeline-row--settled .sk-timeline-date { color: var(--color-success, #177245); font-weight: 700; }
+.sk-delivery-entry, .sk-expense-entry {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 16px; padding: 14px 16px; margin: 4px 0 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.sk-delivery-entry .sk-segmented, .sk-expense-entry .sk-segmented { width: 100%; }
+.sk-expense-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-expense-chip {
+  min-height: 40px; padding: 8px 14px; border-radius: 999px; font: inherit;
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); font-weight: 650; cursor: pointer;
+}
+.sk-expense-chip--current { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+
+.sk-timeline-sep { margin: 0 6px; color: var(--color-text-secondary); }

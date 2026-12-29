@@ -131,7 +131,7 @@ const stats = $$('.sk-home-stat', panels[0]);
 report('the panel holds the six today stats (the headline figure lives in the hero)', stats.length === 6, `${stats.length}`);
 const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
 report('each summary figure is a tile with label and figure together; the card is the today card in importance order', stats.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value'))
-  && stats.map(t => t.querySelector('.sk-home-stat__label').textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today|Cash Today|Transfer Today|Stock Sales Today');
+  && stats.map(t => t.querySelector('.sk-home-stat__label').textContent).join('|') === 'Sales Today|Credit Today|Paid Today|Cash Today|Transfer Today|Advances Today');
 report('six tiles share equal tracks, so the grid has no empty cell and no tile in a bigger slot', !panels[0].classList.contains('sk-home-panel--trio') && !panels[0].classList.contains('sk-home-panel--lead'));
 const heroUnits = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
 report('both hero figures are units holding their label and figure', heroUnits.length === 2 && heroUnits.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
@@ -150,7 +150,7 @@ report('₦550,000 renders with the ₦ in its own span, apart from the digits',
   `sym=${out.sym && out.sym.textContent} digits=${out.dig && out.dig.textContent}`);
 const adv = moneyParts(statByLabel('Advances Today').querySelector('.sk-home-stat__value'));
 report('₦0 renders the same way', adv.ok && adv.dig.textContent === '0');
-const goods = moneyParts(statByLabel('Goods Out Today').querySelector('.sk-home-stat__value'));
+const goods = moneyParts(statByLabel('Credit Today').querySelector('.sk-home-stat__value'));
 report('₦650,000 renders the same way', goods.ok && goods.dig.textContent === '650,000');
 const paid = moneyParts(statByLabel('Paid Today').querySelector('.sk-home-stat__value'));
 report('₦100,000 renders the same way', paid.ok && paid.dig.textContent === '100,000');
@@ -163,7 +163,7 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Owner']),
+    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Expenses', 'Owner']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));
