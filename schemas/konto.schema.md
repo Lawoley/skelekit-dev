@@ -121,6 +121,8 @@ profile:
     - { name: businessType, label: "Business Type" }
     - { name: shopAddress, label: "Shop Address" }
     - { name: businessPhone, label: "Business Phone", type: tel }
+    - { name: shopAddress2, label: "Second Address (invoice)" }
+    - { name: invoiceSignName, label: "Invoice Sign-off Name" }
   secondLine: [businessType]
 reports:
   - name: dailySummary

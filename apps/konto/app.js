@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.20 · 29 Dec 2026';
+const BUILD = 'v2.21 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -1680,6 +1680,144 @@ function entryContent(record, customerName) {
   return wrapper;
 }
 
+
+// ---------------------------------------------------------------------------
+// Invoice — A5, in the format of the Martins Ayodele & Sons invoice book:
+// letterhead, INVOICE No / Date, M____ / Tel, QTY | DESCRIPTION OF GOODS |
+// UNIT PRICE | AMOUNT, delivery as its own line, total, amount in words,
+// customer's sign and For: sign-off. Owner details come from the profile
+// (editable in Settings); blank fields fall back to the book's own.
+// ---------------------------------------------------------------------------
+
+const INVOICE_DEFAULTS = {
+  shopName: 'Martins Ayodele & Sons Nigeria Limited',
+  businessType: 'General Merchants',
+  shopAddress: '22, Oyenuga Street, Ijeshatedo, Lagos State',
+  shopAddress2: '6, Idagba Street, Efon Alaaye, Ekiti State',
+  businessPhone: '0806 039 0315, 0803 542 1554, 0903 275 1174',
+  invoiceSignName: 'Martins Ayodele & Sons Nig. Ltd.',
+};
+
+function amountInWords(amount) {
+  const ones = ['zero','one','two','three','four','five','six','seven','eight','nine','ten',
+    'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+  const tens = ['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+  const under1000 = (n) => {
+    const parts = [];
+    if (n >= 100) { parts.push(ones[Math.floor(n / 100)] + ' hundred'); n %= 100; }
+    if (n >= 20) { parts.push(tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : '')); }
+    else if (n > 0) parts.push(ones[n]);
+    return parts.join(' and ');
+  };
+  let n = Math.round(Math.abs(Number(amount) || 0));
+  if (n === 0) return 'Zero naira only';
+  const scales = [[1000000000, 'billion'], [1000000, 'million'], [1000, 'thousand']];
+  const parts = [];
+  for (const [value, name] of scales) {
+    if (n >= value) { parts.push(under1000(Math.floor(n / value)) + ' ' + name); n %= value; }
+  }
+  if (n > 0) parts.push(under1000(n));
+  const words = parts.join(', ');
+  return words.charAt(0).toUpperCase() + words.slice(1) + ' naira only';
+}
+
+async function openInvoice(records, customerName, back) {
+  const credits = records.filter(r => isGoodsLine(r)).sort((a, b) => a.id - b.id);
+  if (!credits.length) return;
+  const first = credits[0];
+  let customer = null;
+  if (first.customer) {
+    customer = (await db.Customer.list()).find(c => c.id === first.customer) || null;
+  }
+  const prof = profile.load();
+  const own = {};
+  for (const [k, fallback] of Object.entries(INVOICE_DEFAULTS)) {
+    own[k] = (prof[k] && String(prof[k]).trim()) || fallback;
+  }
+  const deliveryTotal = orderDelivery(credits);
+  const discountTotal = orderDiscount(credits);
+  const goodsGross = orderGross(credits) - deliveryTotal;
+  const total = credits.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const date = credits.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '');
+  const money2 = (v) => (Number(v) || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  clearView();
+  viewEl.appendChild(viewHeader('Invoice', back, '← Back'));
+  const printBtn = el('button', 'btn btn-primary sk-no-print', 'Print / Save PDF (A5)');
+  printBtn.type = 'button';
+  printBtn.addEventListener('click', () => window.print());
+  viewEl.appendChild(printBtn);
+
+  const doc = el('section', 'sk-invoice sk-print-doc');
+  const head = el('div', 'sk-invoice-head');
+  head.appendChild(el('div', 'sk-invoice-name', own.shopName.toUpperCase()));
+  head.appendChild(el('div', 'sk-invoice-type', own.businessType.toUpperCase()));
+  head.appendChild(el('div', 'sk-invoice-meta', own.shopAddress));
+  if (own.shopAddress2) head.appendChild(el('div', 'sk-invoice-meta', own.shopAddress2));
+  if (own.businessPhone) head.appendChild(el('div', 'sk-invoice-meta', 'Tel: ' + own.businessPhone));
+  doc.appendChild(head);
+
+  const titleRow = el('div', 'sk-invoice-title-row');
+  titleRow.appendChild(el('span', 'sk-invoice-title', 'INVOICE'));
+  titleRow.appendChild(el('span', 'sk-invoice-no',
+    'No: ' + String(first.orderNo != null ? first.orderNo : first.id).padStart(7, '0')));
+  titleRow.appendChild(el('span', 'sk-invoice-date', 'Date: ' + formatDateDisplay(date)));
+  doc.appendChild(titleRow);
+
+  const buyer = el('div', 'sk-invoice-buyer');
+  buyer.appendChild(el('div', null, 'M: ' + (customerName || (customer ? (composePersonName(customer) || customer.name || '') : 'Walk-in customer'))));
+  buyer.appendChild(el('div', null, 'Tel: ' + ((customer && customer.phone) || '')));
+  doc.appendChild(buyer);
+
+  const table = el('table', 'sk-invoice-table');
+  const thead = el('thead');
+  const hrow = el('tr');
+  for (const h of ['QTY.', 'DESCRIPTION OF GOODS', 'UNIT PRICE', 'AMOUNT']) {
+    hrow.appendChild(el('th', null, h));
+  }
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+  const tbody = el('tbody');
+  const addRow = (qty, desc, unit, amount, cls) => {
+    const tr = el('tr', cls || null);
+    tr.append(el('td', 'sk-inv-qty', qty), el('td', null, desc),
+      el('td', 'sk-inv-num', unit), el('td', 'sk-inv-num', amount));
+    tbody.appendChild(tr);
+  };
+  for (const r of credits) {
+    if (entryDelivery(r) > 0 && r.item === 'Delivery charge') continue; // own line below
+    const qty = Number(r.quantity) || 1;
+    const unit = r.unitPrice != null ? Number(r.unitPrice) : entryGross(r) / qty;
+    addRow(String(qty), r.item || 'Goods', money2(unit), money2(entryGross(r)));
+  }
+  if (discountTotal > 0) addRow('', 'Discount', '', '−' + money2(discountTotal));
+  if (deliveryTotal > 0) addRow('', 'Delivery charge', '', money2(deliveryTotal));
+  // Blank ruled rows, like the book, so the sheet keeps its shape.
+  const ruled = Math.max(0, 8 - tbody.children.length);
+  for (let i = 0; i < ruled; i++) addRow('', '', '', '');
+  table.appendChild(tbody);
+  const tfoot = el('tfoot');
+  const trow = el('tr');
+  const totalLabel = el('td', 'sk-inv-total-label', 'TOTAL');
+  totalLabel.colSpan = 3;
+  trow.append(totalLabel, el('td', 'sk-inv-num sk-inv-total', '₦' + money2(total)));
+  tfoot.appendChild(trow);
+  table.appendChild(tfoot);
+  doc.appendChild(table);
+
+  doc.appendChild(el('div', 'sk-invoice-words', 'Amount in Words: ' + amountInWords(total)));
+  const signs = el('div', 'sk-invoice-signs');
+  const custSign = el('div', 'sk-invoice-sign');
+  custSign.append(el('div', 'sk-invoice-sign-line'), el('div', null, "CUSTOMER'S SIGN"));
+  const forSign = el('div', 'sk-invoice-sign');
+  forSign.append(el('div', 'sk-invoice-sign-line'),
+    el('div', null, 'For: ' + own.invoiceSignName.toUpperCase()));
+  signs.append(custSign, forSign);
+  doc.appendChild(signs);
+  viewEl.appendChild(doc);
+  scrollToTop();
+}
+
 /**
  * One order as ONE card, collapsed by default: at rest only the summary
  * shows — the header ("Order #N" and the date, with a ▾ that turns when
@@ -1755,6 +1893,14 @@ function entryGroupContent(records, helpers, customerName) {
   const editAction = el('span', 'sk-order-edit', 'Edit');
   editAction.addEventListener('click', () => helpers.edit(credits.length ? credits[0] : records[0]));
   lines.appendChild(editAction);
+  const invoiceAction = el('span', 'sk-order-edit', 'Invoice');
+  invoiceAction.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openInvoice(records, customerName, () => (credits[0] && credits[0].customer)
+      ? navigate('customer', { customerId: credits[0].customer })
+      : navigate('entries'));
+  });
+  lines.appendChild(invoiceAction);
   wrapper.appendChild(lines);
 
   head.addEventListener('click', () => {
@@ -5563,6 +5709,15 @@ const lock = createLock({ app: schema.app, db, schema });
 
 function renderSettingsView() {
   viewEl.appendChild(viewHeader('Settings', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(el('h2', null, 'Owner details (invoice)'));
+  viewEl.appendChild(el('p', 'sk-muted-line',
+    'These print on invoices. Blank fields use the Martins Ayodele & Sons book details.'));
+  viewEl.appendChild(profile.renderProfileForm({
+    onSaved: () => {
+      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+      navigate('settings');
+    },
+  }));
   viewEl.appendChild(createSettings({
     schema, profile, backup, theme, lock,
     downloadName: 'Konto Backup.json',

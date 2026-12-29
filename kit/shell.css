@@ -2840,3 +2840,40 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-stock-card-chev { color: var(--color-text-secondary); font-size: 1.2rem; transition: transform .18s ease; }
 .sk-stock-card--open .sk-stock-card-chev { transform: rotate(90deg); }
 .sk-stock-card-body { padding: 0 16px 16px; border-top: 1px solid var(--color-border); }
+
+/* Invoice: A5 sheet in the Martins Ayodele & Sons book format. */
+.sk-invoice {
+  display: block;
+  background: #fff; color: #12233f; border: 1px solid var(--color-border);
+  border-radius: 8px; padding: 22px 20px; margin: 12px 0 24px;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.sk-invoice-head { text-align: center; border-bottom: 2px solid #1d3f7a; padding-bottom: 10px; }
+.sk-invoice-name { font-size: 1.25rem; font-weight: 800; letter-spacing: .02em; color: #1d3f7a; }
+.sk-invoice-type { font-weight: 700; letter-spacing: .14em; font-size: .8rem; margin: 2px 0 6px; }
+.sk-invoice-meta { font-size: .85rem; }
+.sk-invoice-title-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  margin: 14px 0 10px; font-size: .95rem;
+}
+.sk-invoice-title { font-size: 1.4rem; font-weight: 800; letter-spacing: .08em; color: #1d3f7a; }
+.sk-invoice-buyer { display: grid; gap: 6px; margin-bottom: 12px; font-size: .95rem; }
+.sk-invoice-buyer > div { border-bottom: 1px dotted #7d93b5; padding-bottom: 3px; }
+.sk-invoice-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.sk-invoice-table th, .sk-invoice-table td {
+  border: 1px solid #7d93b5; padding: 7px 8px; text-align: left; vertical-align: top;
+}
+.sk-invoice-table th { background: #e8eef7; font-size: .78rem; letter-spacing: .05em; }
+.sk-invoice-table .sk-inv-qty { width: 12%; text-align: center; }
+.sk-invoice-table .sk-inv-num { width: 22%; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sk-invoice-table tbody tr { height: 30px; }
+.sk-invoice-table tfoot td { font-weight: 800; background: #e8eef7; }
+.sk-inv-total-label { text-align: right !important; letter-spacing: .08em; }
+.sk-invoice-words { margin: 16px 0 8px; border-bottom: 1px dotted #7d93b5; padding-bottom: 4px; }
+.sk-invoice-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 44px; font-size: .85rem; }
+.sk-invoice-sign-line { border-bottom: 1px solid #12233f; height: 28px; margin-bottom: 6px; }
+@page invoice-a5 { size: A5; margin: 10mm; }
+.sk-invoice { page: invoice-a5; }
+@media print {
+  .sk-invoice { border: 0; border-radius: 0; margin: 0; padding: 0; }
+}
