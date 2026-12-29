@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.22 · 29 Dec 2026';
+const BUILD = 'v2.23 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -98,10 +98,27 @@ async function nextOrderStamp(customerId) {
 
 const looseNum = (s) => { const c = String(s ?? '').replace(/[,\s]/g, ''); return c === '' ? NaN : Number(c); };
 
-/** Cash/transfer split of a payment, for display. Legacy payments have no split. */
+/**
+ * The one cash/transfer split, used by Home, Entries, Reports, History,
+ * Owner and the edit forms so no surface can disagree. Payments saved
+ * before the split existed carry no cash/transfer amounts; the edit
+ * forms have always treated those as cash, so every total does too.
+ * A partial split stays partial: the remainder is unsplit, never invented.
+ */
+function paymentSplitParts(record) {
+  const amount = Number(record?.amount) || 0;
+  let cash = Number(record?.cashAmount) || 0, transfer = Number(record?.transferAmount) || 0;
+  if (!cash && !transfer && amount > 0) cash = amount;
+  return { amount, cash, transfer, unsplit: Math.max(0, amount - cash - transfer) };
+}
+/** The day an entry belongs to: its recorded date, else when it was saved. */
+function entryDay(e) {
+  return String(e?.date || (e?.createdAt ? String(e.createdAt).slice(0, 10) : '')).slice(0, 10);
+}
+/** Cash/transfer split of a payment, for display. */
 function paymentSplitText(record) {
   if (!record || record.kind !== 'payment') return null;
-  const cash = Number(record.cashAmount) || 0, transfer = Number(record.transferAmount) || 0;
+  const { cash, transfer } = paymentSplitParts(record);
   if (!cash && !transfer) return null;
   const parts = [];
   if (cash) parts.push('Cash ' + formatMoney(cash));
@@ -131,7 +148,7 @@ function salesIdentity({ entries = [], stock = [], from, to }) {
   let creditGross = 0, creditNet = 0, walkInNet = 0, creditDeliveryCharges = 0;
   for (const e of entries) {
     if (!isGoodsLine(e)) continue;
-    if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
+    if (!inRange(entryDay(e))) continue;
     const delivery = entryDelivery(e);
     deliveryCharges += delivery;
     if (e.kind === 'credit') creditDeliveryCharges += delivery;
@@ -222,13 +239,12 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
   const netCredit = identity.creditNet, deliveryCharges = identity.deliveryCharges;
   let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0, walkInPayments = 0;
   for (const e of entries) {
-    if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
+    if (!inRange(entryDay(e))) continue;
     if (e.kind === 'payment') {
-      const cash = Number(e.cashAmount) || 0, transfer = Number(e.transferAmount) || 0;
-      const amount = Number(e.amount) || 0;
+      const { amount, cash, transfer, unsplit } = paymentSplitParts(e);
       paymentsCash += cash; paymentsTransfer += transfer; paymentsTotal += amount;
+      paymentsUnsplit += unsplit;
       if (!e.customer) walkInPayments += amount;
-      if (cash + transfer < amount) paymentsUnsplit += amount - cash - transfer;
     }
   }
   let depositsTakenCash = 0, depositsTakenTransfer = 0, refundsCash = 0, refundsTransfer = 0;
@@ -281,6 +297,8 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     depositsTakenCash, depositsTakenTransfer, depositsTaken,
     refundsCash, refundsTransfer, refunds,
     expectedMoneyIn,
+    netCash: paymentsCash + depositsTakenCash - refundsCash - expensesCash,
+    netTransfer: paymentsTransfer + depositsTakenTransfer - refundsTransfer - expensesTransfer,
     receivablesChange: netCredit + identity.creditDeliveryCharges - (paymentsTotal - walkInPayments),
     bottlesOwed: held.bottlesOwed, cratesOwed: held.cratesOwed || 0,
     depositsHeld: held.depositsHeld, overdueBottles: held.overdue || 0,
@@ -732,15 +750,28 @@ async function renderHomeView() {
   const enrichedAll = [];
   for (const c of customers) enrichedAll.push(await db.Customer.withComputed(c));
   const { outstanding, owingCount, advanceTotal } = totalsFromEnriched(enrichedAll);
-  const todays = await db.Entry.list({ date: todayISO() });
-  const advanceToday = await advancesToday(todayISO());
-  let paidToday = 0, cashToday = 0, transferToday = 0;
-  for (const e of todays) {
-    if (e.kind === 'payment') { paidToday += Number(e.amount) || 0; cashToday += Number(e.cashAmount) || 0; transferToday += Number(e.transferAmount) || 0; }
-  }
+  const today = todayISO();
+  const allEntries = await db.Entry.list();
+  const todays = allEntries.filter((e) => entryDay(e) === today);
+  const advanceToday = await advancesToday(today);
+  // Paid / Cash / Transfer Today come from the same reconciliation
+  // identity as Reports and History, over today's entries only, so
+  // Cash Today is exactly the cash on today's payment entries
+  // (Paid Now, Record Payment and walk-in payments, legacy payments
+  // counted as cash). Bottle deposits, refunds and expenses are not
+  // entries, so they stay out of the headline and show as the
+  // register net underneath when they move cash or transfer today.
+  const money = computeReconciliation({
+    entries: allEntries,
+    deposits: await db.BottleDeposit.list(),
+    expenses: db.Expense ? await db.Expense.list() : [],
+    from: today, to: today });
+  const paidToday = money.paymentsTotal;
+  const cashToday = money.paymentsCash, transferToday = money.paymentsTransfer;
+  const registerSub = (net, headline) =>
+    net !== headline ? 'register net ' + formatMoney(net) : null;
   // Sales Today is net after discount, live from entries; the evening
   // stock count can only raise it (walk-in sales), never zero it.
-  const today = todayISO();
   const identity = salesIdentity({
     entries: todays, stock: await db.StockDay.list({ date: today }), from: today, to: today });
   const salesToday = identity.netSales, creditToday = identity.creditNet;
@@ -760,8 +791,8 @@ async function renderHomeView() {
     { label: 'Sales Today', value: moneyNode(salesToday) },
     { label: 'Credit Today', value: moneyNode(creditToday) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
-    { label: 'Cash Today', value: moneyNode(cashToday) },
-    { label: 'Transfer Today', value: moneyNode(transferToday) },
+    { label: 'Cash Today', value: moneyNode(cashToday), sub: registerSub(money.netCash, cashToday) },
+    { label: 'Transfer Today', value: moneyNode(transferToday), sub: registerSub(money.netTransfer, transferToday) },
     { label: 'Advances Today', value: moneyNode(advanceToday) },
   ];
   const pivots = [
@@ -1963,7 +1994,49 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, walkIn = 0, gross = 0, discount = 0, delivery = 0, payments = 0, cash = 0, transfer = 0; for (const r of rows) { if (isGoodsLine(r)) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else walkIn += Number(r.amount) || 0; gross += entryGross(r) - entryDelivery(r); discount += entryDiscount(r); delivery += entryDelivery(r); } else if (r.kind === 'payment') { payments += Number(r.amount) || 0; cash += Number(r.cashAmount) || 0; transfer += Number(r.transferAmount) || 0; } } const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id))); const groupCount = groupKeys.size; const count = String(groupCount); const out = [{ value: count, label: plural(groupCount, 'entry', 'entries'), valueFirst: true }]; if (discount > 0) out.push({ value: formatMoney(gross), label: 'gross', valueFirst: true }, { value: formatMoney(discount), label: 'discount', valueFirst: true }); if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true }); out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true }); if (walkIn > 0) out.push({ value: formatMoney(walkIn), label: 'walk-in sales', valueFirst: true }); out.push( { value: formatMoney(payments), label: 'payments', valueFirst: true }, { value: formatMoney(cash), label: 'cash', valueFirst: true }, { value: formatMoney(transfer), label: 'transfer', valueFirst: true }); return out; }
+function entriesSummary(rows, { total, filtered }) {
+  // Cash/transfer here cover every date shown in the list, which is
+  // all dates unless a customer filter is on. Cash Today on Home is
+  // today only, so when the list reaches beyond today the summary
+  // states both: cash today (the Home figure) and cash shown.
+  let credit = 0, walkIn = 0, gross = 0, discount = 0, delivery = 0;
+  let payments = 0, cash = 0, transfer = 0, cashToday = 0, transferToday = 0;
+  const today = todayISO();
+  let beyondToday = false;
+  for (const r of rows) {
+    if (entryDay(r) !== today) beyondToday = true;
+    if (isGoodsLine(r)) {
+      if (r.kind === 'credit') credit += Number(r.amount) || 0;
+      else walkIn += Number(r.amount) || 0;
+      gross += entryGross(r) - entryDelivery(r);
+      discount += entryDiscount(r);
+      delivery += entryDelivery(r);
+    } else if (r.kind === 'payment') {
+      const parts = paymentSplitParts(r);
+      payments += parts.amount; cash += parts.cash; transfer += parts.transfer;
+      if (entryDay(r) === today) { cashToday += parts.cash; transferToday += parts.transfer; }
+    }
+  }
+  const groupKeys = new Set(rows.map(r => r.orderId || ('entry-' + r.id)));
+  const groupCount = groupKeys.size;
+  const out = [{ value: String(groupCount), label: plural(groupCount, 'entry', 'entries'), valueFirst: true }];
+  if (discount > 0) out.push(
+    { value: formatMoney(gross), label: 'gross', valueFirst: true },
+    { value: formatMoney(discount), label: 'discount', valueFirst: true });
+  if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true });
+  out.push({ value: formatMoney(credit), label: discount > 0 ? 'net credit' : 'credit', valueFirst: true });
+  if (walkIn > 0) out.push({ value: formatMoney(walkIn), label: 'walk-in sales', valueFirst: true });
+  out.push({ value: formatMoney(payments), label: beyondToday ? 'payments shown' : 'payments', valueFirst: true });
+  if (beyondToday) out.push(
+    { value: formatMoney(cashToday), label: 'cash today', valueFirst: true },
+    { value: formatMoney(transferToday), label: 'transfer today', valueFirst: true },
+    { value: formatMoney(cash), label: 'cash shown', valueFirst: true },
+    { value: formatMoney(transfer), label: 'transfer shown', valueFirst: true });
+  else out.push(
+    { value: formatMoney(cash), label: 'cash', valueFirst: true },
+    { value: formatMoney(transfer), label: 'transfer', valueFirst: true });
+  return out;
+}
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -2680,8 +2753,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     if (editing && originalPayments.length) {
       let cash = 0, transfer = 0;
       for (const pay of originalPayments) {
-        const c = Number(pay.cashAmount) || 0, t = Number(pay.transferAmount) || 0;
-        if (c || t) { cash += c; transfer += t; } else cash += Number(pay.amount) || 0;
+        const parts = paymentSplitParts(pay);
+        cash += parts.cash; transfer += parts.transfer;
       }
       if (cash) paidCashInput.value = String(cash);
       if (transfer) paidTransferInput.value = String(transfer);
@@ -3133,9 +3206,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
   const originalPaid = (() => {
     let cash = 0, transfer = 0, total = 0;
     for (const pay of originalPayments) {
-      const c = Number(pay.cashAmount) || 0, t = Number(pay.transferAmount) || 0;
-      total += Number(pay.amount) || 0;
-      if (c || t) { cash += c; transfer += t; } else cash += Number(pay.amount) || 0;
+      const parts = paymentSplitParts(pay);
+      total += parts.amount; cash += parts.cash; transfer += parts.transfer;
     }
     return { cash, transfer, total };
   })();
