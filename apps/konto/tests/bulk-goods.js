@@ -63,11 +63,16 @@ await db.StockDay.add({ date: daysAgo(60), item: 'Rice', morningStock: 20, addit
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home');
 report('Add Entries subscript does not say credit', !view.textContent.includes('Goods out on credit') && view.textContent.includes('Goods out to a customer'));
-report('Goods pivot on home', !!view.querySelector('.sk-home-pivot[data-view-target="goods"]'));
+report('no Goods entry on home; goods live in Owner', !view.querySelector('.sk-home-pivot[data-view-target="goods"]'));
 
-// Paste 35 goods at once.
-click(view.querySelector('.sk-home-pivot[data-view-target="goods"]'));
-await until(() => btnByText('Add Good'), 'goods view');
+// Paste 35 goods at once, in Owner behind the PIN.
+click(view.querySelector('.sk-home-pivot[data-view-target="owner"]'));
+await until(() => btnByText('Set Owner PIN'), 'set pin first');
+let pinForm = document.querySelector('#view form.sk-form');
+type(labelInput(pinForm, 'Owner PIN'), '1234');
+type(labelInput(pinForm, 'Confirm PIN'), '1234');
+submitForm(pinForm);
+await until(() => btnByText('Add Good'), 'owner goods management');
 const lines = ['Rice, 5000', 'Beans, 4200'];
 for (let i = 3; i <= 35; i++) lines.push('Good ' + i + ', ' + (1000 + i));
 const area = view.querySelector('textarea');
@@ -76,8 +81,7 @@ click(btnByText('Add these goods'));
 await until(async () => (await db.Good.list()).length === 35, '35 goods pasted');
 report('35 goods pasted in one go', true);
 await until(() => view.textContent.includes('Selling price: ₦5,000'), 'goods listed');
-report('worker sees selling prices', view.textContent.includes('Rice') && view.textContent.includes('₦4,200'));
-report('worker goods view shows no cost or profit', !/cost|profit/i.test(view.textContent));
+report('owner sees selling prices', view.textContent.includes('Rice') && view.textContent.includes('₦4,200'));
 
 // Bulk stock table: all goods one screen, fill two rows, paste a third.
 click($$('button').find(b => /Home/.test(b.textContent)));
@@ -90,9 +94,10 @@ let form = document.querySelector('#view form.sk-form');
 let rows = $$('tbody tr', form);
 report('bulk table has every good on one screen', rows.length >= 35, rows.length + ' rows');
 const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('input').value === name);
-const inputs = (tr) => $$('input', tr); // item, morning, additions, evening, price
+const inputs = (tr) => $$('input', tr); // item, morning, brought in, evening (price is read-only from Goods)
 let rice = rowFor('Rice');
-report('price prefilled from goods list', inputs(rice)[4].value === '5000');
+report('selling price fetched read-only from goods list, no price column', rice.textContent.includes('₦5,000 each') && inputs(rice).length === 4 && !form.textContent.includes('Price'));
+report('additions labelled Brought in', form.textContent.includes('Brought in') && !form.textContent.includes('Additions'));
 report('morning carried from last evening count', inputs(rice)[1].value === '10', inputs(rice)[1].value);
 type(inputs(rice)[1], '50'); type(inputs(rice)[2], '10'); type(inputs(rice)[3], '48');
 report('sold/sales auto in table', rice.textContent.includes('12') && rice.textContent.includes('₦60,000'), rice.textContent);
@@ -128,12 +133,12 @@ await sleep(100);
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home 3');
 click(view.querySelector('.sk-home-pivot[data-view-target="owner"]'));
-await until(() => btnByText('Set Owner PIN'), 'set pin');
+await until(() => btnByText('Unlock Owner Section'), 'unlock pin');
 form = document.querySelector('#view form.sk-form');
 type(labelInput(form, 'Owner PIN'), '1234');
-type(labelInput(form, 'Confirm PIN'), '1234');
 submitForm(form);
 await until(() => view.textContent.includes('Profit Audit'), 'owner unlocked');
+report('global low-stock level settable in Owner', view.textContent.includes('Low-stock warning') && view.textContent.includes('Warn me at or below'));
 report('range buttons present', ['Today', 'Week', 'Month', 'Custom', 'All'].every(t => btnByText(t)));
 report('goods with no cost flagged, profit not counted', view.textContent.includes('no cost price set yet'));
 click(btnByText('Today'));

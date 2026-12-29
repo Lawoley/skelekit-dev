@@ -142,7 +142,7 @@ await until(() => document.querySelector('#view form.sk-form'), 'stock form');
 form = document.querySelector('#view form.sk-form');
 type(labelInput(form,'Item'), 'Rice');
 type(labelInput(form,'Morning Stock'), '50');
-type(labelInput(form,'Additions'), '10');
+type(labelInput(form,'Brought in (new stock today)'), '10');
 type(labelInput(form,'Evening Stock'), '48');
 report('sold is calculated, not typed', !labelInput(form,'Sold') && form.textContent.includes('Sold: 12'), form.textContent.replace(/\s+/g,' '));
 type(labelInput(form,'Unit Price'), '5000');
@@ -163,7 +163,8 @@ click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 await until(() => view.textContent.includes('Beans'), 'beans listed');
 report('sold mismatch flagged', view.textContent.includes('Sold check'));
 report('sales mismatch flagged', view.textContent.includes('Sales check'));
-report('who-owes total on stock page', view.textContent.includes('Who owes me'));
+report('available stock list on stock page', view.textContent.includes('Available stock'));
+report('low/out stat on stock page', view.textContent.includes('Low / out'));
 
 // Backup carries StockDay (generic entity backup).
 const { createBackup } = await import('../../../kit/backup.js');

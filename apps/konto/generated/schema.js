@@ -142,6 +142,7 @@ export const schema = {
         { "name": "name", "type": "text", "required": true },
         { "name": "costPrice", "type": "money", "required": true, "min": 0 },
         { "name": "sellingPrice", "type": "money", "required": true, "min": 0 },
+        { "name": "lowStockAt", "type": "number", "min": 0 },
         { "name": "notes", "type": "text", "showOptional": true }
       ]
     }

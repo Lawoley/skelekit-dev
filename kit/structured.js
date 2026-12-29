@@ -14,7 +14,7 @@ function span(cls, text) {
  */
 export function statStrip(items, extraClass = '') {
   const strip = document.createElement('div');
-  strip.className = ('sk-stats ' + extraClass).trim();
+  strip.className = ('sk-stats sk-stats--n' + items.length + ' ' + extraClass).trim();
   items.forEach((it, i) => {
     const cell = document.createElement('div');
     cell.className = 'sk-stat';

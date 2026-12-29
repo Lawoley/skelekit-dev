@@ -163,7 +163,7 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Goods', 'Stock Book', 'Owner']),
+    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Owner']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));
@@ -325,7 +325,7 @@ report('the statement total renders the ₦ in its own span too',
       /addEventListener\('scroll', queue, \{ passive: true \}\)/.test(slimSrc2) && /setProperty\('--collapse'/.test(slimSrc2) && !/IntersectionObserver/.test(slimSrc2));
     report('the slim row crossfades inside the header and the header keeps the curved edge throughout',
       /\.app-slimbar \{[^}]*opacity: clamp/.test(css)
-      && /\.app-header \{[^}]*border-radius: 0 0 24px 24px;/.test(css));
+      && /\.app-header \{[^}]*border-radius: 0 0 20px 20px;/.test(css));
   }
   report('the slim bar gives the name its share on a narrow phone: tighter side padding at 400px and under (only the sides, so the rows keep their height), the one gap unchanged at every width, figures untouched at 400px',
     /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding-left: 12px; padding-right: 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)(?<!column-)(?<!row-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*padding: 0/.test(css));
