@@ -136,8 +136,8 @@ await sleep(150);
 for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home again');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => btnByText("Add Today's Stock"), 'stock view');
-click(btnByText("Add Today's Stock"));
+await until(() => btnByText("Add One Item"), 'stock view');
+click(btnByText("Add One Item"));
 await until(() => document.querySelector('#view form.sk-form'), 'stock form');
 form = document.querySelector('#view form.sk-form');
 type(labelInput(form,'Item'), 'Rice');
