@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.15 · 29 Dec 2026';
+const BUILD = 'v2.16 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -334,6 +334,35 @@ function figureGroup(title, rows) {
   group.appendChild(el('div', 'sk-figure-group__title', title));
   for (const row of rows) if (row) group.appendChild(row);
   return group;
+}
+/** One time-range control everywhere (Owner, Reports, History): equal
+ * segments in one track, current raised, wrapping to a second row when
+ * there are too many to sit comfortably. No dropdowns, no half-width
+ * period buttons. */
+function makeRangeControl(options, current, onPick, ariaLabel) {
+  const row = el('div', 'sk-segmented sk-range-control');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', ariaLabel);
+  row.style.setProperty('--range-cols', String(Math.min(options.length, 4)));
+  const paint = (key) => {
+    row.innerHTML = '';
+    for (const o of options) {
+      const b = el('button', 'sk-segmented__option' + (o.key === key ? ' sk-segmented__option--current' : ''), o.short || o.label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', o.key === key ? 'true' : 'false');
+      b.addEventListener('click', () => { paint(o.key); onPick(o.key); });
+      row.appendChild(b);
+    }
+  };
+  paint(current);
+  row.setCurrent = paint;
+  return row;
+}
+/** Range + date + print grouped in one card, same order on every page. */
+function controlsCard(...children) {
+  const card = el('section', 'sk-controls-card sk-no-print');
+  for (const c of children) if (c) card.appendChild(c);
+  return card;
 }
 /** Reconciliation as grouped figure cards, not a wall of text. Same figures
  *  as reconciliationLines (print), one identity everywhere. */
@@ -1581,18 +1610,21 @@ function entryGroupContent(records, helpers, customerName) {
   const grossTotal = orderGross(credits) - deliveryTotal;
   const discountTotal = orderDiscount(credits);
 
+  const totals = el('div', 'sk-order-totals');
   if (discountTotal > 0) {
-    wrapper.appendChild(el('div', 'sk-order-total', `Gross: ${formatMoney(grossTotal)}`));
-    wrapper.appendChild(el('div', 'sk-order-total', `Discount: −${formatMoney(discountTotal)}`));
-    wrapper.appendChild(el('div', 'sk-order-total', `Net total: ${formatMoney(goodsTotal)}`));
+    totals.append(
+      figureRow('Gross', formatMoney(grossTotal)),
+      figureRow('Discount', '−' + formatMoney(discountTotal)),
+      figureRow('Net total', formatMoney(goodsTotal), 'total'));
   } else {
-    const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
-    wrapper.appendChild(total);
+    totals.appendChild(figureRow('Total for goods', formatMoney(goodsTotal), 'total'));
   }
   if (deliveryTotal > 0) {
-    wrapper.appendChild(el('div', 'sk-order-total', `Delivery charge: ${formatMoney(deliveryTotal)}`));
-    wrapper.appendChild(el('div', 'sk-order-total', `Order total: ${formatMoney(goodsTotal + deliveryTotal)}`));
+    totals.append(
+      figureRow('Delivery charge', formatMoney(deliveryTotal)),
+      figureRow('Order total', formatMoney(goodsTotal + deliveryTotal), 'total'));
   }
+  wrapper.appendChild(totals);
 
   for (const pay of payments) {
     const paidLine = el('div', 'sk-order-paid');
@@ -2928,11 +2960,12 @@ async function renderStockView(params = {}) {
   // and deposits taken, less refunds. Payments for old debts are money in,
   // never counted as today's sales.
   const deposits = await db.BottleDeposit.list();
+  const expenseRecords = db.Expense ? await db.Expense.list() : [];
   let lastDate = null;
   for (const r of records) {
     if (r.date !== lastDate) {
       lastDate = r.date;
-      const rec = computeReconciliation({ entries, stock: records, deposits, from: r.date, to: r.date });
+      const rec = computeReconciliation({ entries, stock: records, deposits, expenses: expenseRecords, from: r.date, to: r.date });
       const head = el('h2', null, formatDateDisplay(r.date) + ' — Gross sales ' + formatMoney(rec.grossSales));
       viewEl.appendChild(head);
       viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + formatDateDisplay(r.date)));
@@ -2940,17 +2973,18 @@ async function renderStockView(params = {}) {
     const checks = stockChecks(r);
     const card = el('section', 'sk-detail-notes');
     card.appendChild(el('div', 'sk-detail-notes__label', r.item));
-    const lines = [
-      'Morning stock: ' + r.morningStock + (Number(r.additions) ? ' + brought in ' + r.additions : ''),
-      'Evening stock: ' + (r.eveningStock == null ? 'not counted yet' : r.eveningStock),
-      'Sold: ' + (checks.expectedSold != null ? checks.expectedSold : (r.sold == null ? '—' : r.sold)) + ' (morning + brought in − evening)',
-      'Sales: ' + (checks.expectedSales != null ? formatMoney(checks.expectedSales) : (r.salesAmount == null ? '—' : formatMoney(r.salesAmount))) + ' (sold × price)',
-    ];
-    if (checks.soldDiff) lines.push('⚠ Sold check: ' + (checks.soldDiff > 0 ? checks.soldDiff + ' more sold than stock movement' : (-checks.soldDiff) + ' less sold than stock movement'));
-    if (checks.salesDiff) lines.push('⚠ Sales check: ' + formatMoney(Math.abs(checks.salesDiff)) + (checks.salesDiff > 0 ? ' more than sold × price' : ' less than sold × price'));
-    if (checks.ok && r.eveningStock != null) lines.push('Checks balanced ✓');
-    if (r.notes) lines.push('Notes: ' + r.notes);
-    for (const line of lines) card.appendChild(el('div', null, line));
+    card.append(
+      figureRow('Morning stock', String(r.morningStock)),
+      ...(Number(r.additions) ? [figureRow('Brought in', String(r.additions))] : []),
+      figureRow('Evening stock', r.eveningStock == null ? '—' : String(r.eveningStock)),
+      figureRow('Sold', String(checks.expectedSold != null ? checks.expectedSold : (r.sold == null ? '—' : r.sold))),
+      figureRow('Sales', checks.expectedSales != null ? formatMoney(checks.expectedSales)
+        : (r.salesAmount == null ? '—' : formatMoney(r.salesAmount)), 'total'));
+    card.appendChild(el('div', 'sk-figure-note', 'Sold is morning + brought in − evening. Sales is sold × price.'));
+    if (checks.soldDiff) card.appendChild(figureRow('⚠ Sold check: ' + (checks.soldDiff > 0 ? checks.soldDiff + ' more sold than stock movement' : (-checks.soldDiff) + ' less sold than stock movement'), null, 'warn'));
+    if (checks.salesDiff) card.appendChild(figureRow('⚠ Sales check: ' + formatMoney(Math.abs(checks.salesDiff)) + (checks.salesDiff > 0 ? ' more than sold × price' : ' less than sold × price'), null, 'warn'));
+    if (checks.ok && r.eveningStock != null) card.appendChild(el('div', 'sk-figure-note', 'Checks balanced ✓'));
+    if (r.notes) card.appendChild(el('div', 'sk-figure-note', 'Notes: ' + r.notes));
     const actions = el('div', 'sk-btn-row');
     const editBtn = el('button', 'btn', 'Edit');
     editBtn.addEventListener('click', () => openForm(r));
@@ -3497,19 +3531,15 @@ async function renderOwnerView() {
   }
 
   viewEl.appendChild(el('h2', null, 'Profit Audit — ' + range.label));
-  const rangeRow = el('div', 'sk-segmented');
-  rangeRow.setAttribute('role', 'group');
-  rangeRow.setAttribute('aria-label', 'Profit audit range');
-  for (const [preset, label] of [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom'], ['all', 'All']]) {
-    const b = el('button', 'sk-segmented__option' + (ownerRange.preset === preset ? ' sk-segmented__option--current' : ''), label);
-    b.type = 'button';
-    b.setAttribute('aria-pressed', ownerRange.preset === preset ? 'true' : 'false');
-    b.addEventListener('click', () => { ownerRange.preset = preset; navigate('owner'); });
-    rangeRow.appendChild(b);
-  }
-  viewEl.appendChild(rangeRow);
+  const rangeRow = makeRangeControl(
+    [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom'], ['all', 'All']]
+      .map(([key, label]) => ({ key, label })),
+    ownerRange.preset,
+    (key) => { ownerRange.preset = key; navigate('owner'); },
+    'Profit audit range');
+  let customRow = null;
   if (ownerRange.preset === 'custom') {
-    const customRow = el('div', 'sk-btn-row');
+    customRow = el('div', 'sk-btn-row');
     const mkDate = (labelText, value) => {
       const input = document.createElement('input');
       input.type = 'date'; input.className = 'sk-input'; input.value = value;
@@ -3531,8 +3561,8 @@ async function renderOwnerView() {
       navigate('owner');
     });
     customRow.appendChild(applyBtn);
-    viewEl.appendChild(customRow);
   }
+  viewEl.appendChild(controlsCard(rangeRow, ownerRange.preset === 'custom' ? customRow : null));
   // Discounts recorded on credit orders in the range reconcile here:
   // stock sales are at selling price (gross), so net sales and profit
   // come after discounts given.
@@ -3547,17 +3577,27 @@ async function renderOwnerView() {
     .filter(inRange)
     .reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
   const profitAfterExpenses = profitAfterDiscount + deliveryCharges - ownerExpenses;
-  viewEl.appendChild(statStrip([
-    { label: 'Gross sales', value: formatMoney(totalSales), valueFirst: true },
-    { label: 'Discounts given', value: formatMoney(discountsGiven), valueFirst: true },
-    { label: 'Net sales', value: formatMoney(netSales), valueFirst: true },
-    { label: 'Cost of goods sold', value: formatMoney(totalCost), valueFirst: true },
-    { label: 'Profit after discounts', value: formatMoney(profitAfterDiscount), valueFirst: true },
-    { label: 'Delivery charges', value: formatMoney(deliveryCharges), valueFirst: true },
-    { label: 'Expenses', value: formatMoney(ownerExpenses), valueFirst: true },
-    { label: 'Profit after expenses', value: formatMoney(profitAfterExpenses), valueFirst: true, cls: 'sk-stat--hero' },
-    { label: 'Units sold', value: String(totalSold), valueFirst: true },
-  ]));
+  {
+    const profitCard = el('section', 'sk-detail-notes');
+    profitCard.appendChild(el('div', 'sk-detail-title', 'Profit — ' + range.label));
+    profitCard.append(
+      figureGroup('Sales', [
+        figureRow('Gross sales', formatMoney(totalSales)),
+        figureRow('Discounts given', '−' + formatMoney(discountsGiven)),
+        figureRow('Net sales', formatMoney(netSales), 'total'),
+        figureRow('Units sold', String(totalSold)),
+      ]),
+      figureGroup('Costs', [
+        figureRow('Cost of goods sold', formatMoney(totalCost)),
+        figureRow('Expenses', '−' + formatMoney(ownerExpenses)),
+      ]),
+      figureGroup('Profit', [
+        figureRow('Profit after discounts', formatMoney(profitAfterDiscount)),
+        figureRow('Delivery charges', formatMoney(deliveryCharges)),
+        figureRow('Profit after expenses', formatMoney(profitAfterExpenses), 'hero'),
+      ]));
+    viewEl.appendChild(profitCard);
+  }
   if (discountedEntries.length) {
     const nameById = new Map(ownerCustomers.map(c => [c.id, personName(c)]));
     const byOrder = new Map();
@@ -4375,11 +4415,15 @@ async function renderOwingView() {
 
   // Headline figures stay above the switch whichever section is showing; both are
   // sums over the full lists, never over a search's matches.
-  const owingTotal = el('div', 'sk-section-total sk-muted-line');
-  const advanceTotal = el('div', 'sk-section-total sk-muted-line');
   const totalsBox = el('div', 'sk-section-totals');
-  totalsBox.append(owingTotal, advanceTotal);
   viewEl.appendChild(totalsBox);
+  const paintTotals = () => {
+    totalsBox.innerHTML = '';
+    totalsBox.appendChild(statStrip([
+      { label: 'Total owed', value: formatMoney((data.rows || []).reduce((sum, r) => sum + (Number(r.balance) || 0), 0)) },
+      { label: 'Total in advance', value: formatMoney(aheadRows.reduce((sum, r) => sum - (Number(r.balance) || 0), 0)) },
+    ]));
+  };
 
   // --- Section 1 of 2: Who Owes Me — the debts, in red ---
   const owingPane = el('div', 'sk-owing-pane');
@@ -4405,7 +4449,7 @@ async function renderOwingView() {
 
   function paintAdvance() {
     // The total is the sum over every advance, not just the search's matches.
-    advanceTotal.textContent = ''; advanceTotal.appendChild(statStrip([{ label: 'Total in advance', value: formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0)) }]));
+    paintTotals();
     const hasAdvance = aheadRows.length > 0;
     advanceTools.style.display = hasAdvance ? '' : 'none';
     advanceEmpty.style.display = hasAdvance ? 'none' : '';
@@ -4484,7 +4528,7 @@ async function renderOwingView() {
     const hasOwing = allRows.length > 0;
     owingTools.style.display = hasOwing ? '' : 'none';
     owingEmpty.style.display = hasOwing ? 'none' : '';
-    owingTotal.textContent = ''; owingTotal.appendChild(statStrip([{ label: 'Total owed', value: formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0)) }]));
+    paintTotals();
     if (hasOwing) {
       const filtered = owingQuery ? allRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : allRows;
       paintCards(orderOwing(filtered));
@@ -4668,37 +4712,8 @@ async function renderHistoryView() {
   dateRow.appendChild(dateInput);
   // One control showing the current period; the options open on tap (the Reports period menu's family).
   const HISTORY_PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'custom', label: 'Custom' }];
-  const periodList = el('div', 'sk-sort-control sk-no-print');
-  const periodBtn = el('button', 'sk-sort-button');
-  periodBtn.type = 'button';
-  periodBtn.setAttribute('aria-label', 'Period');
-  const periodMenu = el('div', 'sk-sort-menu');
-  periodMenu.style.display = 'none';
-  let menuOpen = false;
-  const closeOnOutside = () => setMenu(false);
-  function setMenu(open) {
-    menuOpen = open;
-    periodMenu.style.display = open ? 'block' : 'none';
-    document.removeEventListener('click', closeOnOutside);
-    if (open) document.addEventListener('click', closeOnOutside);
-  }
-  periodList.setCurrent = (key) => {
-    const active = HISTORY_PERIODS.find((x) => x.key === key);
-    periodBtn.textContent = `Period: ${active.label} ▾`;
-    periodMenu.innerHTML = '';
-    for (const x of HISTORY_PERIODS) {
-      const opt = el('button', 'sk-sort-option', x.key === key ? `✓ ${x.label}` : x.label);
-      opt.type = 'button';
-      if (x.key === key) opt.classList.add('sk-sort-option--active');
-      opt.addEventListener('click', () => { period = x.key; setMenu(false); paint(); });
-      periodMenu.appendChild(opt);
-    }
-  };
-  periodBtn.addEventListener('click', () => setMenu(!menuOpen));
-  periodList.addEventListener('click', (e) => e.stopPropagation());
-  periodList.append(periodBtn, periodMenu);
-  periodList.setCurrent(period);
-  const btnRow = periodList;
+  const periodList = makeRangeControl(HISTORY_PERIODS, period,
+    (key) => { period = key; paint(); }, 'Period');
   const customRow = el('div', 'sk-btn-row sk-no-print');
   customRow.style.display = 'none';
   const mkHistDate = (labelText) => {
@@ -4723,7 +4738,7 @@ async function renderHistoryView() {
   const historyCap = createListCap({ footer: listFooter, repaint: () => paintRows() });
   const printBtn = el('button', 'btn', 'Print History');
   printBtn.type = 'button';
-  viewEl.append(headRow(dateRow, btnRow, printBtn), customRow, totalsLine, reconHolder, listEl, listFooter);
+  viewEl.append(controlsCard(periodList, dateRow, customRow, printBtn), totalsLine, reconHolder, listEl, listFooter);
 
   let current = null; // the last painted { title, rows, credit, paid }
   let prepareHistoryPrint = async () => {};
@@ -4745,7 +4760,8 @@ async function renderHistoryView() {
     historyCap.reset();
     await prepareHistoryPrint();
     totalsLine.textContent = '';
-    const histStats = [{ label: 'Period', value: title }];
+    totalsLine.appendChild(el('h2', 'sk-period-title', title));
+    const histStats = [];
     if (discount > 0) histStats.push({ label: 'Gross credit', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
     histStats.push({ label: discount > 0 ? 'Net credit given' : 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
     if (delivery > 0) histStats.push({ label: 'Delivery charges', value: formatMoney(delivery) });
@@ -4819,7 +4835,7 @@ const REPORT_PERIODS = [
   { key: 'week', label: 'Weekly' },
   { key: 'month', label: 'Monthly' },
   { key: 'quarter', label: 'Quarterly' },
-  { key: 'ytd', label: 'Year to Date' },
+  { key: 'ytd', label: 'Year to Date', short: 'YTD' },
   { key: 'year', label: 'Yearly' },
   { key: 'custom', label: 'Custom' },
 ];
@@ -4905,37 +4921,8 @@ async function renderReportsView() {
   dateInput.value = todayISO();
   dateInput.setAttribute('aria-label', 'Date');
 
-  const periodWrap = el('div', 'sk-sort-control sk-no-print');
-  const periodBtn = el('button', 'sk-sort-button');
-  periodBtn.type = 'button';
-  periodBtn.setAttribute('aria-label', 'Period');
-  const periodMenu = el('div', 'sk-sort-menu');
-  periodMenu.style.display = 'none';
-  let menuOpen = false;
-  const closeOnOutside = () => setMenu(false);
-  function setMenu(open) {
-    menuOpen = open;
-    periodMenu.style.display = open ? 'block' : 'none';
-    document.removeEventListener('click', closeOnOutside);
-    if (open) document.addEventListener('click', closeOnOutside);
-  }
-  function renderPeriodControl() {
-    const active = REPORT_PERIODS.find((p) => p.key === period);
-    periodBtn.textContent = `Period: ${active.label} ▾`;
-    periodMenu.innerHTML = '';
-    for (const p of REPORT_PERIODS) {
-      const opt = el('button', 'sk-sort-option', p.key === period ? `✓ ${p.label}` : p.label);
-      opt.type = 'button';
-      if (p.key === period) opt.classList.add('sk-sort-option--active');
-      opt.addEventListener('click', () => { period = p.key; setMenu(false); renderPeriodControl(); paintSummary(); });
-      periodMenu.appendChild(opt);
-    }
-  }
-  periodBtn.addEventListener('click', () => setMenu(!menuOpen));
-  periodWrap.addEventListener('click', (e) => e.stopPropagation());
-  periodWrap.append(periodBtn, periodMenu);
-  renderPeriodControl();
-
+  const periodWrap = makeRangeControl(REPORT_PERIODS, period,
+    (key) => { period = key; paintSummary(); }, 'Period');
   const dateRow = el('div', 'sk-no-print sk-date-row');
   dateRow.appendChild(dateInput);
   const customRow = el('div', 'sk-btn-row sk-no-print');
@@ -5009,14 +4996,60 @@ async function renderReportsView() {
     ], { numeric: [1] });
     tbl.classList.add('sk-report-summary-table');
     summaryHolder.innerHTML = '';
-    summaryHolder.appendChild(buildPrintDoc(profile, 'Konto', label + ' Summary', [
+    const card = el('section', 'sk-detail-notes sk-report-card');
+    card.appendChild(el('div', 'sk-detail-title', label + ' Summary — ' + periodText));
+    card.append(
+      figureGroup('Sales', [
+        figureRow('Gross sales', formatMoney(r.grossSales)),
+        figureRow('Discounts given', '−' + formatMoney(r.discount)),
+        figureRow('Net sales', formatMoney(r.netSales), 'total'),
+        figureRow('Gross credit given', formatMoney(r.grossCredit)),
+        figureRow('Net credit given', formatMoney(r.netCredit)),
+        figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0)),
+        figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)),
+        r.countedShortfall > 0
+          ? figureRow('⚠ Counted stock below recorded entry sales by ' + formatMoney(r.countedShortfall), null, 'warn') : null,
+      ]),
+      figureGroup('Money in', [
+        figureRow('Payments received — cash', formatMoney(r.paymentsCash)),
+        figureRow('Payments received — transfer', formatMoney(r.paymentsTransfer)),
+        r.paymentsUnsplit > 0 ? figureRow('Payments received — unsplit', formatMoney(r.paymentsUnsplit)) : null,
+        figureRow('Payments received', formatMoney(s.paid), 'total'),
+        figureRow('Bottle deposits taken — cash', formatMoney(r.depositsTakenCash)),
+        figureRow('Bottle deposits taken — transfer', formatMoney(r.depositsTakenTransfer)),
+        figureRow('Bottle refunds paid — cash', '−' + formatMoney(r.refundsCash)),
+        figureRow('Bottle refunds paid — transfer', '−' + formatMoney(r.refundsTransfer)),
+        figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero'),
+      ]),
+      figureGroup('Expenses', [
+        ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount)))),
+        figureRow('Paid out — cash', '−' + formatMoney(r.expensesCash || 0)),
+        figureRow('Paid out — transfer', '−' + formatMoney(r.expensesTransfer || 0)),
+        (r.expensesUnsplit || 0) > 0 ? figureRow('Paid out — unsplit', '−' + formatMoney(r.expensesUnsplit)) : null,
+        figureRow('Expenses paid out', '−' + formatMoney(r.expensesTotal || 0), 'total'),
+      ]),
+      figureGroup('Outstanding and bottles', [
+        figureRow('Change in total outstanding', signedMoney(s.change)),
+        figureRow('Advances given', formatMoney(s.advances)),
+        figureRow('Total outstanding at period end', formatMoney(s.outAfter), 'total'),
+        figureRow('Bottles owed at period end', String(s.bottles.bottlesOwed)
+          + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')),
+        figureRow('Crates owed at period end', String(s.bottles.cratesOwed || 0)
+          + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')),
+        figureRow('Deposits held at period end (not income)', formatMoney(s.bottles.depositsHeld), 'total'),
+        r.stockChecksFlagged ? figureRow('⚠ Stock checks flagged: ' + r.stockChecksFlagged, null, 'warn') : null,
+      ]));
+    summaryHolder.appendChild(card);
+    const printDoc = buildPrintDoc(profile, 'Konto', label + ' Summary', [
       ['Period', periodText],
       ['Entries', String(s.rows.length)],
       ['Date', formatDateDisplay(todayISO())],
     ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)],
         ['Bottles owed', String(s.bottles.bottlesOwed)],
         ['Crates owed', String(s.bottles.cratesOwed || 0)],
-        ['Deposits held', formatMoney(s.bottles.depositsHeld)]])]));
+        ['Deposits held', formatMoney(s.bottles.depositsHeld)]])]);
+    printDoc.classList.add('sk-print-only');
+    summaryHolder.appendChild(printDoc);
   }
   dateInput.addEventListener('change', paintSummary);
   summaryPrintBtn.addEventListener('click', () => {
@@ -5065,9 +5098,7 @@ async function renderReportsView() {
   pickerRow.append(picker);
 
   statementSection.append(statementHead, pickerRow, holder);
-  const reportControls = headRow(periodWrap, dateRow, summaryPrintBtn);
-  reportControls.classList.add('sk-no-print');
-  viewEl.append(reportControls, customRow, summarySection, statementSection);
+  viewEl.append(controlsCard(periodWrap, dateRow, customRow, summaryPrintBtn), summarySection, statementSection);
   await paintSummary();
 }
 
