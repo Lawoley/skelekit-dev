@@ -60,7 +60,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.14 · 29 Dec 2026';
+const BUILD = 'v2.15 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -108,6 +108,67 @@ function paymentSplitText(record) {
   return parts.join(' · ');
 }
 
+/** The one sales identity, used on Home, Stock Book, Reports, History and
+ * Owner so no surface can disagree:
+ *   recorded sales = goods on today's entries (credit lines, delivery
+ *     excluded), net of discount per unit. Live the moment an entry saves,
+ *     paid or credit — Paid Now never reduces it.
+ *   counted sales = evening stock movement x selling price, less the same
+ *     discounts. Only exists once an evening count is entered, and it is
+ *     the only place walk-in sales with no entry show up.
+ *   sales (net) = the greater of the two. The counted figure can only
+ *     raise the recorded floor, never erase sales already recorded, and
+ *     the two are never added together (that would double-count entries).
+ *   gross sales = net sales + discounts given, so gross / discount / net
+ *     always reconcile on every surface that shows them.
+ *   immediate sales = net sales - recorded sales (walk-ins, not on credit).
+ * A counted figure below recorded sales is a variance (evening count,
+ * prices or entries need checking), stated openly, never hidden. */
+function salesIdentity({ entries = [], stock = [], from, to }) {
+  const inRange = (d) => { const x = String(d || '').slice(0, 10); return x && x >= from && x <= to; };
+  let recordedGross = 0, discount = 0, recordedNet = 0, recordedUnits = 0, deliveryCharges = 0;
+  for (const e of entries) {
+    if (e.kind !== 'credit') continue;
+    if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
+    const delivery = entryDelivery(e);
+    deliveryCharges += delivery;
+    if (delivery > 0) continue;
+    recordedGross += entryGross(e);
+    discount += entryDiscount(e);
+    recordedNet += Number(e.amount) || 0;
+    const qty = Number(e.quantity);
+    recordedUnits += Number.isFinite(qty) && qty > 0 ? qty : 1;
+  }
+  let countedGross = 0, countedUnits = 0, hasCounted = false, stockChecksFlagged = 0;
+  for (const r of stock) {
+    if (!inRange(r.date)) continue;
+    const checks = stockChecks(r);
+    if (!checks.ok) stockChecksFlagged++;
+    // Counted sales exist only once an evening count (or a sold figure)
+    // exists. A morning-only row, even a legacy one storing sales 0, is
+    // not a count and must not trigger a mismatch warning.
+    if (r.eveningStock == null && r.sold == null) continue;
+    const gross = checks.expectedSales ?? (r.salesAmount == null ? null : Number(r.salesAmount));
+    if (gross == null || !Number.isFinite(gross)) continue;
+    hasCounted = true;
+    countedGross += gross;
+    countedUnits += checks.expectedSold ?? Number(r.sold) ?? 0;
+  }
+  const countedNet = hasCounted ? countedGross - discount : null;
+  const netSales = Math.max(0, recordedNet, countedNet ?? 0);
+  return {
+    recordedGross, discount, recordedNet, recordedUnits, deliveryCharges,
+    countedGross: hasCounted ? countedGross : null, countedNet, countedUnits, hasCounted,
+    grossSales: netSales + discount, netSales,
+    immediateSales: netSales - recordedNet,
+    unitsSold: Math.max(recordedUnits, countedUnits),
+    // Gross-basis shortfall: discount belongs to the entries, so a counted
+    // gross of 0 against recorded gross G is a G mismatch, never G+discount.
+    countedShortfall: hasCounted && recordedGross > countedGross ? recordedGross - countedGross : 0,
+    stockChecksFlagged,
+  };
+}
+
 /**
  * Stock checks, computed at read time, never stored. Expected sold is
  * morning minus evening; expected sales is sold x unit price. A difference
@@ -129,9 +190,9 @@ function stockChecks(r) {
 
 /** Proper reconciliation for a period, one identity used on Stock, History,
  * Reports and Owner so the pages cannot disagree:
- *   gross stock sales (sold x selling price)
+ *   gross sales (recorded entries live; evening stock count can raise it)
  *   - discounts given on credit orders
- *   = net stock sales
+ *   = net sales
  *   = net credit given + immediate (cash/transfer) sales not on credit
  * Money that should have come in over the period:
  *   immediate sales + payments received (cash/transfer, incl. old debts
@@ -146,25 +207,13 @@ function stockChecks(r) {
  * credit given exceeds net stock sales and is flagged, never hidden. */
 function computeReconciliation({ entries = [], stock = [], deposits = [], expenses = [], from, to }) {
   const inRange = (d) => { const s = String(d || '').slice(0, 10); return s && s >= from && s <= to; };
-  let grossStockSales = 0, unitsSold = 0, stockChecksFlagged = 0;
-  for (const r of stock) {
-    if (!inRange(r.date)) continue;
-    const checks = stockChecks(r);
-    grossStockSales += checks.expectedSales ?? Number(r.salesAmount) ?? 0;
-    unitsSold += checks.expectedSold ?? Number(r.sold) ?? 0;
-    if (!checks.ok) stockChecksFlagged++;
-  }
-  let grossCredit = 0, discount = 0, netCredit = 0, deliveryCharges = 0;
+  const identity = salesIdentity({ entries, stock, from, to });
+  const grossCredit = identity.recordedGross, discount = identity.discount;
+  const netCredit = identity.recordedNet, deliveryCharges = identity.deliveryCharges;
   let paymentsCash = 0, paymentsTransfer = 0, paymentsTotal = 0, paymentsUnsplit = 0;
   for (const e of entries) {
     if (!inRange(e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : ''))) continue;
-    if (e.kind === 'credit') {
-      const delivery = entryDelivery(e);
-      deliveryCharges += delivery;
-      grossCredit += entryGross(e) - delivery;
-      discount += entryDiscount(e);
-      netCredit += (Number(e.amount) || 0) - delivery;
-    } else if (e.kind === 'payment') {
+    if (e.kind === 'payment') {
       const cash = Number(e.cashAmount) || 0, transfer = Number(e.transferAmount) || 0;
       const amount = Number(e.amount) || 0;
       paymentsCash += cash; paymentsTransfer += transfer; paymentsTotal += amount;
@@ -205,13 +254,16 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
   const expensesByCategory = [...expenseByCategory.entries()]
     .map(([category, amount]) => ({ category, amount }))
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
-  const netStockSales = grossStockSales - discount;
-  const immediateSales = netStockSales - netCredit;
+  const netSales = identity.netSales;
+  const immediateSales = identity.immediateSales;
   const expectedMoneyIn = immediateSales + paymentsTotal + depositsTaken - refunds - expensesTotal;
   const held = bottleTotalsAsOf(deposits, to);
   return {
-    from, to, grossStockSales, unitsSold, stockChecksFlagged,
-    grossCredit, discount, netCredit, deliveryCharges, netStockSales, immediateSales,
+    from, to, grossSales: identity.grossSales, netSales,
+    recordedNet: identity.recordedNet, countedNet: identity.countedNet,
+    countedShortfall: identity.countedShortfall, hasCounted: identity.hasCounted,
+    unitsSold: identity.unitsSold, stockChecksFlagged: identity.stockChecksFlagged,
+    grossCredit, discount, netCredit, deliveryCharges, immediateSales,
     expensesCash, expensesTransfer, expensesTotal, expensesUnsplit, expensesByCategory,
     paymentsCash, paymentsTransfer, paymentsTotal, paymentsUnsplit,
     depositsTakenCash, depositsTakenTransfer, depositsTaken,
@@ -221,7 +273,7 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     bottlesOwed: held.bottlesOwed, cratesOwed: held.cratesOwed || 0,
     depositsHeld: held.depositsHeld, overdueBottles: held.overdue || 0,
     overdueCrates: held.overdueCrates || 0,
-    creditExceedsNetSales: immediateSales < 0 ? -immediateSales : 0,
+    creditExceedsNetSales: identity.countedShortfall,
   };
 }
 async function reconcilePeriod(from, to) {
@@ -233,16 +285,16 @@ async function reconcilePeriod(from, to) {
 /** Reconciliation lines shared by History / Reports / Owner / Stock. */
 function reconciliationLines(r, { profit = null } = {}) {
   const lines = [
-    'Gross stock sales: ' + formatMoney(r.grossStockSales) + ' (' + r.unitsSold + ' units)',
+    'Gross sales: ' + formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)',
     'Discounts given: −' + formatMoney(r.discount),
-    'Net stock sales: ' + formatMoney(r.netStockSales),
+    'Net sales: ' + formatMoney(r.netSales),
     'Net credit given: ' + formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
     'Delivery charges: ' + formatMoney(r.deliveryCharges || 0),
-    r.immediateSales >= 0
-      ? 'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales)
-      : '⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
-        + ' — stock count, prices or entries need checking',
+    'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales),
+    ...(r.countedShortfall > 0
+      ? ['⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
+        + ' below recorded entry sales — evening count, prices or entries need checking'] : []),
     'Payments received, cash: ' + formatMoney(r.paymentsCash),
     'Payments received, transfer: ' + formatMoney(r.paymentsTransfer),
     ...(r.paymentsUnsplit > 0 ? ['Payments received, unsplit: ' + formatMoney(r.paymentsUnsplit)] : []),
@@ -289,16 +341,17 @@ function reconciliationCard(r, title, opts = {}) {
   const card = el('section', 'sk-detail-notes sk-reconciliation');
   card.appendChild(el('div', 'sk-detail-title', title));
   card.appendChild(figureGroup('Sales', [
-    figureRow('Gross stock sales', formatMoney(r.grossStockSales) + ' (' + r.unitsSold + ' units)'),
+    figureRow('Gross sales', formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)'),
     figureRow('Discounts given', '−' + formatMoney(r.discount)),
-    figureRow('Net stock sales', formatMoney(r.netStockSales), 'total'),
+    figureRow('Net sales', formatMoney(r.netSales), 'total'),
     figureRow('Net credit given', formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : '')),
     figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0)),
-    r.immediateSales >= 0
-      ? figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales))
-      : figureRow('⚠ Credit given exceeds net stock sales by ' + formatMoney(r.creditExceedsNetSales)
-          + ' — stock count, prices or entries need checking', null, 'warn'),
+    figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)),
+    r.countedShortfall > 0
+      ? figureRow('⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
+          + ' below recorded entry sales — evening count, prices or entries need checking', null, 'warn')
+      : null,
   ]));
   card.appendChild(figureGroup('Money in', [
     figureRow('Payments received, cash', formatMoney(r.paymentsCash)),
@@ -432,7 +485,9 @@ function latestOnHand(records, entries = []) {
 }
 
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+    + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 /** Tiny string hash (djb2) — enough to detect schema changes. */
@@ -599,12 +654,16 @@ async function renderHomeView() {
   const { outstanding, owingCount, advanceTotal } = totalsFromEnriched(enrichedAll);
   const todays = await db.Entry.list({ date: todayISO() });
   const advanceToday = await advancesToday(todayISO());
-  let goodsOut = 0, paidToday = 0, cashToday = 0, transferToday = 0;
+  let paidToday = 0, cashToday = 0, transferToday = 0;
   for (const e of todays) {
-    if (e.kind === 'credit') goodsOut += Number(e.amount) || 0;
     if (e.kind === 'payment') { paidToday += Number(e.amount) || 0; cashToday += Number(e.cashAmount) || 0; transferToday += Number(e.transferAmount) || 0; }
   }
-  const stockToday = (await db.StockDay.list({ date: todayISO() })).reduce((sum, r) => sum + (Number(r.salesAmount) || 0), 0);
+  // Sales Today is net after discount, live from entries; the evening
+  // stock count can only raise it (walk-in sales), never zero it.
+  const today = todayISO();
+  const identity = salesIdentity({
+    entries: todays, stock: await db.StockDay.list({ date: today }), from: today, to: today });
+  const salesToday = identity.netSales, creditToday = identity.recordedNet;
   const moneyNode = (x) => { const v = document.createElement('span'); fillMoney(v, formatMoney(x)); return v; };
   setHeroHeadline({
     label: 'Total Outstanding',
@@ -614,11 +673,12 @@ async function renderHomeView() {
     sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you',
     secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal), amount: advanceTotal, glanceLabel: 'Advances' },
   });
-  // Sales Today is all sales (from the stock count, paid or credit);
-  // Credit Today is the part given on credit. Advances Today sits last.
+  // Sales Today is all sales net after discount (paid or credit), live
+  // from entries and raised by the evening count. Credit Today is the
+  // recorded goods part. Advances Today sits last.
   const stats = [
-    { label: 'Sales Today', value: moneyNode(stockToday) },
-    { label: 'Credit Today', value: moneyNode(goodsOut) },
+    { label: 'Sales Today', value: moneyNode(salesToday) },
+    { label: 'Credit Today', value: moneyNode(creditToday) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
     { label: 'Cash Today', value: moneyNode(cashToday) },
     { label: 'Transfer Today', value: moneyNode(transferToday) },
@@ -632,7 +692,7 @@ async function renderHomeView() {
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
     { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
-    { label: 'Stock Book', view: 'stock', icon: 'chart', detail: stockToday ? 'Sales today ' + formatMoney(stockToday) : 'Morning, evening, sold, sales' },
+    { label: 'Stock Book', view: 'stock', icon: 'chart', detail: salesToday ? 'Sales today ' + formatMoney(salesToday) : 'Morning, evening, sold, sales' },
     { label: 'Expenses', view: 'expenses', icon: 'payment', detail: 'Money out of the register' },
     { label: 'Owner', view: 'owner', icon: 'chart', detail: 'Goods and prices · PIN required' },
   ];
@@ -2798,8 +2858,9 @@ async function renderStockView(params = {}) {
   const lowOutCount = availability.filter(a => a.status.key === 'out' || a.status.key === 'low').length;
 
   const today = todayISO();
-  const salesToday = records.filter(r => r.date === today).reduce((sum, r) => sum + (Number(r.salesAmount) || 0), 0);
-  const soldToday = records.filter(r => r.date === today).reduce((sum, r) => sum + (Number(r.sold) || 0), 0);
+  const identity = salesIdentity({ entries, stock: records, from: today, to: today });
+  const salesToday = identity.netSales;
+  const soldToday = identity.unitsSold;
   const flagged = records.filter(r => !stockChecks(r).ok).length;
   viewEl.appendChild(statStrip([
     { label: 'Sales today', value: formatMoney(salesToday), valueFirst: true },
@@ -2872,7 +2933,7 @@ async function renderStockView(params = {}) {
     if (r.date !== lastDate) {
       lastDate = r.date;
       const rec = computeReconciliation({ entries, stock: records, deposits, from: r.date, to: r.date });
-      const head = el('h2', null, formatDateDisplay(r.date) + ' — Gross sales ' + formatMoney(rec.grossStockSales));
+      const head = el('h2', null, formatDateDisplay(r.date) + ' — Gross sales ' + formatMoney(rec.grossSales));
       viewEl.appendChild(head);
       viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + formatDateDisplay(r.date)));
     }
@@ -3387,8 +3448,13 @@ async function renderOwnerView() {
   const rows = goods.map((g) => {
     const allRecs = stock.filter(r => norm(r.item) === norm(g.name));
     const recs = allRecs.filter(inRange);
-    const sold = recs.reduce((sum, r) => sum + (stockChecks(r).expectedSold ?? Number(r.sold) ?? 0), 0);
-    const sales = recs.reduce((sum, r) => sum + (stockChecks(r).expectedSales ?? Number(r.salesAmount) ?? 0), 0);
+    // Same sales identity per good: recorded entries are the live floor,
+    // the evening count can only raise sold/sales, never zero them.
+    const goodEntries = ownerEntries.filter(e => e.kind === 'credit'
+      && entryDelivery(e) === 0 && norm(e.item) === norm(g.name));
+    const idn = salesIdentity({ entries: goodEntries, stock: recs, from: range.from, to: range.to });
+    const sold = idn.unitsSold;
+    const sales = idn.grossSales;
     const costKnown = Number(g.costPrice) > 0;
     const cost = costKnown ? sold * Number(g.costPrice) : null;
     const profit = costKnown ? sales - cost : null;
@@ -4909,14 +4975,15 @@ async function renderReportsView() {
     const periodText = historyRangeLabel(from, to);
     const r = s.recon;
     const tbl = printTable(['Measure', 'Amount'], [
-      ['Gross stock sales', formatMoney(r.grossStockSales)],
+      ['Gross sales', formatMoney(r.grossSales)],
       ['Discounts given', '−' + formatMoney(r.discount)],
-      ['Net stock sales', formatMoney(r.netStockSales)],
+      ['Net sales', formatMoney(r.netSales)],
       ['Gross credit given', formatMoney(r.grossCredit)],
       ['Net credit given', formatMoney(r.netCredit)],
       ['Delivery charges', formatMoney(r.deliveryCharges || 0)],
-      [r.immediateSales >= 0 ? 'Immediate cash/transfer sales (not on credit)' : '⚠ Credit exceeds net stock sales by',
-        formatMoney(Math.abs(r.immediateSales))],
+      ['Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)],
+      ...(r.countedShortfall > 0
+        ? [['⚠ Counted stock below recorded entry sales by', formatMoney(r.countedShortfall)]] : []),
       ['Payments received — cash', formatMoney(r.paymentsCash)],
       ['Payments received — transfer', formatMoney(r.paymentsTransfer)],
       ...(r.paymentsUnsplit > 0 ? [['Payments received — unsplit', formatMoney(r.paymentsUnsplit)]] : []),

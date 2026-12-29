@@ -154,8 +154,8 @@ report('reports front money, bottles, crates, deposits',
 await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports reconciliation gross/discount/net/credit/immediate',
-  rep.includes('Gross stock sales') && rep.includes('₦50,000')
-  && rep.includes('Discounts given') && rep.includes('Net stock sales') && rep.includes('₦45,000')
+  rep.includes('Gross sales') && rep.includes('₦50,000')
+  && rep.includes('Discounts given') && rep.includes('Net sales') && rep.includes('₦45,000')
   && rep.includes('Net credit given') && rep.includes('Immediate cash/transfer sales'));
 report('reports payments split, deposits, expected money in 16,000',
   rep.includes('Payments received — cash') && rep.includes('₦10,000')
@@ -169,8 +169,8 @@ click(view.querySelector('.sk-home-pivot[data-view-target="history"]'));
 await until(() => view.querySelector('.sk-reconciliation'), 'history reconciliation');
 const hist = view.querySelector('.sk-reconciliation').textContent.replace(/\s+/g, ' ');
 report('history reconciliation identity exact',
-  hist.includes('Gross stock sales: ₦50,000') && hist.includes('Discounts given: −₦5,000')
-  && hist.includes('Net stock sales: ₦45,000') && hist.includes('Net credit given: ₦45,000')
+  hist.includes('Gross sales: ₦50,000') && hist.includes('Discounts given: −₦5,000')
+  && hist.includes('Net sales: ₦45,000') && hist.includes('Net credit given: ₦45,000')
   && hist.includes('Expected money in') && hist.includes('₦16,000')
   && hist.includes('Crates owed: 3'), hist);
 
