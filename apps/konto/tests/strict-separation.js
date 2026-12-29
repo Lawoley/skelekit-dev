@@ -132,9 +132,9 @@ report('the invoice create form renders Paid Now, empty (Part 4 exception)',
   $$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
 const row = invForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
 type(row[0], 'Rice'); type(row[1], '2'); type(row[2], '1000');
-report('the summary is one line: Total for goods',
+report('the summary totals goods and payment due',
   invForm.querySelector('.sk-batch-summary').textContent.includes('Total for goods: ₦2,000')
-  && !invForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));
+  && invForm.querySelector('.sk-batch-summary').textContent.includes('Payment due: ₦2,000'));
 submitForm(invForm);
 await until(() => !document.querySelector('#view form'), 'order saved');
 let entries = await db.Entry.list({ customer: custId });

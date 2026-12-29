@@ -114,7 +114,7 @@ type(bottleIns[0], ''); type(bottleIns[1], '3'); type(bottleIns[2], '6000');
 report('summary shows gross, discount total auto, net live',
   form.textContent.includes('Total for goods: ₦50,000')
   && form.textContent.includes('Discount: −₦5,000')
-  && form.textContent.includes('Net total (customer owes): ₦45,000'),
+  && form.textContent.includes('Net total: ₦45,000') && form.textContent.includes('Payment due: ₦35,000'),
   form.textContent.replace(/\s+/g, ' ').slice(0, 400));
 submitForm(form);
 await until(async () => (await db.Entry.list()).length === 3, 'order saved');

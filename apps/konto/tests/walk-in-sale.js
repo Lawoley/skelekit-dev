@@ -78,7 +78,7 @@ await until(() => view.textContent.includes('no customer needed'), 'walk-in form
 report('walk-in form has no customer picker and no bottle deposit',
   !view.querySelector('.sk-ref-picker') && !view.textContent.includes('Bottle deposit'));
 
-// 1 Goldberg at 9,700, discount 200/unit: net 9,500. Paid Cash auto-fills.
+// 1 Goldberg at 9,700, discount 200/unit: net 9,500. Cash is typed, never auto-filled.
 const row = view.querySelector('.sk-batch-row');
 const inputs = $$('input', row);
 type(inputs[0], 'Goldberg');
@@ -88,7 +88,13 @@ await sleep(150);
 type($$('.sk-batch-row input', view)[3], '200');
 await sleep(150);
 const paidCash = $$('label', view).find(l => l.textContent.startsWith('Paid Cash'))?.querySelector('input');
-report('Paid Cash auto-fills the net total 9,500', paidCash && paidCash.value === '9500', paidCash && paidCash.value);
+report('Paid Cash starts empty, payment due shows 9,500 sticky',
+  paidCash && paidCash.value === ''
+  && view.querySelector('.sk-due-bar__value').textContent.includes('9,500')
+  && view.querySelector('.sk-due-bar__label').textContent === 'Payment due',
+  paidCash && paidCash.value);
+const noteInput = $$('label', view).find(l => l.childNodes[0].textContent === 'Note')?.querySelector('input');
+type(noteInput, 'Paid at counter');
 
 // Underpaying is refused: a walk-in sale is paid in full.
 type(paidCash, '9000');
@@ -114,6 +120,10 @@ report('sale line + payment saved, customer null on both',
   JSON.stringify(saleLines.map(e => [e.kind, e.customer, e.amount])));
 report('entries list names it Walk-in sale, summary splits walk-in from credit',
   view.textContent.includes('Walk-in sale') && view.textContent.includes('walk-in sales'));
+report('note saved on the sale and shown on its card, payment due settled',
+  saleLines[0].note === 'Paid at counter'
+  && view.textContent.includes('Note: Paid at counter')
+  && view.textContent.includes('Payment due') && view.textContent.includes('Settled'));
 
 // Home: Sales 28,100 (18,600 credit + 9,500 walk-in), Credit still 18,600,
 // Paid 9,500, Advances 0, outstanding unchanged.

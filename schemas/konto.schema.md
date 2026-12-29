@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 7
+version: 8
 
 entities:
   - name: Customer
@@ -41,6 +41,7 @@ entities:
       - { name: discountPerUnit, type: money, min: 0, system: true }
       - { name: discountReason, type: text, system: true }
       - { name: deliveryAmount, type: money, min: 0, system: true }
+      - { name: note, type: text, system: true }
       - { name: cashAmount, type: money, min: 0 }
       - { name: transferAmount, type: money, min: 0 }
       - { name: date, type: date, required: true, default: today }
@@ -150,6 +151,7 @@ reports:
 - A **payment** may be part cash, part transfer: `cashAmount` and `transferAmount` each have their own box, either or both may be used, and `amount` is always their total. Debtor balances are computed from entries, so they update the moment a payment or credit is saved, edited or deleted.
 - **Discount:** per line in Add Entries. Each goods row has a Discount/unit box; the line discount (`discountAmount` = quantity × `discountPerUnit`), gross (`grossAmount` = quantity × selling price) and net (`amount`) calculate automatically, and the customer owes the net. No order-level discount or reason. Reports and History show gross, discount and net for the period; the Owner profit audit shows gross sales, discounts given, net sales and profit after discounts, with each discounted order listed by customer and date.
 - **Bottle deposit:** no tab of its own. In Add Entries a Bottle deposit toggle reveals bottles out and crates out in separate boxes (either or both), and the deposit money, which is itself the collateral: tick Cash, Transfer or Both, and Both reveals the deposit cash and deposit transfer split boxes. No separate collateral box. No ID is asked for and no return date is promised or stored; a deposit still out after 7 days reads Overdue. Returns and refunds are recorded against the same record, partial returns included, and the deposit held is always deposit minus refunds. Bottles owed and deposits held sit beside money owed at the front of Reports.
+- **Entry note:** one short optional note per order (customer or walk-in), typed in Add Entries, shown on the order card and invoice. Never required, no separate tab.
 - **Delivery charge:** a toggle in Add Entries, no tab. On, one Delivery charge box appears; the charge saves as its own credit line on the same order (item 'Delivery charge', `deliveryAmount` = the charge), so the customer owes goods net plus delivery and the receipt shows it separate. It is not stock: reconciliation keeps it out of goods credit and states delivery charges on their own line; Owner profit adds delivery charges as income, and the fuel itself is recorded as an Expense.
 - **Expenses:** money taken out of the register (lunch, fuel, vehicle repair, anything typed). Record Expense: date, category typed or picked, amount, paid by Cash, Transfer or Both (Both reveals the split boxes, which must add up to the amount), and a note. Expenses show in History, Reports and the reconciliation as money out, and Owner profit is stated after expenses.
 - **Reconciliation:** one identity everywhere (Stock per day, History, Reports, Owner): gross stock sales − discounts given = net stock sales = net credit given + immediate cash/transfer sales not on credit; expected money in = immediate sales + payments received (cash/transfer split) + bottle deposits taken − refunds − expenses paid out. Deposits held are a liability, never income or profit. Credit exceeding net stock sales is flagged.

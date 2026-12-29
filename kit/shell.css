@@ -2877,3 +2877,35 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 @media print {
   .sk-invoice { border: 0; border-radius: 0; margin: 0; padding: 0; }
 }
+
+/* Payment-due bar + figure fitting: amounts never wrap, labels never
+   squeezed into a column of single words; type steps down instead. */
+@media screen {
+  .sk-figure-row { grid-template-columns: minmax(104px, 1fr) auto; column-gap: 16px; }
+  .sk-figure-row__label { overflow-wrap: normal; word-break: normal; hyphens: none; }
+  .sk-figure-row__value { max-width: 58vw; min-width: 0; }
+  .sk-figure-row__main, .sk-figure-row__sub { display: block; max-width: 100%; white-space: nowrap; }
+  .sk-figure-row__sub { font-size: .82em; }
+  .sk-stat__value, .sk-home-stat__value { white-space: nowrap; overflow-wrap: normal; word-break: normal; max-width: 100%; }
+  .sk-due-bar {
+    position: sticky; top: calc(var(--slim-h, 56px) + 8px); z-index: 60;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 16px; margin: 0 0 14px; border-radius: 16px;
+    background: var(--color-accent-tint); border: 1px solid var(--color-border);
+    box-shadow: 0 10px 24px -14px rgba(8,18,38,.45);
+  }
+  .sk-due-bar__label { font-weight: 750; font-size: .95rem; color: var(--color-text); min-width: 104px; }
+  .sk-due-bar__sub { font-size: .8rem; font-weight: 600; color: var(--color-text-secondary); margin-top: 2px; white-space: nowrap; }
+  .sk-due-bar__value {
+    font-size: 1.35rem; font-weight: 850; letter-spacing: -.01em; text-align: right;
+    white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 58vw;
+  }
+  .sk-due-bar--settled { background: var(--color-surface); }
+  .sk-entry-note { color: var(--color-text-secondary); font-size: .9rem; margin-top: 4px; overflow-wrap: anywhere; }
+  .sk-note-input { min-height: 52px; }
+}
+@media screen {
+  .sk-stat__value, .sk-home-stat__value { display: block; width: 100%; min-width: 0; }
+  .sk-due-bar__value { min-width: 0; flex: 0 1 auto; }
+  .sk-due-bar > div:first-child { min-width: 0; }
+}

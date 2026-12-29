@@ -18,6 +18,10 @@ export const FIT_STEPS = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
 /** Figures that are block boxes of their own: measured by scrollWidth against clientWidth. */
 const BLOCK_FIGURES = [
   '.sk-home-stat__value',
+  '.sk-stat__value',
+  '.sk-figure-row__main',
+  '.sk-figure-row__sub',
+  '.sk-due-bar__value',
   '.app-hero__headline-value',
   '.app-hero__second-value',
   '.sk-pd-totals__value',
@@ -90,7 +94,41 @@ function evenOutPanels(root) {
   }
 }
 
+/**
+ * Figure rows: label left, value right. The value steps down until the
+ * label keeps real room (never squeezed into one word per line) and the
+ * value itself fits on one line, however large the amount.
+ */
+function fitFigureRows(root) {
+  for (const row of root.querySelectorAll('.sk-figure-row')) {
+    const value = row.querySelector('.sk-figure-row__value');
+    const label = row.querySelector('.sk-figure-row__label');
+    if (!value || !label || row.getClientRects().length === 0) continue;
+    reset(value);
+    const rowW = contentWidth(row);
+    if (!rowW) continue;
+    const cs = getComputedStyle(row);
+    const gap = parseFloat(cs.columnGap || 20) || 20;
+    const labelMin = Math.min(150, Math.max(104, rowW * 0.38));
+    const avail = rowW - labelMin - gap;
+    const main = value.querySelector('.sk-figure-row__main');
+    const sub = value.querySelector('.sk-figure-row__sub');
+    const widest = Math.max(main ? main.scrollWidth : 0, sub ? sub.scrollWidth : 0);
+    if (widest <= avail + 0.5) continue;
+    const base = parseFloat(getComputedStyle(value).fontSize);
+    let i = 1;
+    for (; i < FIT_STEPS.length; i++) {
+      value.style.fontSize = (base * FIT_STEPS[i]).toFixed(2) + 'px';
+      const w = Math.max(main ? main.scrollWidth : 0, sub ? sub.scrollWidth : 0);
+      if (w <= avail + 0.5) break;
+    }
+    if (i >= FIT_STEPS.length) i = FIT_STEPS.length - 1;
+    value.setAttribute('data-fit-step', String(i));
+  }
+}
+
 export function fitAll(root = document) {
+  fitFigureRows(root);
   for (const el of root.querySelectorAll(BLOCK_FIGURES)) fitFigure(el, false);
   evenOutPanels(root);
   for (const el of root.querySelectorAll(INLINE_FIGURES)) {

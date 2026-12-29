@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 7,
+  "version": 8,
   "entities": [
     {
       "name": "Customer",
@@ -92,6 +92,7 @@ export const schema = {
         { "name": "discountPerUnit", "type": "money", "min": 0, "system": true },
         { "name": "discountReason", "type": "text", "system": true },
         { "name": "deliveryAmount", "type": "money", "min": 0, "system": true },
+        { "name": "note", "type": "text", "system": true },
         {
           "name": "cashAmount",
           "type": "money",

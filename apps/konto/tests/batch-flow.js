@@ -226,10 +226,9 @@ check('batch date pre-filled with today', dateInput.value === today());
 function rowInputs(root) { return root.querySelectorAll('input'); }
 function rowTotal(root) { return root.querySelector('span.money').textContent; }
 function summaryValue(label) {
-  const line = $$('div', batchForm).find(d =>
-    d.childNodes.length > 0 && d.childNodes[0].nodeType === 3 &&
-    d.childNodes[0].textContent.startsWith(label));
-  return line ? line.querySelector('span.money').textContent : null;
+  const row = $$('.sk-figure-row', batchForm).find(d =>
+    d.querySelector('.sk-figure-row__label')?.textContent === label.replace(/: $/, ''));
+  return row ? row.querySelector('.sk-figure-row__main').textContent : null;
 }
 
 // Row 1: 3 × Bags of Rice @ 50,000
@@ -257,7 +256,7 @@ check('third (empty) row added', rowsHolder.children.length === 3);
 // the summary stays the goods line alone. (Re-pointed from Phase 36's "no payment field".)
 check('the batch form renders an empty optional Paid Now field',
   $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
-check('the summary is the goods line alone',
+check('the summary carries no Added line',
   summaryValue('Paid Now: ') === null && summaryValue("Added to What's Owed: ") === null);
 
 submitForm(batchForm);
@@ -344,10 +343,9 @@ click(btnByText('Cancel', form3));
 // ---------------------------------------------------------------------------
 
 function summaryValueIn(form, label) {
-  const line = $$('div', form).find(d =>
-    d.childNodes.length > 0 && d.childNodes[0].nodeType === 3 &&
-    d.childNodes[0].textContent.startsWith(label));
-  return line ? line.querySelector('span.money').textContent : null;
+  const row = $$('.sk-figure-row', form).find(d =>
+    d.querySelector('.sk-figure-row__label')?.textContent === label.replace(/: $/, ''));
+  return row ? row.querySelector('.sk-figure-row__main').textContent : null;
 }
 async function pickCustomer(form, name) {
   const picker = form.querySelector('.sk-ref-picker');

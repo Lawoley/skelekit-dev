@@ -116,7 +116,7 @@ async function install(w) {
 
 const swSource = read('apps/' + APP + '/sw.js');
 const nameMatch = swSource.match(/const CACHE = '([^']+)'/);
-report('(c) cache name is the v27 name', !!nameMatch && nameMatch[1] === APP + '-shell-v27', nameMatch && nameMatch[1]);
+report('(c) cache name is the v28 name', !!nameMatch && nameMatch[1] === APP + '-shell-v28', nameMatch && nameMatch[1]);
 
 // (a), (b), (e)
 const w = makeWorker();

@@ -108,7 +108,7 @@ type(paidCash, '10000');
 report('summary goods, delivery, order total separate',
   form.textContent.includes('Total for goods: ₦40,000')
   && form.textContent.includes('Delivery charge: ₦3,000')
-  && form.textContent.includes('Order total (customer owes): ₦43,000'),
+  && form.textContent.includes('Order total: ₦43,000') && form.textContent.includes('Payment due: ₦33,000'),
   form.textContent.replace(/\s+/g, ' ').slice(0, 500));
 submitForm(form);
 await until(async () => (await db.Entry.list()).length === 3, 'order saved');

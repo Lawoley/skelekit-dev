@@ -673,13 +673,14 @@ await until(() => document.querySelector('#view form'), 'the create form opens')
 const lForm = document.querySelector('#view form');
 check('a fresh create form renders Paid Now, empty (Part 4: leaving it blank writes no payment)',
   $$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now Cash' && l.querySelector('input').value === ''));
-check('the summary is one line — Total for goods only',
+check('the summary shows payment due from the start',
   !!lForm.querySelector('.sk-batch-summary')
-  && !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));
+  && lForm.querySelector('.sk-batch-summary').textContent.includes('Payment due'));
 const [lItem, lQty, lPrice] = $$('input', rowsOf(lForm)[0]);
 type(lItem, 'Yam'); type(lQty, '3'); type(lPrice, '4000');
-check('the summary still shows no payment figure after items are typed',
-  !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));
+check('payment due tracks the goods typed, paid now zero',
+  lForm.querySelector('.sk-batch-summary').textContent.includes('Paid now: ₦0')
+  && lForm.querySelector('.sk-due-bar__value').textContent.includes('12,000'));
 click(btnByText('Save Entries', lForm));
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Total for goods: ₦12,000')),
   'the credit-only order card renders');
@@ -690,8 +691,8 @@ check('a credit-only save wrote zero payment entries',
   lStored.filter(e => e.kind === 'payment').length === 0);
 const lCard = $$('.sk-list-row.sk-list-group')
   .find(g => g.textContent.includes('Total for goods: ₦12,000'));
-check('the credit-only order card shows no Paid line anywhere',
-  !lCard.textContent.includes('Paid'));
+check('the credit-only order card shows payment due in full',
+  lCard.textContent.includes('Payment due') && lCard.textContent.includes('₦12,000'));
 const lBal = await db.Customer.withComputed(await db.Customer.get(lCust));
 check('the outstanding rises by the full goods total', lBal.balance === 12000);
 
