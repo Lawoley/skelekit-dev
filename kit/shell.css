@@ -2809,3 +2809,18 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-order-totals { margin-top: 8px; }
 .sk-order-totals .sk-figure-row { padding: 5px 0; }
 .sk-timeline-amount, .sk-timeline-balance { white-space: nowrap; }
+
+/* Stock records: named section, day head, collapsed neat cards. */
+.sk-stock-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 18px 0 8px; }
+.sk-stock-day-date { font-weight: 750; }
+.sk-stock-day-gross { color: var(--color-text-secondary); font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sk-stock-rec-toggle { width: 100%; margin-bottom: 12px; }
+.sk-stock-card { padding: 0; overflow: hidden; }
+.sk-stock-card-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 12px 16px; background: none; border: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.sk-stock-card-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sk-stock-card-name { font-weight: 700; overflow-wrap: anywhere; }
+.sk-stock-card-sub { font-size: .85rem; color: var(--color-text-secondary); }
+.sk-stock-card-figure { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sk-stock-card-chev { color: var(--color-text-secondary); font-size: 1.2rem; transition: transform .18s ease; }
+.sk-stock-card--open .sk-stock-card-chev { transform: rotate(90deg); }
+.sk-stock-card-body { padding: 0 16px 16px; border-top: 1px solid var(--color-border); }

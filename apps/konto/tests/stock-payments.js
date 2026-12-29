@@ -175,6 +175,27 @@ const rec = (await db.StockDay.list())[0];
 report('stock record stored', rec.morningStock===50 && rec.additions===10 && rec.eveningStock===48 && rec.sold===12 && rec.salesAmount===60000, JSON.stringify(rec));
 await until(() => view.textContent.includes('Rice'), 'stock listed');
 report('reconciliation card shows proper identity', view.textContent.includes('Reconciliation') && view.textContent.includes('Gross sales') && view.textContent.includes('Expected money in'), view.textContent.replace(/\s+/g,' ').slice(0,300));
+report('stock records section is named', view.textContent.includes('Stock records'));
+{
+  const card = $$('.sk-stock-card').find(c => c.textContent.includes('Rice'));
+  const body = card.querySelector('.sk-stock-card-body');
+  report('stock card collapsed at rest, no delete on face', !!card && body.style.display === 'none'
+    && card.querySelector('.sk-stock-card-head').getAttribute('aria-expanded') === 'false');
+  report('reconciliation collapsed behind its toggle',
+    btnByText('Reconciliation') && $$('.sk-reconciliation').every(c => c.style.display === 'none'));
+  click(card.querySelector('.sk-stock-card-head'));
+  report('tap expands stock card', body.style.display !== 'none');
+  click(btnByText('Edit', card));
+  await until(() => view.textContent.includes('Edit stock record — Rice'), 'edit form under card');
+  const editForm = $$('form.sk-form').find(f => f.textContent.includes('Edit stock record'));
+  report('edit opens directly under its card', card.nextElementSibling === editForm);
+  type(labelInput(editForm, 'Closing Stock'), '47');
+  submitForm(editForm);
+  await until(async () => (await db.StockDay.list())[0].eveningStock === 47, 'edit saved');
+  report('stock card edit saves', (await db.StockDay.list())[0].sold === 13);
+  // restore for the checks below
+  await db.StockDay.update(rec.id, { eveningStock: 48, sold: 12, salesAmount: 60000 });
+}
 
 // Mismatch is flagged, not corrected.
 await db.StockDay.add({ date: todayISO(), item: 'Beans', morningStock: 20, eveningStock: 15, sold: 9, unitPrice: 1000, salesAmount: 8000 });
