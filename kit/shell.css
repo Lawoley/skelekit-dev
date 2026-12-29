@@ -2510,22 +2510,38 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
      Reconciliation, Owner profit and per-good cards draw through these,
      never as a clump of run-on text. */
   .sk-detail-title { font-size: 1.05rem; font-weight: 750; letter-spacing: -0.01em; margin-bottom: 12px; }
-  .sk-figure-group { margin-top: 16px; }
+  .sk-figure-group { margin-top: 22px; }
   .sk-figure-group:first-of-type { margin-top: 0; }
   .sk-figure-group__title {
-    font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--color-text-secondary); margin-bottom: 6px;
+    font-size: .78rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
+    color: var(--color-text); margin-bottom: 4px;
   }
+  /* Label left, value right, always two clean columns: the label keeps
+     its room, the value never wraps into it, sub-figures stack below. */
   .sk-figure-row {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-    padding: 7px 0; border-top: 1px solid var(--color-border-subtle);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline; column-gap: 20px;
+    padding: 8px 0; border-top: 1px solid var(--color-border-subtle);
   }
-  .sk-figure-row__label { color: var(--color-text-secondary); font-size: .92rem; line-height: 1.4; }
+  .sk-figure-row__label {
+    color: var(--color-text-secondary); font-size: .92rem; line-height: 1.4;
+    min-width: 0; overflow-wrap: break-word;
+  }
   .sk-figure-row__value {
-    font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+    max-width: 52vw; text-align: right;
+    font-weight: 700; font-variant-numeric: tabular-nums;
   }
-  .sk-figure-row--total .sk-figure-row__label { color: var(--color-text); font-weight: 650; }
-  .sk-figure-row--total .sk-figure-row__value { font-size: 1.05rem; }
+  .sk-figure-row__main { white-space: nowrap; }
+  .sk-figure-row__sub {
+    font-size: .8rem; font-weight: 600; color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+  .sk-figure-row--total {
+    border-top: 2px solid var(--color-border-strong); padding: 10px 0;
+  }
+  .sk-figure-row--total .sk-figure-row__label { color: var(--color-text); font-weight: 700; }
+  .sk-figure-row--total .sk-figure-row__value { font-size: 1.08rem; font-weight: 800; }
   .sk-figure-row--hero {
     margin-top: 8px; padding: 12px 14px; border: 0; border-radius: 12px;
     background: var(--color-accent-tint);

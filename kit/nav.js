@@ -34,10 +34,24 @@ export function confirmDiscard() {
   return true;
 }
 
-/** Every opened view starts at the top; nothing carries a scroll position from the view before. */
-function toTop() {
-  try { if (typeof window !== 'undefined' && window.scrollTo && window.scrollY !== 0) window.scrollTo(0, 0); } catch (_) {}
+/** Every opened view starts at the top; nothing carries a scroll
+ *  position from the view before. Instant, never smooth: the shell's
+ *  smooth scroll-behavior would glide through the middle of the new
+ *  page. Manual restoration stops iOS putting the old position back
+ *  after a swipe. */
+export function scrollToTop() {
+  try {
+    if (typeof window === 'undefined' || !window.scrollTo) return;
+    if (window.history) window.history.scrollRestoration = 'manual';
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(() => {
+        if (window.scrollY !== 0) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      });
+    }
+  } catch (_) {}
 }
+const toTop = scrollToTop;
 
 /**
  * createNav({ render, parentOf })
@@ -155,6 +169,7 @@ export function createNav({ render: renderView, parentOf = null }) {
         depth++;
         hist((h) => h.pushState({ sk: depth }, ''));
         close();
+        toTop();
         return;
       }
       const parent = logicalParent();

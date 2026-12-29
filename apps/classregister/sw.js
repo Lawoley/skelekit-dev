@@ -1,7 +1,7 @@
 // ClassRegister service worker — caches the app shell only.
 // Record data lives in IndexedDB and is NEVER cached here.
 
-const CACHE = 'classregister-shell-v5';
+const CACHE = 'classregister-shell-v6';
 
 // Paths are relative to the service worker's location (apps/classregister/)
 importScripts('../../kit/sw-shell.js');

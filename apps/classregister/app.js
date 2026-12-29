@@ -21,7 +21,7 @@ import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
-import { createNav, registerDirtyCheck, DISCARD_MESSAGE } from '../../kit/nav.js';
+import { createNav, registerDirtyCheck, DISCARD_MESSAGE, scrollToTop } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { viewHeader, headRow, createSectionSwitch } from '../../kit/pagehead.js';
@@ -377,6 +377,7 @@ function hashString(str) {
 }
 
 function clearView() {
+  scrollToTop();
   viewEl.innerHTML = '';
   viewEl.classList.remove('view-enter');
   void viewEl.offsetWidth;

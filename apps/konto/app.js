@@ -19,7 +19,7 @@ import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { setCurrency } from '../../kit/money.js';
-import { createNav, confirmDiscard } from '../../kit/nav.js';
+import { createNav, confirmDiscard, scrollToTop } from '../../kit/nav.js';
 import { attachAutosave, attachFieldDraft, loadDraft } from '../../kit/drafts.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.19 · 29 Dec 2026';
+const BUILD = 'v2.20 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -338,7 +338,15 @@ function figureRow(label, value, kind = '') {
   row.appendChild(el('span', 'sk-figure-row__label', label));
   if (value != null && value !== '') {
     row.appendChild(el('span', 'sk-sep', ': '));
-    row.appendChild(el('span', 'sk-figure-row__value', value));
+    // A trailing parenthetical is a sub-figure, never part of the value:
+    // "₦2,372,000 (gross ₦2,402,700)" stacks gross under the net figure
+    // instead of squeezing the label into a wrapped clump.
+    const text = String(value);
+    const m = text.match(/^(.*?)\s*\(([^()]+)\)$/);
+    const valueEl = el('span', 'sk-figure-row__value');
+    valueEl.appendChild(el('span', 'sk-figure-row__main', m ? m[1] : text));
+    if (m) valueEl.appendChild(el('span', 'sk-figure-row__sub', m[2]));
+    row.appendChild(valueEl);
   }
   return row;
 }
@@ -543,6 +551,7 @@ function hashString(str) {
 }
 
 function clearView() {
+  scrollToTop();
   viewEl.innerHTML = '';
   viewEl.classList.remove('view-enter');
   // force reflow so the animation replays
