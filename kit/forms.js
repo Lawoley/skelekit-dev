@@ -12,7 +12,7 @@
  */
 
 import { formatMoney as moneyFormatMoney } from './money.js';
-import { registerDirtyCheck } from './nav.js';
+import { attachAutosave } from './drafts.js';
 import { composePersonName } from './person.js';
 import { humanLabel } from './labels.js';
 import { statStrip } from './structured.js';
@@ -651,6 +651,7 @@ export function createFormEngine(db) {
         }
       }
       clearFieldErrors(form);
+      if (typeof draft !== 'undefined') { draft.clear(); draft.resume(); }
     });
     btnRow.appendChild(clearBtn);
 
@@ -744,7 +745,22 @@ export function createFormEngine(db) {
       }
       return false;
     }
-    registerDirtyCheck(() => form.isConnected && formDirty());
+    // Draft autosave: typing survives back, swipe and app close; the
+    // draft is deleted when the record saves or the form is cleared.
+    const draft = attachAutosave(form, {
+      key: 'form-' + entityName + '-' + (isEdit ? 'edit-' + record.id : 'new'),
+      collect: () => snapshotValues(),
+      apply: (saved) => {
+        for (const [name, control] of Object.entries(controlMap)) {
+          if (!(name in saved)) continue;
+          if (control.type === 'checkbox') control.checked = !!saved[name];
+          else control.value = saved[name] == null ? '' : String(saved[name]);
+        }
+      },
+      isEmpty: (state) => Object.keys(buildSnapshot)
+        .every((name) => state[name] === buildSnapshot[name]),
+    });
+    form.appendChild(draft.noteEl);
 
     let submittingForm = false;
     form.addEventListener('submit', async (e) => {
@@ -797,6 +813,7 @@ export function createFormEngine(db) {
           savedId = await db[entityName].add(values);
         }
         snapshot = snapshotValues();
+        draft.clear();
         if (onSaved) onSaved(savedId);
       } catch (failures) {
         submittingForm = false;
@@ -1587,6 +1604,7 @@ export function createFormEngine(db) {
       if (mode === 'lines') area.value = '';
       else { rows.splice(0).forEach(r => r.box.remove()); addRow(); }
       problems.innerHTML = ''; refreshStatus();
+      if (typeof draft !== 'undefined') { draft.clear(); draft.resume(); }
     });
     btnRow.appendChild(clearBtn);
     if (onCancel) {
@@ -1600,7 +1618,27 @@ export function createFormEngine(db) {
     form.appendChild(btnRow);
     if (mode === 'rows') addRow();
     refreshStatus();
-    registerDirtyCheck(() => form.isConnected && dirty());
+    const draft = attachAutosave(form, {
+      key: 'batch-' + entityName,
+      collect: () => ({
+        rows: rows.map((r) => Object.fromEntries(
+          all.map((f) => [f.name, String(r.controls[f.name].value ?? '')]))),
+      }),
+      apply: (saved) => {
+        const savedRows = Array.isArray(saved.rows) ? saved.rows : [];
+        if (!savedRows.length) return;
+        rows.splice(0).forEach((r) => r.box.remove());
+        for (const savedRow of savedRows) {
+          const r = addRow();
+          for (const f of all) {
+            if (savedRow[f.name] != null) r.controls[f.name].value = String(savedRow[f.name]);
+          }
+        }
+        refreshStatus();
+      },
+      isEmpty: () => !dirty(),
+    });
+    form.appendChild(draft.noteEl);
 
     function showProblems(list) {
       problems.innerHTML = '';
@@ -1658,6 +1696,7 @@ export function createFormEngine(db) {
         showProblems([...list.map(displayBatch), 'Nothing was saved.']);
         return;
       }
+      draft.clear();
       if (mode === 'lines') area.value = ''; else { rows.splice(0).forEach(r => r.box.remove()); addRow(); }
       refreshStatus();
       submitBtn.disabled = false;

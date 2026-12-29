@@ -137,26 +137,40 @@ for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').f
 await until(() => view.querySelector('.sk-home'), 'home again');
 await db.Good.add({ name: 'Rice', sellingPrice: 5000, costPrice: 4000, lowStockAt: null, notes: null });
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => btnByText("Add One Item"), 'stock view');
-click(btnByText("Add One Item"));
-await until(() => document.querySelector('#view form.sk-form'), 'stock form');
+await until(() => btnByText("Stock Take"), 'stock view');
+report('no Add One Item in stock book', !btnByText('Add One Item'));
+click(btnByText("Stock Take"));
+await until(() => view.querySelector('table'), 'stock take table');
 form = document.querySelector('#view form.sk-form');
-const itemSelect = $$('label', form).find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Item')?.querySelector('select');
-report('stock item name locked to Owner list, choose not type', !!itemSelect && !labelInput(form,'Item') && [...itemSelect.options].some(o => o.value === 'Rice'));
-type(itemSelect, 'Rice');
-type(labelInput(form,'Morning Stock'), '50');
+const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-stock-name')?.textContent === name);
+const inputs = (tr) => $$('input', tr);
+let riceRow = rowFor('Rice');
+report('stock item name locked to Owner list, choose not type', !!riceRow && !$$('input', riceRow).some(i => i.value === 'Rice'));
+report('opening phase first', form.textContent.includes('Opening stock') && !!btnByText('Save Opening Stock', form));
+type(inputs(riceRow)[0], '50');
 const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
-report('brought in hidden behind Restock today by default', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && labelInput(form,'Brought in (new stock today)').closest('label').style.display === 'none');
+report('brought in hidden behind Restock today by default', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
 click(restockSwitch);
-report('Restock today reveals brought in box', labelInput(form,'Brought in (new stock today)').closest('label').style.display !== 'none');
-type(labelInput(form,'Brought in (new stock today)'), '10');
-type(labelInput(form,'Evening Stock'), '48');
-report('sold is calculated, not typed', !labelInput(form,'Sold') && form.textContent.includes('Sold: 12'), form.textContent.replace(/\s+/g,' '));
-type(labelInput(form,'Unit Price'), '5000');
-report('sales is calculated sold x price, not typed', !labelInput(form,'Sales Amount') && form.textContent.includes('Sales: ₦60,000'), form.textContent.replace(/\s+/g,' '));
-report('check line balanced', form.textContent.includes('Balanced'));
+report('Restock today reveals brought in column', $$('.sk-restock-col', form).every(c => c.style.display !== 'none'));
+type(inputs(riceRow)[1], '10');
 submitForm(form);
-await until(async () => (await db.StockDay.list()).length === 1, 'stock saved');
+await until(async () => (await db.StockDay.list()).length === 1, 'opening saved');
+await until(() => btnByText('Take Closing Stock'), 'closing button after opening');
+click(btnByText('Take Closing Stock'));
+await until(() => view.querySelector('table'), 'closing table');
+form = document.querySelector('#view form.sk-form');
+riceRow = rowFor('Rice');
+report('opening locked in closing phase', inputs(riceRow)[0].value === '50' && inputs(riceRow)[0].disabled);
+report('edit opening stock option present', !!btnByText('Edit opening stock', form));
+type(inputs(riceRow)[2], '48');
+report('sold is calculated, not typed', riceRow.textContent.includes('12'), riceRow.textContent);
+report('sales is calculated sold x price, not typed', riceRow.textContent.includes('₦60,000'), riceRow.textContent);
+report('totals line balanced', form.textContent.includes('Totals'));
+submitForm(form);
+await until(async () => {
+  const r = (await db.StockDay.list())[0];
+  return r && r.eveningStock === 48;
+}, 'closing saved');
 const rec = (await db.StockDay.list())[0];
 report('stock record stored', rec.morningStock===50 && rec.additions===10 && rec.eveningStock===48 && rec.sold===12 && rec.salesAmount===60000, JSON.stringify(rec));
 await until(() => view.textContent.includes('Rice'), 'stock listed');
@@ -173,7 +187,7 @@ report('sold mismatch flagged', view.textContent.includes('Sold check'));
 report('sales mismatch flagged', view.textContent.includes('Sales check'));
 report('available stock list on stock page', view.textContent.includes('Available stock'));
 report('low/out stat on stock page', view.textContent.includes('Low / out'));
-report('morning-only count is on hand, not Not counted',
+report('opening-only count is on hand, not Not counted',
   view.textContent.includes('10 on hand') && !view.textContent.includes('Not counted'),
   view.textContent.replace(/\s+/g,' ').slice(0,600));
 

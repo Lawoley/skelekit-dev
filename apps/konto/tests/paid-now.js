@@ -210,19 +210,29 @@ await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), '
   type(paid, '100');
   click(btnByText('Clear Form', f));
   report('D: Clear Form empties Paid Now', paid.value === '');
-  // Paid Now alone is enough to make the form a dirty draft: leaving asks first.
+  // Paid Now alone autosaves as a draft: leaving asks nothing, writes
+  // nothing, and reopening restores it.
   type(inp[0], ''); type(inp[1], ''); type(inp[2], '');
   type(paid, '100');
+  await sleep(500);
   const asked = [];
   globalThis.confirm = window.confirm = (m) => { asked.push(String(m)); return false; };
-  const leave = () => click($$('button').find(x => /Home/.test(x.textContent)) || $$('button').find(x => /Back/.test(x.textContent)));
+  const leave = () => click($$('button').find(x => /Back/.test(x.textContent)) || $$('button').find(x => /Home/.test(x.textContent)));
   leave();
-  await sleep(150);
-  report('D: Paid Now is part of the draft: leaving with only Paid Now typed asks first', asked.length >= 1 && !!document.querySelector('#view form'), asked.join(' | '));
-  globalThis.confirm = window.confirm = () => true;
+  await sleep(300);
+  report('D: leaving with only Paid Now typed asks nothing and writes nothing',
+    asked.length === 0 && !document.querySelector('#view form.sk-form .sk-batch-rows')
+    && (await db.Entry.list({ customer: idC })).length === before, asked.join(' | '));
+  click(btnByText('Add Entries'));
+  await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), 'form again');
+  const f2 = document.querySelector('#view form.sk-form');
+  report('D: Paid Now draft restored on reopen',
+    labelInput(f2, 'Paid Now Cash').value === '100'
+    && f2.textContent.includes('Draft restored'));
+  click(btnByText('Clear Form', f2));
+  await sleep(500);
   leave();
-  await sleep(200);
-  report('D: confirming the discard leaves the form and writes nothing', !document.querySelector('#view form.sk-form .sk-batch-rows') && (await db.Entry.list({ customer: idC })).length === before);
+  await sleep(300);
 }
 
 // E — the edit form holds no payment field

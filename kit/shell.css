@@ -2501,6 +2501,9 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 }
 .sk-stock-name { font-weight: 700; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
 .sk-bulk-table.sk-no-restock { min-width: 470px; }
+/* Stock Take opening phase: item + opening only, fits the phone whole. */
+.sk-bulk-table.sk-opening-only { min-width: 0; }
+.sk-bulk-table.sk-opening-only.sk-no-restock { min-width: 0; }
 
 @media screen {
   /* Figure cards: grouped label/value rows, figures carry the weight.

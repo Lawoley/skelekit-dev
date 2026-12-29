@@ -100,41 +100,31 @@ dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'back to home');
 report('browser back walks Pupils → Home', true);
 
-// Dirty form + browser back: the discard guard runs; cancel stays.
+// Dirty form + browser back: drafts autosave, so back leaves with no
+// discard confirmation and the typing is restored on return.
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
 await until(() => view.querySelector('.sk-list-summary'), 'pupils again');
 [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Student').click();
 await until(() => view.querySelector('form'), 'pupil form');
 const nameInput = view.querySelector('form [data-field="firstName"] input');
 type(nameInput, 'Unsaved Person');
-confirmMessages.length = 0;
-confirmAnswer = false;
-dom.window.history.back();
-await sleep(300);
-report('dirty form + browser back runs the discard confirmation',
-  confirmMessages.includes('Discard unsaved changes?'), JSON.stringify(confirmMessages));
-report('cancelling the discard keeps the form on screen', !!view.querySelector('form'));
-
-// Confirm leaves, exactly like the in-app back. The customer form lives
-// on the Customers history entry, so the confirmed leave walks to the
-// entry below it — Home.
-confirmAnswer = true;
+await sleep(450); // draft autosave debounce
 confirmMessages.length = 0;
 dom.window.history.back();
-await until(() => view.querySelector('.sk-home') && !view.querySelector('form'), 'left the form');
-report('confirming the discard leaves the form', true);
-report('the guard asked once for the confirmed leave', confirmMessages.length === 1,
-  JSON.stringify(confirmMessages));
-
-// Clean form + browser back: plain back, no confirmation.
+await until(() => !view.querySelector('form'), 'back leaves dirty form');
+report('dirty form + browser back asks no discard confirmation',
+  confirmMessages.length === 0, JSON.stringify(confirmMessages));
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
-await until(() => view.querySelector('.sk-list-summary'), 'pupils once more');
+await until(() => view.querySelector('.sk-list-summary'), 'pupils for draft');
 [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Student').click();
-await until(() => view.querySelector('form'), 'clean form');
+await until(() => view.querySelector('form'), 'pupil form again');
+report('draft restored after back',
+  view.querySelector('form [data-field="firstName"] input').value === 'Unsaved Person'
+  && view.textContent.includes('Draft restored'));
 confirmMessages.length = 0;
 dom.window.history.back();
-await until(() => view.querySelector('.sk-home') && !view.querySelector('form'), 'plain back from clean form');
-report('clean form + browser back is a plain back (no confirmation)', confirmMessages.length === 0);
+await until(() => !view.querySelector('form'), 'plain back from form');
+report('form + browser back is a plain back (no confirmation)', confirmMessages.length === 0);
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

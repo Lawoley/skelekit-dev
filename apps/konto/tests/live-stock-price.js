@@ -59,15 +59,15 @@ report('price sheet closes with Escape', sheet.hidden);
 // Live stock morning+brought-entries = 9
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 await until(()=>view.textContent.includes('Available stock'),'stock');
-report('live on hand morning+brought-entries', view.textContent.includes('9 on hand · morning 10 + brought in 2 − entries sold 3'), view.textContent.replace(/\s+/g,' ').slice(0,500));
+report('live on hand morning+brought-entries', view.textContent.includes('9 on hand · opening 10 + brought in 2 − entries sold 3'), view.textContent.replace(/\s+/g,' ').slice(0,500));
 // Evening overrides, variance stated
 await db.StockDay.update(stockId,{eveningStock:8,sold:4,salesAmount:80000});
 click($$('button').find(b=>/Home/.test(b.textContent)));
 await until(()=>view.querySelector('.sk-home'),'home2');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(()=>view.textContent.includes('evening count 8'),'evening override');
-report('evening overrides, difference reconciles stated',
-  view.textContent.includes('8 on hand · evening count 8') && view.textContent.includes('entries expected 9, difference -1'),
+await until(()=>view.textContent.includes('closing count 8'),'closing override');
+report('closing overrides, difference reconciles stated',
+  view.textContent.includes('8 on hand · closing count 8') && view.textContent.includes('entries expected 9, difference -1'),
   view.textContent.replace(/\s+/g,' ').slice(0,500));
 console.log(`\nlive-stock-price: ${passed} passed, ${failed} failed`);
 process.exit(failed?1:0);

@@ -13,6 +13,7 @@
  */
 
 import { renderRestoreEntry } from './restore-entry.js';
+import { attachFieldDraft } from './drafts.js';
 import { ensureSlimBar, setSlimName } from './slimbar.js';
 import { installFit } from './fit.js';
 import { cropPictureFile } from './picture-crop.js';
@@ -187,6 +188,8 @@ export function createProfile(schema) {
       btnRow.appendChild(skipBtn);
     }
     form.appendChild(btnRow);
+    const draft = attachFieldDraft(form, 'profile-form');
+    form.appendChild(draft.noteEl);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const entered = {};
@@ -200,6 +203,7 @@ export function createProfile(schema) {
       }
       if (existing.logo) values.logo = existing.logo;
       const clean = save(values);
+      draft.clear();
       markSeen();
       if (onSaved) onSaved(clean);
     });

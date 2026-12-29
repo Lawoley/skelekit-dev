@@ -3,8 +3,8 @@
  *
  * Phase 38, Item 2 — the phone's back is the app's back: browser history
  * walks in-app views one at a time (Home → Customers → customer detail),
- * and the discard guard binds browser back exactly as it binds the
- * in-app back control. jsdom implements history traversal and fires
+ * back lands on the logical parent, and typed forms autosave drafts
+ * instead of asking to discard. jsdom implements history traversal and fires
  * popstate, so the walk is driven with real history.back() calls.
  *
  * Run in Node:
@@ -102,31 +102,31 @@ dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'back to home');
 report('browser back walks Customers → Home', true);
 
-// Dirty form + browser back: the discard guard runs; cancel stays.
+// Typed form + browser back: the draft autosaves, back lands on the
+// logical parent (Home) with no discard confirmation, and reopening
+// the form restores the typing.
 document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
 await until(() => view.querySelector('.sk-list-summary'), 'customers again');
 [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Customer').click();
 await until(() => view.querySelector('form'), 'customer form');
 const nameInput = view.querySelector('form [data-field="firstName"] input');
 type(nameInput, 'Unsaved Person');
+await sleep(500);
 confirmMessages.length = 0;
 confirmAnswer = false;
 dom.window.history.back();
-await sleep(300);
-report('dirty form + browser back runs the discard confirmation',
-  confirmMessages.includes('Discard unsaved changes?'), JSON.stringify(confirmMessages));
-report('cancelling the discard keeps the form on screen', !!view.querySelector('form'));
-
-// Confirm leaves, exactly like the in-app back. The customer form lives
-// on the Customers history entry, so the confirmed leave walks to the
-// entry below it — Home.
-confirmAnswer = true;
-confirmMessages.length = 0;
+await until(() => view.querySelector('.sk-home') && !view.querySelector('form'), 'back to parent home');
+report('typed form + browser back: no discard confirmation, parent is Home',
+  confirmMessages.length === 0, JSON.stringify(confirmMessages));
+document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
+await until(() => view.querySelector('.sk-list-summary'), 'customers for draft');
+[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Customer').click();
+await until(() => view.querySelector('form [data-field="firstName"] input'), 'customer form again');
+report('draft restored on reopen',
+  view.querySelector('form [data-field="firstName"] input').value === 'Unsaved Person'
+  && view.textContent.includes('Draft restored'));
 dom.window.history.back();
-await until(() => view.querySelector('.sk-home') && !view.querySelector('form'), 'left the form');
-report('confirming the discard leaves the form', true);
-report('the guard asked once for the confirmed leave', confirmMessages.length === 1,
-  JSON.stringify(confirmMessages));
+await until(() => view.querySelector('.sk-home') && !view.querySelector('form'), 'back home again');
 
 // Clean form + browser back: plain back, no confirmation.
 document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();

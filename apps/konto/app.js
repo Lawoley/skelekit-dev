@@ -19,7 +19,8 @@ import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { setCurrency } from '../../kit/money.js';
-import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js';
+import { createNav, confirmDiscard } from '../../kit/nav.js';
+import { attachAutosave, attachFieldDraft, loadDraft } from '../../kit/drafts.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
@@ -60,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.17 · 29 Dec 2026';
+const BUILD = 'v2.18 · 29 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -306,7 +307,7 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales),
     ...(r.countedShortfall > 0
       ? ['⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
-        + ' below recorded entry sales — evening count, prices or entries need checking'] : []),
+        + ' below recorded entry sales — closing count, prices or entries need checking'] : []),
     'Payments received, cash: ' + formatMoney(r.paymentsCash),
     'Payments received, transfer: ' + formatMoney(r.paymentsTransfer),
     ...(r.paymentsUnsplit > 0 ? ['Payments received, unsplit: ' + formatMoney(r.paymentsUnsplit)] : []),
@@ -392,7 +393,7 @@ function reconciliationCard(r, title, opts = {}) {
     figureRow('Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)),
     r.countedShortfall > 0
       ? figureRow('⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
-          + ' below recorded entry sales — evening count, prices or entries need checking', null, 'warn')
+          + ' below recorded entry sales — closing count, prices or entries need checking', null, 'warn')
       : null,
   ]));
   card.appendChild(figureGroup('Money in', [
@@ -509,7 +510,7 @@ function latestOnHand(records, entries = []) {
         expected = morning + brought - soldThatDay;
         variance = evening - expected;
       }
-      detail = onHand + ' on hand · evening count ' + evening
+      detail = onHand + ' on hand · closing count ' + evening
         + (entriesSold ? ' − entries sold since ' + entriesSold : '')
         + (variance == null ? '' : variance === 0
           ? ' · reconciles with entries'
@@ -517,7 +518,7 @@ function latestOnHand(records, entries = []) {
     } else {
       entriesSold = entriesSoldSince(entries, r.item, String(r.date || ''), true);
       onHand = morning + brought - entriesSold;
-      detail = onHand + ' on hand · morning ' + morning
+      detail = onHand + ' on hand · opening ' + morning
         + (brought ? ' + brought in ' + brought : '')
         + ' − entries sold ' + entriesSold;
     }
@@ -641,7 +642,34 @@ async function renderView(viewName, params = {}) {
   }
 }
 
-const nav = createNav({ render: (view, params) => renderView(view, params) });
+// Logical hierarchy: back (button, browser, iPhone edge-swipe) lands on
+// the parent of the page on screen, never on the previously visited page.
+function kontoParentOf(view, params = {}) {
+  switch (view) {
+    case 'home': return null;
+    case 'customer': return { view: 'customers' };
+    case 'addEntries':
+    case 'recordPayment':
+      if (params.from === 'customer' && params.customerId) {
+        return { view: 'customer', params: { customerId: params.customerId } };
+      }
+      if (params.from === 'customers') return { view: 'customers' };
+      if (params.from === 'entries') return { view: 'entries' };
+      return { view: 'home' };
+    case 'entries':
+      return params.customerId
+        ? { view: 'customer', params: { customerId: params.customerId } }
+        : { view: 'home' };
+    default:
+      // customers, owing, reports, history, stock, expenses, owner,
+      // profile, settings, setup: all sit directly under Home.
+      return { view: 'home' };
+  }
+}
+const nav = createNav({
+  render: (view, params) => renderView(view, params),
+  parentOf: kontoParentOf,
+});
 function navigate(viewName, params = {}) { nav.go(viewName, params); }
 
 // ---------------------------------------------------------------------------
@@ -730,13 +758,12 @@ async function renderHomeView() {
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
     { label: 'Add Entries', view: 'addEntries', icon: 'plus', detail: 'Goods out to a customer' },
-    { label: 'Walk-in Sale', view: 'addEntries', params: { walkIn: true }, icon: 'payment', detail: 'Paid now, no customer needed' },
     { label: 'Record Payment', view: 'recordPayment', icon: 'payment', detail: 'Money in' },
     { label: 'Entries', view: 'entries', icon: 'chart', detail: 'Every order and payment' },
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
     { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
-    { label: 'Stock Book', view: 'stock', icon: 'chart', detail: salesToday ? 'Sales today ' + formatMoney(salesToday) : 'Morning, evening, sold, sales' },
+    { label: 'Stock Book', view: 'stock', icon: 'chart', detail: salesToday ? 'Sales today ' + formatMoney(salesToday) : 'Opening, closing, sold, sales' },
     { label: 'Expenses', view: 'expenses', icon: 'payment', detail: 'Money out of the register' },
     { label: 'Owner', view: 'owner', icon: 'chart', detail: 'Goods and prices · PIN required' },
   ];
@@ -1378,12 +1405,10 @@ async function renderEntriesView(params = {}) {
 
   // --- Actions sit above the list: each opens its own screen ---
   const addBtn = el('button', 'btn btn-primary', 'Add Entries');
-  const walkBtn = el('button', 'btn', 'Walk-in Sale');
   const payBtn = el('button', 'btn', 'Record Payment');
   addBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries' }));
-  walkBtn.addEventListener('click', () => navigate('addEntries', { from: 'entries', walkIn: true }));
   payBtn.addEventListener('click', () => navigate('recordPayment', { from: 'entries' }));
-  viewEl.appendChild(headRow(addBtn, walkBtn, payBtn));
+  viewEl.appendChild(headRow(addBtn, payBtn));
 
   // --- Customer filter select ---
   const selectRow = el('div');
@@ -1497,22 +1522,65 @@ function entryScreenExits(params) {
 
 async function renderAddEntriesView(params = {}) {
   const exits = entryScreenExits(params);
-  const walkIn = !!params.walkIn;
-  viewEl.appendChild(viewHeader(walkIn ? 'Walk-in Sale' : 'Add Entries', exits.back, exits.backLabel));
+  viewEl.appendChild(viewHeader('Add Entries', exits.back, exits.backLabel));
   let customer = null;
-  if (params.customerId && !walkIn) customer = await db.Customer.get(Number(params.customerId));
-  const form = makeBatchEntryForm({
-    customerId: customer ? customer.id : null,
-    customerName: customer ? personName(customer) : null,
-    walkIn,
-    onCancel: exits.back,
-    onSaved: exits.saved,
-  });
-  // The screen's own heading names the job; the form's duplicate heading is dropped.
-  const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
-  if (customer) viewEl.appendChild(el('p', 'detail-meta', 'Customer: ' + personName(customer)));
-  if (walkIn) viewEl.appendChild(el('p', 'detail-meta', 'No customer needed. Goods, discount if any, and the money paid.'));
-  viewEl.appendChild(form);
+  if (params.customerId) customer = await db.Customer.get(Number(params.customerId));
+  const draftKey = customer ? 'add-entries-customer-' + customer.id : 'add-entries';
+  // Walk-in lives inside Add Entries: one switch at the top, no separate
+  // tab or pivot. The draft remembers which side was last used.
+  const savedDraft = loadDraft(draftKey);
+  let walkIn = params.walkIn != null ? !!params.walkIn
+    : !!(savedDraft && savedDraft.walkIn);
+
+  const switchRow = el('div', 'sk-segmented');
+  switchRow.setAttribute('role', 'group');
+  switchRow.setAttribute('aria-label', 'Customer sale or walk-in sale');
+  const modeBtns = {};
+  for (const [key, label] of [['customer', 'Customer'], ['walkin', 'Walk-in']]) {
+    const b = el('button', 'sk-segmented__option', label);
+    b.type = 'button';
+    b.addEventListener('click', () => setMode(key === 'walkin'));
+    modeBtns[key] = b;
+    switchRow.appendChild(b);
+  }
+  viewEl.appendChild(switchRow);
+  const modeNote = el('p', 'detail-meta', '');
+  viewEl.appendChild(modeNote);
+  const holder = el('div');
+  viewEl.appendChild(holder);
+
+  let form = null;
+  function mount(state) {
+    holder.innerHTML = '';
+    form = makeBatchEntryForm({
+      customerId: customer ? customer.id : null,
+      customerName: customer ? personName(customer) : null,
+      walkIn,
+      onCancel: exits.back,
+      onSaved: exits.saved,
+      draftKey,
+      initialState: state || null,
+    });
+    const dup = form.querySelector('.sk-form-heading'); if (dup) dup.remove();
+    holder.appendChild(form);
+    for (const [key, b] of Object.entries(modeBtns)) {
+      const active = (key === 'walkin') === walkIn;
+      b.classList.toggle('sk-segmented__option--current', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    modeNote.textContent = walkIn
+      ? 'Walk-in sale: no customer needed. Goods, discount if any, and the money paid in full.'
+      : (customer ? 'Customer: ' + personName(customer) : 'Goods out to a customer, on credit or paid now.');
+  }
+  function setMode(nextWalkIn) {
+    if (nextWalkIn === walkIn) return;
+    // Typed lines, date, paid and delivery carry across the switch.
+    const state = form && form._collectState ? form._collectState() : null;
+    if (state) state.walkIn = nextWalkIn;
+    walkIn = nextWalkIn;
+    mount(state);
+  }
+  mount(null);
 }
 
 async function renderRecordPaymentView(params = {}) {
@@ -1817,8 +1885,10 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     cashInput.value = editing ? initialCash : '';
     transferInput.value = editing ? initialTransfer : '';
     dateInput.value = editing ? editPayment.date : todayISO();
+    if (customerPicker && !editing) customerPicker.value = '';
     showErrors([]);
     updateTotals();
+    if (typeof draft !== 'undefined') { draft.clear(); draft.resume(); }
   });
   btns.append(saveBtn, resetBtn, cancelBtn);
   form.appendChild(btns);
@@ -1829,9 +1899,25 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     errorBox.style.display = problems.length ? '' : 'none';
   }
 
-  const snapPay = () => [cashInput.value, transferInput.value, dateInput.value, customerPicker ? String(customerPicker.value || '') : String(customerId || '')].join('|');
-  let cleanPay = snapPay();
-  registerDirtyCheck(() => wrap.isConnected && snapPay() !== cleanPay);
+  const collectPay = () => ({
+    cash: cashInput.value, transfer: transferInput.value, date: dateInput.value,
+    customerId: customerPicker ? (customerPicker.value || null) : (customerId || null),
+  });
+  const initialPay = collectPay();
+  const draft = attachAutosave(form, {
+    key: editing ? 'edit-payment-' + editPayment.id
+      : (customerId ? 'record-payment-customer-' + customerId : 'record-payment'),
+    collect: collectPay,
+    apply: (state) => {
+      cashInput.value = state.cash || '';
+      transferInput.value = state.transfer || '';
+      if (state.date) dateInput.value = state.date;
+      if (customerPicker && state.customerId) customerPicker.value = String(state.customerId);
+      updateTotals();
+    },
+    isEmpty: (state) => JSON.stringify(state) === JSON.stringify(initialPay),
+  });
+  form.appendChild(draft.noteEl);
 
   let submittingPay = false;
   form.addEventListener('submit', async (e) => {
@@ -1863,7 +1949,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
       showErrors([String(err && err.message ? err.message : err)]);
       return;
     }
-    cleanPay = snapPay();
+    draft.clear();
     if (onSaved) onSaved(targetCustomerId);
     else navigate('customer', { customerId: targetCustomerId });
   });
@@ -1873,6 +1959,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     deletePayBtn.type = 'button';
     deletePayBtn.addEventListener('click', async () => {
       if (!(await deletePaymentRecord(editPayment))) return;
+      draft.clear();
       if (onDeleted) onDeleted(customerId);
       else if (onSaved) onSaved(customerId);
       else navigate('customer', { customerId });
@@ -2028,6 +2115,25 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
     }
     const btns = el('div', 'sk-btn-row');
     const saveBtn = el('button', 'btn btn-primary', 'Save Return'); saveBtn.type = 'submit';
+    const collectReturn = () => ({
+      bottles: bottlesIn.value, crates: cratesIn.value,
+      cash: cashIn.value, transfer: transferIn.value,
+      collateral: !!(collateralIn && collateralIn.checked),
+    });
+    const initialReturn = collectReturn();
+    const draft = attachAutosave(form, {
+      key: 'bottle-return-' + record.id,
+      collect: collectReturn,
+      apply: (state) => {
+        bottlesIn.value = state.bottles ?? bottlesIn.value;
+        cratesIn.value = state.crates ?? cratesIn.value;
+        cashIn.value = state.cash || '';
+        transferIn.value = state.transfer || '';
+        if (collateralIn) collateralIn.checked = !!state.collateral;
+      },
+      isEmpty: (state) => JSON.stringify(state) === JSON.stringify(initialReturn),
+    });
+    form.appendChild(draft.noteEl);
     const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
     cancelBtn.addEventListener('click', () => { form.remove(); form = null; });
     btns.append(saveBtn, cancelBtn);
@@ -2080,6 +2186,7 @@ function bottleDepositCard(record, { customerName = null, onChanged = null } = {
         errorBox.style.display = '';
         return;
       }
+      draft.clear();
       if (onChanged) onChanged();
     });
     card.appendChild(form);
@@ -2115,7 +2222,7 @@ async function renderBottleSection(customerId, onChanged) {
  * reconciled onto the order's first payment record (extras removed, a new
  * one added when the order had none).
  */
-function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = false, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
+function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = false, onCancel, onSaved = null, editOrder = null, onDeleted = null, draftKey = null, initialState = null }) {
   const editing = editOrder != null;
   // A walk-in sale: goods paid in full at the counter, no customer on the
   // book. Editing one keeps that shape; it never gains a customer.
@@ -2651,8 +2758,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     if (paidCashInput) { paidCashInput.value = paidCashInput.initialCash || ''; paidTransferInput.value = paidCashInput.initialTransfer || ''; paidCashInput.updatePaidTotal(); paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     if (bottleToggle) bottleToggle.bottleClear();
     if (deliveryToggle) deliveryToggle.deliveryReset();
+    if (paidCashInput) delete paidCashInput.dataset.touched;
     showErrors([]);
     updateSummary();
+    if (typeof draft !== 'undefined') { draft.clear(); draft.resume(); }
   });
   btns.append(saveBtn, resetBtn, cancelBtn);
   form.appendChild(btns);
@@ -2699,9 +2808,94 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     }
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value, r.discountInput.value].join('~')), paidCashInput ? paidCashInput.value + '~' + paidTransferInput.value : '', deliveryToggle ? deliveryToggle.getAttribute('aria-checked') + '~' + deliveryInput.value : '', bottleToggle ? bottleToggle.getAttribute('aria-checked') + '~' + bottleMode + '~' + [bottleOutInput, crateOutInput, bottleAmountInput, bottleCashInput, bottleTransferInput].map(i => i.value).join('~') : ''].join('|');
-  let cleanBatch = snapBatch();
-  registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
+  // Draft autosave: every keystroke is kept on this device, so back,
+  // swipe or closing the app loses nothing. Save deletes the draft.
+  const carried = initialState || {};
+  const collectState = () => ({
+    walkIn: isWalkIn,
+    customerId: customerPicker ? (customerPicker.value || null)
+      : (customerId || carried.customerId || null),
+    date: dateInput.value,
+    rows: rows.map(r => ({
+      item: r.itemInput.value, qty: r.qtyInput.value,
+      price: r.priceInput.value, discount: r.discountInput.value,
+      entryId: r.entryId || null,
+    })),
+    paidCash: paidCashInput ? paidCashInput.value : '',
+    paidTransfer: paidTransferInput ? paidTransferInput.value : '',
+    paidTouched: !!(paidCashInput && paidCashInput.dataset.touched),
+    deliveryOn: !!(deliveryToggle && deliveryToggle.deliveryOn()),
+    delivery: deliveryInput ? deliveryInput.value : '',
+    bottleOn: bottleToggle ? bottleToggle.bottleOn() : !!carried.bottleOn,
+    bottleMode: bottleToggle ? bottleMode : (carried.bottleMode || 'cash'),
+    bottle: bottleToggle ? {
+      bottlesOut: bottleOutInput.value, cratesOut: crateOutInput.value,
+      amount: bottleAmountInput.value, cash: bottleCashInput.value,
+      transfer: bottleTransferInput.value,
+    } : (carried.bottle || null),
+  });
+  const applyState = (state) => {
+    if (!state) return;
+    if (state.date) dateInput.value = state.date;
+    if (customerPicker && state.customerId) customerPicker.value = String(state.customerId);
+    if (Array.isArray(state.rows) && state.rows.length) {
+      rows.length = 0;
+      rowsHolder.innerHTML = '';
+      for (const r of state.rows) makeRow(r);
+    }
+    if (paidCashInput) {
+      paidCashInput.value = state.paidCash || '';
+      paidTransferInput.value = state.paidTransfer || '';
+      if (state.paidTouched) paidCashInput.dataset.touched = '1';
+      else delete paidCashInput.dataset.touched;
+      paidCashInput.updatePaidTotal();
+    }
+    if (deliveryToggle) {
+      const on = !!state.deliveryOn;
+      deliveryToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      deliveryToggle.classList.toggle('sk-toggle--on', on);
+      deliverySection.style.display = on ? '' : 'none';
+      deliveryInput.value = state.delivery || '';
+    }
+    if (bottleToggle && state.bottle) {
+      bottleOutInput.value = state.bottle.bottlesOut || '';
+      crateOutInput.value = state.bottle.cratesOut || '';
+      bottleAmountInput.value = state.bottle.amount || '';
+      bottleCashInput.value = state.bottle.cash || '';
+      bottleTransferInput.value = state.bottle.transfer || '';
+      if (bottleToggle.setBottleMode) bottleToggle.setBottleMode(state.bottleMode || 'cash');
+      const on = !!state.bottleOn;
+      bottleToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      bottleToggle.classList.toggle('sk-toggle--on', on);
+      bottleSection.style.display = on ? '' : 'none';
+    }
+    updateSummary();
+  };
+  const initialCollected = collectState();
+  const stateIsEmpty = (state) => {
+    if (editing) return JSON.stringify(state) === JSON.stringify(initialCollected);
+    const rowsBlank = (state.rows || []).every(r =>
+      !String(r.item || '').trim() && !String(r.qty || '').trim()
+      && !String(r.price || '').trim() && !String(r.discount || '').trim());
+    return rowsBlank && !state.paidCash && !state.paidTransfer
+      && !state.deliveryOn && !state.bottleOn
+      && String(state.customerId || '') === String(customerId || '')
+      && state.date === initialCollected.date;
+  };
+  const resolvedDraftKey = draftKey || (editing
+    ? 'edit-order-' + (editOrder.find(r => r.orderId)?.orderId || editOrder.map(r => r.id).join('-'))
+    : 'add-entries');
+  const draft = attachAutosave(form, {
+    key: resolvedDraftKey,
+    collect: collectState,
+    apply: applyState,
+    isEmpty: stateIsEmpty,
+    skipRestore: !!initialState,
+  });
+  if (initialState) { applyState(initialState); draft.saveNow(); }
+  form.appendChild(draft.noteEl);
+  wrap._collectState = collectState;
+  wrap._draft = draft;
 
   /** All problem messages for one row (empty array when it passes). */
   function rowProblemsFor(row, n) {
@@ -2771,7 +2965,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
         showErrors([String(err && err.message ? err.message : err)]);
         return;
       }
-      cleanBatch = snapBatch();
+      draft.clear();
       if (onSaved) onSaved(orderCustomerId);
       else navigate('customer', { customerId: orderCustomerId });
       return;
@@ -2880,7 +3074,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
       showErrors([String(err && err.message ? err.message : err)]);
       return;
     }
-    cleanBatch = snapBatch();
+    draft.clear();
     if (onSaved) onSaved(isWalkIn ? null : targetCustomerId);
     else if (isWalkIn) navigate('entries');
     else navigate('customer', { customerId: targetCustomerId });
@@ -2893,6 +3087,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     deleteBtn.type = 'button';
     deleteBtn.addEventListener('click', async () => {
       if (!(await deleteOrderRecords(originalCredits, originalPayments))) return;
+      draft.clear();
       if (onDeleted) onDeleted(orderCustomerId);
       else if (onSaved) onSaved(orderCustomerId);
       else navigate('customer', { customerId: orderCustomerId });
@@ -2945,33 +3140,33 @@ async function renderStockView(params = {}) {
   ]));
 
   let formEl = null;
-  const bulkBtn = el('button', 'btn btn-primary', 'Bulk Stock Entry');
-  const addBtn = el('button', 'btn', 'Add One Item');
-  const closeForms = () => { if (formEl) formEl.remove(); formEl = null; bulkBtn.textContent = 'Bulk Stock Entry'; addBtn.textContent = 'Add One Item'; };
+  // Stock Take runs in two phases: opening stock first; once that is
+  // saved the same button becomes Take Closing Stock.
+  const openingTaken = records.some(r => r.date === today && r.morningStock != null);
+  const takeLabel = openingTaken ? 'Take Closing Stock' : 'Stock Take';
+  const bulkBtn = el('button', 'btn btn-primary', takeLabel);
+  const closeForms = () => { if (formEl) formEl.remove(); formEl = null; bulkBtn.textContent = takeLabel; };
   const openForm = async (record) => {
     closeForms();
     formEl = await makeStockForm({
-      record: record || null,
+      record,
       onCancel: closeForms,
       onSaved: () => navigate('stock'),
     });
     stockBtnRow.after(formEl);
-    addBtn.textContent = 'Close Form';
   };
   bulkBtn.addEventListener('click', async () => {
     if (formEl) { closeForms(); return; }
     formEl = await makeBulkStockForm({ onCancel: closeForms, onSaved: () => navigate('stock') });
     stockBtnRow.after(formEl);
-    bulkBtn.textContent = 'Close Bulk Entry';
-  });
-  addBtn.addEventListener('click', () => {
-    if (formEl) { closeForms(); return; }
-    openForm(null);
+    bulkBtn.textContent = 'Close Stock Take';
   });
   const stockBtnRow = el('div', 'sk-btn-row');
-  stockBtnRow.append(bulkBtn, addBtn);
+  stockBtnRow.append(bulkBtn);
   viewEl.appendChild(stockBtnRow);
-  viewEl.appendChild(el('p', 'sk-muted-line', 'Bulk entry puts every good on one screen, with selling prices fetched automatically. Goods and prices are managed in Owner.'));
+  viewEl.appendChild(el('p', 'sk-muted-line', openingTaken
+    ? 'Opening stock is in. Take closing stock at the end of the day; sold and sales calculate themselves. Opening can still be edited inside.'
+    : 'Stock Take starts with opening stock for every good on one screen. After saving, it becomes Take Closing Stock.'));
 
   if (availability.length) {
     viewEl.appendChild(el('h2', null, 'Available stock'));
@@ -2993,7 +3188,7 @@ async function renderStockView(params = {}) {
   }
 
   if (!records.length) {
-    viewEl.appendChild(el('p', 'sk-muted-line', 'No stock records yet. Use Bulk Stock Entry: every good on one screen, morning and evening, sold and sales calculate themselves.'));
+    viewEl.appendChild(el('p', 'sk-muted-line', 'No stock records yet. Use Stock Take: opening stock first, closing stock after, sold and sales calculate themselves.'));
     return;
   }
 
@@ -3017,13 +3212,13 @@ async function renderStockView(params = {}) {
     const card = el('section', 'sk-detail-notes');
     card.appendChild(el('div', 'sk-detail-notes__label', r.item));
     card.append(
-      figureRow('Morning stock', String(r.morningStock)),
+      figureRow('Opening stock', String(r.morningStock)),
       ...(Number(r.additions) ? [figureRow('Brought in', String(r.additions))] : []),
-      figureRow('Evening stock', r.eveningStock == null ? '—' : String(r.eveningStock)),
+      figureRow('Closing stock', r.eveningStock == null ? '—' : String(r.eveningStock)),
       figureRow('Sold', String(checks.expectedSold != null ? checks.expectedSold : (r.sold == null ? '—' : r.sold))),
       figureRow('Sales', checks.expectedSales != null ? formatMoney(checks.expectedSales)
         : (r.salesAmount == null ? '—' : formatMoney(r.salesAmount)), 'total'));
-    card.appendChild(el('div', 'sk-figure-note', 'Sold is morning + brought in − evening. Sales is sold × price.'));
+    card.appendChild(el('div', 'sk-figure-note', 'Sold is opening + brought in − closing. Sales is sold × price.'));
     if (checks.soldDiff) card.appendChild(figureRow('⚠ Sold check: ' + (checks.soldDiff > 0 ? checks.soldDiff + ' more sold than stock movement' : (-checks.soldDiff) + ' less sold than stock movement'), null, 'warn'));
     if (checks.salesDiff) card.appendChild(figureRow('⚠ Sales check: ' + formatMoney(Math.abs(checks.salesDiff)) + (checks.salesDiff > 0 ? ' more than sold × price' : ' less than sold × price'), null, 'warn'));
     if (checks.ok && r.eveningStock != null) card.appendChild(el('div', 'sk-figure-note', 'Checks balanced ✓'));
@@ -3107,7 +3302,7 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
   form.appendChild(itemLabel);
   fields.item = itemSelect;
   if (!goods.length && !editing) form.appendChild(el('p', 'sk-muted-line', 'No goods yet. Owner adds goods and prices first, then they appear here.'));
-  addField('morningStock', 'Morning Stock', 'text', 'decimal').value = editing ? String(record.morningStock) : '';
+  addField('morningStock', 'Opening Stock', 'text', 'decimal').value = editing ? String(record.morningStock) : '';
   // Brought in is rare: hidden behind Restock today, morning/evening only
   // by default. Editing a record that has it starts with the toggle on.
   const restock = makeToggleRow('Restock today', editing && Number(record.additions) > 0, (on) => {
@@ -3118,7 +3313,7 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
   form.appendChild(restock.row);
   addField('additions', 'Brought in (new stock today)', 'text', 'decimal').value = editing && record.additions ? String(record.additions) : '';
   fields.additions.closest('label').style.display = restock.isOn() ? '' : 'none';
-  addField('eveningStock', 'Evening Stock', 'text', 'decimal').value = editing && record.eveningStock != null ? String(record.eveningStock) : '';
+  addField('eveningStock', 'Closing Stock', 'text', 'decimal').value = editing && record.eveningStock != null ? String(record.eveningStock) : '';
   addField('unitPrice', 'Unit Price', 'text', 'decimal').value = editing && record.unitPrice != null ? String(record.unitPrice) : '';
   addField('notes', 'Notes').value = editing ? (record.notes || '') : '';
 
@@ -3144,10 +3339,10 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
   };
   function refresh() {
     const c = computed();
-    soldLine.textContent = 'Sold: ' + (c.sold == null ? '— (enter morning and evening stock)' : c.sold);
+    soldLine.textContent = 'Sold: ' + (c.sold == null ? '— (enter opening and closing stock)' : c.sold);
     salesLine.textContent = 'Sales: ' + (c.sales == null ? '— (enter unit price)' : formatMoney(c.sales));
     checkLine.textContent = (c.sold != null && c.sold < 0)
-      ? '⚠ Evening stock is more than morning. Check the counts, or turn on Restock today if new stock arrived.'
+      ? '⚠ Closing stock is more than opening. Check the counts, or turn on Restock today if new stock arrived.'
       : (c.sold != null && c.sales != null ? 'Balanced ✓' : '');
   }
   for (const input of Object.values(fields)) input.addEventListener('input', refresh);
@@ -3174,9 +3369,29 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
   btns.append(saveBtn, cancelBtn);
   form.appendChild(btns);
 
-  const snap = () => Object.values(fields).map(i => i.value).join('|');
-  let clean = snap();
-  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+  const collectStock = () => Object.fromEntries(
+    Object.entries(fields).map(([k, i]) => [k, i.value]));
+  const initialStock = collectStock();
+  const draft = attachAutosave(form, {
+    key: editing ? 'edit-stock-' + record.id : 'add-stock',
+    collect: () => ({ ...collectStock(), restock: restock.isOn() }),
+    apply: (state) => {
+      for (const [k, input] of Object.entries(fields)) {
+        if (state[k] != null) input.value = String(state[k]);
+      }
+      if (state.restock) {
+        restock.setOn(true, false);
+        fields.additions.closest('label').style.display = '';
+      }
+      priceTouched = !!fields.unitPrice.value;
+      refresh();
+    },
+    isEmpty: (state) => {
+      const { restock: _r, ...rest } = state;
+      return JSON.stringify(rest) === JSON.stringify(initialStock) && !state.restock;
+    },
+  });
+  form.appendChild(draft.noteEl);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3189,10 +3404,10 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
       if (v != null && (Number.isNaN(v) || v < 0)) problems.push(key + ' must be a number, 0 or more.');
       values[key] = v;
     }
-    if (values.morningStock == null) problems.push('Morning stock is required.');
+    if (values.morningStock == null) problems.push('Opening stock is required.');
     if (values.eveningStock != null && values.unitPrice == null) problems.push('Unit price is required so sales can be calculated.');
     const c = computed();
-    if (c.sold != null && c.sold < 0) problems.push('Evening stock is more than morning. Check the counts, or turn on Restock today if new stock arrived.');
+    if (c.sold != null && c.sold < 0) problems.push('Closing stock is more than opening. Check the counts, or turn on Restock today if new stock arrived.');
     if (problems.length) {
       errorBox.innerHTML = '';
       problems.forEach(p => errorBox.appendChild(el('div', null, p)));
@@ -3216,7 +3431,7 @@ async function makeStockForm({ record = null, onCancel, onSaved }) {
       errorBox.style.display = '';
       return;
     }
-    clean = snap();
+    draft.clear();
     onSaved();
   });
   return form;
@@ -3344,13 +3559,30 @@ async function renderExpensesView() {
     saveBtn.textContent = 'Save Expense';
     cancelBtn.style.display = 'none';
     errorBox.style.display = 'none';
-    cleanExpense = snapExpense();
+    if (typeof draft !== 'undefined') { draft.clear(); draft.resume(); }
   };
   cancelBtn.addEventListener('click', clearForm);
-  const snapExpense = () => [dateInput.value, categoryInput.value, amountInput.value,
-    mode, cashInput.value, transferInput.value, noteInput.value].join('|');
-  let cleanExpense = snapExpense();
-  registerDirtyCheck(() => form.isConnected && snapExpense() !== cleanExpense);
+  const collectExpense = () => (editingExpense ? null : {
+    date: dateInput.value, category: categoryInput.value, amount: amountInput.value,
+    mode, cash: cashInput.value, transfer: transferInput.value, note: noteInput.value,
+  });
+  const initialExpense = collectExpense();
+  const draft = attachAutosave(form, {
+    key: 'record-expense',
+    collect: collectExpense,
+    apply: (state) => {
+      if (state.date) dateInput.value = state.date;
+      categoryInput.value = state.category || '';
+      amountInput.value = state.amount || '';
+      cashInput.value = state.cash || '';
+      transferInput.value = state.transfer || '';
+      noteInput.value = state.note || '';
+      setMode(state.mode || 'cash');
+      paintChips();
+    },
+    isEmpty: (state) => JSON.stringify(state) === JSON.stringify(initialExpense),
+  });
+  form.appendChild(draft.noteEl);
 
   let submittingExpense = false;
   form.addEventListener('submit', async (e) => {
@@ -3399,7 +3631,7 @@ async function renderExpensesView() {
       errorBox.style.display = '';
       return;
     }
-    cleanExpense = snapExpense();
+    if (!editingExpense) draft.clear();
     navigate('expenses');
   });
 
@@ -3435,7 +3667,6 @@ async function renderExpensesView() {
       paintChips();
       saveBtn.textContent = 'Save Changes';
       cancelBtn.style.display = '';
-      cleanExpense = snapExpense();
       form.scrollIntoView?.({ block: 'start' });
     });
     const delBtn = el('button', 'btn-text btn-text-danger', 'Delete'); delBtn.type = 'button';
@@ -3845,9 +4076,8 @@ function makeGoodSingleForm({ goods = [], onSaved }) {
   const saveBtn = el('button', 'btn btn-primary', 'Save Good'); saveBtn.type = 'submit';
   btns.appendChild(saveBtn);
   form.appendChild(btns);
-  const snap = () => Object.values(fields).map(i => i.value).join('|');
-  let clean = snap();
-  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+  const draft = attachFieldDraft(form, 'add-good-one');
+  form.appendChild(draft.noteEl);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const problems = [];
@@ -3882,7 +4112,7 @@ function makeGoodSingleForm({ goods = [], onSaved }) {
       errorBox.style.display = '';
       return;
     }
-    clean = snap();
+    draft.clear();
     onSaved();
   });
   return form;
@@ -3989,10 +4219,32 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
   btns.append(addOneBtn, addTenBtn, saveBtn);
   form.append(btns, status);
 
-  const snap = () => [...tbody.querySelectorAll('tr')]
-    .map(tr => (tr.dataset.goodId || '') + ':' + rowInputs(tr).map(i => i.value).join('|')).join('\n');
-  let clean = snap();
-  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+  const collectGoods = () => ({
+    rows: [...tbody.querySelectorAll('tr')].map(tr => ({
+      goodId: tr.dataset.goodId || null,
+      values: rowInputs(tr).map(i => i.value),
+    })),
+  });
+  const initialGoods = JSON.stringify(collectGoods());
+  const draft = attachAutosave(form, {
+    key: 'add-goods-many',
+    collect: collectGoods,
+    apply: (state) => {
+      if (!Array.isArray(state.rows) || !state.rows.length) return;
+      tbody.innerHTML = '';
+      for (const saved of state.rows) {
+        const good = saved.goodId
+          ? goods.find(g => String(g.id) === String(saved.goodId)) : null;
+        const tr = addRow(good);
+        rowInputs(tr).forEach((input, i) => {
+          if (saved.values && saved.values[i] != null) input.value = String(saved.values[i]);
+        });
+      }
+      refreshStatus();
+    },
+    isEmpty: (state) => JSON.stringify(state) === initialGoods,
+  });
+  form.appendChild(draft.noteEl);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4053,7 +4305,7 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
       errorBox.style.display = '';
       return;
     }
-    clean = snap();
+    draft.clear();
     status.textContent = 'Saved: ' + added + ' added, ' + updated + ' updated.';
     onSaved();
   });
@@ -4071,9 +4323,11 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
 const normName = (x) => String(x || '').trim().toLowerCase();
 
 
-/** Bulk stock table: every good on one screen for one date. Morning carries
- *  from the last evening count; price from the goods list; sold and sales
- *  calculate themselves. Names locked from Owner; Save writes every row. */
+/** Stock Take: every good on one screen for one date, in two phases.
+ *  Opening stock first (carried from the last closing count); once saved,
+ *  the take becomes closing stock with opening locked — editable again
+ *  through Edit opening stock. Sold and sales calculate themselves.
+ *  Names and prices locked from Owner; Save writes every row. */
 async function makeBulkStockForm({ onCancel, onSaved }) {
   const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const allStock = await db.StockDay.list();
@@ -4090,17 +4344,28 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
   dateIn.value = todayISO();
   dateLabel.appendChild(dateIn);
   form.appendChild(dateLabel);
-  form.appendChild(el('p', 'sk-muted-line', 'Fill morning and evening for every good, then Save All. Item names and selling prices come locked from Owner. Sold and sales calculate themselves. Leave a row empty to skip it.'));
+  const phaseTitle = el('div', 'sk-detail-title', 'Opening stock');
+  form.appendChild(phaseTitle);
+  const phaseNote = el('p', 'sk-muted-line', '');
+  form.appendChild(phaseNote);
   const restock = makeToggleRow('Restock today', false, () => applyRestock());
   form.appendChild(restock.row);
+  const editOpeningBtn = el('button', 'btn', 'Edit opening stock');
+  editOpeningBtn.type = 'button';
+  editOpeningBtn.style.display = 'none';
+  form.appendChild(editOpeningBtn);
+  let phase = 'opening'; // 'opening' until opening is saved, then 'closing'
+  let editOpening = false;
+  let saveBtn = null;
 
   const scroll = el('div', 'sk-bulk-scroll');
   const table = document.createElement('table');
   table.className = 'sk-bulk-table';
   const thead = document.createElement('thead');
   const hrow = document.createElement('tr');
-  for (const h of ['Item', 'Morning', 'Brought in', 'Evening', 'Sold', 'Sales']) {
-    const th = el('th', h === 'Brought in' ? 'sk-restock-col' : null, h);
+  for (const h of ['Item', 'Opening', 'Brought in', 'Closing', 'Sold', 'Sales']) {
+    const th = el('th', h === 'Brought in' ? 'sk-restock-col'
+      : ['Closing', 'Sold', 'Sales'].includes(h) ? 'sk-closing-col' : null, h);
     hrow.appendChild(th);
   }
   thead.appendChild(hrow);
@@ -4195,7 +4460,10 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     r.paintPrice = paintPrice;
     const additionsCell = cell(r.additions);
     additionsCell.className = 'sk-restock-col';
-    tr.append(cell(itemWrap), cell(r.morning), additionsCell, cell(r.evening), cell(r.soldCell), cell(r.salesCell));
+    const eveningCell = cell(r.evening); eveningCell.className = 'sk-closing-col';
+    const soldCell = cell(r.soldCell); soldCell.className = 'sk-closing-col';
+    const salesCell = cell(r.salesCell); salesCell.className = 'sk-closing-col';
+    tr.append(cell(itemWrap), cell(r.morning), additionsCell, eveningCell, soldCell, salesCell);
     tbody.appendChild(tr);
     rows.push(r);
     for (const input of [r.morning, r.additions, r.evening]) {
@@ -4205,6 +4473,32 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
     refreshRow(r);
     return r;
   }
+
+  function applyPhase() {
+    const closing = phase === 'closing';
+    phaseTitle.textContent = closing ? 'Closing stock' : 'Opening stock';
+    phaseNote.textContent = closing
+      ? 'Opening stock is locked from the take. Fill closing stock for every good; sold and sales calculate themselves.'
+      : 'Fill opening stock for every good, then save. The take then becomes closing stock. Leave a row empty to skip it.';
+    editOpeningBtn.style.display = closing ? '' : 'none';
+    editOpeningBtn.textContent = editOpening ? 'Done editing opening' : 'Edit opening stock';
+    for (const c of form.querySelectorAll('.sk-closing-col')) {
+      c.style.display = closing ? '' : 'none';
+    }
+    table.classList.toggle('sk-opening-only', !closing);
+    totalsLine.style.display = closing ? '' : 'none';
+    for (const r of rows) {
+      r.morning.disabled = closing && !editOpening;
+      r.evening.disabled = !closing;
+    }
+    if (saveBtn) saveBtn.textContent = closing ? 'Save Closing Stock' : 'Save Opening Stock';
+    applyRestock();
+  }
+  editOpeningBtn.addEventListener('click', () => {
+    editOpening = !editOpening;
+    applyPhase();
+    if (editOpening && rows.length) rows[0].morning.focus();
+  });
 
   function buildRows() {
     tbody.innerHTML = '';
@@ -4235,22 +4529,76 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
       tbody.appendChild(tr);
     }
     if (thatDay.some(s2 => Number(s2.additions) > 0)) restock.setOn(true, false);
-    applyRestock();
+    // Opening already saved for this date: this take is the closing one.
+    phase = thatDay.some(s2 => s2.morningStock != null) ? 'closing' : 'opening';
+    editOpening = false;
+    applyPhase();
   }
   buildRows();
-  dateIn.addEventListener('change', buildRows);
+  // Draft autosave, kept per date: switching date and coming back, or
+  // leaving mid-count, restores exactly what was typed for that date.
+  const baselineByDate = {};
+  const rowsSnapshot = () => Object.fromEntries(rows.map(r =>
+    [r.itemName, [r.morning.value, r.additions.value, r.evening.value]]));
+  baselineByDate[dateIn.value] = rowsSnapshot();
+  let otherDates = {};
+  const collectBulk = () => ({
+    date: dateIn.value,
+    byDate: {
+      ...otherDates,
+      [dateIn.value]: { restock: restock.isOn(), rows: rowsSnapshot() },
+    },
+  });
+  const applyBulkDate = (dateState) => {
+    if (!dateState) return;
+    for (const r of rows) {
+      const saved = dateState.rows && dateState.rows[r.itemName];
+      if (!saved) continue;
+      [r.morning, r.additions, r.evening].forEach((input, i) => {
+        if (saved[i] != null) input.value = String(saved[i]);
+      });
+      r.paintPrice();
+      refreshRow(r);
+    }
+    if (dateState.restock) { restock.setOn(true, false); applyRestock(); }
+  };
+  const draft = attachAutosave(form, {
+    key: 'bulk-stock',
+    collect: collectBulk,
+    apply: (state) => {
+      otherDates = { ...(state.byDate || {}) };
+      if (state.date && state.date !== dateIn.value) {
+        dateIn.value = state.date;
+        buildRows();
+        baselineByDate[dateIn.value] = rowsSnapshot();
+      }
+      applyBulkDate(otherDates[dateIn.value]);
+      delete otherDates[dateIn.value];
+    },
+    isEmpty: (state) => Object.entries(state.byDate || {}).every(([date, ds]) =>
+      baselineByDate[date]
+      && JSON.stringify(ds.rows) === JSON.stringify(baselineByDate[date])
+      && !ds.restock),
+  });
+  form.appendChild(draft.noteEl);
+  dateIn.addEventListener('change', () => {
+    draft.saveNow(); // keep the date being left
+    const saved = loadDraft('bulk-stock');
+    otherDates = { ...((saved && saved.byDate) || {}) };
+    buildRows();
+    if (!baselineByDate[dateIn.value]) baselineByDate[dateIn.value] = rowsSnapshot();
+    applyBulkDate(otherDates[dateIn.value]);
+    delete otherDates[dateIn.value];
+  });
 
 
   const btns = el('div', 'sk-btn-row');
-  const saveBtn = el('button', 'btn btn-primary', 'Save All Stock'); saveBtn.type = 'submit';
+  saveBtn = el('button', 'btn btn-primary', 'Save Opening Stock'); saveBtn.type = 'submit';
   const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
   cancelBtn.addEventListener('click', () => onCancel());
   btns.append(saveBtn, cancelBtn);
   form.appendChild(btns);
-
-  const snap = () => dateIn.value + '|' + rows.map(r => [r.itemName, r.morning.value, r.additions.value, r.evening.value].join(',')).join('|');
-  let clean = snap();
-  registerDirtyCheck(() => form.isConnected && snap() !== clean);
+  applyPhase();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4264,17 +4612,19 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
       if (!item && !touched) continue;
       if (!item) { problems.push('A row has counts but no item name.'); continue; }
       if (!touched && !r.recordId) continue; // catalogue row not counted today
-      if (c.morning == null || Number.isNaN(c.morning) || c.morning < 0) { problems.push(item + ': morning stock is required.'); continue; }
+      if (c.morning == null || Number.isNaN(c.morning) || c.morning < 0) { problems.push(item + ': opening stock is required.'); continue; }
       if ([c.additions, c.evening, c.price].some(v => v != null && (Number.isNaN(v) || v < 0))) { problems.push(item + ': counts must be numbers, 0 or more.'); continue; }
-      if (c.evening != null && c.price == null) { problems.push(item + ': no selling price in the Owner goods list, so sales cannot be calculated. Add it in Owner first.'); continue; }
-      if (c.sold != null && c.sold < 0) { problems.push(item + ': evening is more than morning. Check the counts, or turn on Restock today if new stock arrived.'); continue; }
-      toSave.push({ r, data: {
-        date, item, morningStock: c.morning, additions: c.additions || 0, eveningStock: c.evening,
-        sold: c.sold, unitPrice: c.price, salesAmount: c.sales,
-        notes: null,
-      } });
+      if (phase === 'closing' && c.evening != null && c.price == null) { problems.push(item + ': no selling price in the Owner goods list, so sales cannot be calculated. Add it in Owner first.'); continue; }
+      if (phase === 'closing' && c.sold != null && c.sold < 0) { problems.push(item + ': closing is more than opening. Check the counts, or turn on Restock today if new stock arrived.'); continue; }
+      toSave.push({ r, data: phase === 'opening'
+        ? { date, item, morningStock: c.morning, additions: c.additions || 0,
+            eveningStock: null, sold: null, unitPrice: c.price, salesAmount: null,
+            notes: null }
+        : { date, item, morningStock: c.morning, additions: c.additions || 0,
+            eveningStock: c.evening, sold: c.sold, unitPrice: c.price,
+            salesAmount: c.sales, notes: null } });
     }
-    if (!toSave.length && !problems.length) problems.push('Nothing to save yet. Fill morning stock for at least one good.');
+    if (!toSave.length && !problems.length) problems.push('Nothing to save yet. Fill opening stock for at least one good.');
     if (problems.length) {
       errorBox.innerHTML = '';
       problems.forEach(p => errorBox.appendChild(el('div', null, p)));
@@ -4301,7 +4651,7 @@ async function makeBulkStockForm({ onCancel, onSaved }) {
       errorBox.style.display = '';
       return;
     }
-    clean = snap();
+    draft.clear();
     onSaved();
   });
   return form;

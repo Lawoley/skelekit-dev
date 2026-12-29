@@ -1,4 +1,16 @@
-// kit/nav.js — browser-history integration for the shell's router, plus the dirty-form guard registry both back paths share. The apps are single-page: without this, one browser-back gesture exits the app. createNav keeps an internal stack of { view, params } entries mirrored 1:1 with history entries (state { sk: index }).
+// kit/nav.js — browser-history integration for the shell's router.
+//
+// Back follows the LOGICAL HIERARCHY, not the visit history. Each view has
+// a parent (Add Entries opened from a customer goes back to that customer;
+// Reports goes back Home). The iPhone edge-swipe, the browser back button
+// and the in-app back buttons all land on that parent — never on whatever
+// page happened to be visited before, however many forward steps were
+// taken to get here. History entries exist only so the swipe gesture has
+// somewhere to land; their contents do not decide where back goes.
+//
+// Forms autosave their drafts (kit/drafts.js), so back never asks
+// "Discard unsaved changes?" — a confirm() fired mid-gesture is what made
+// swipe-back feel broken on iPhone, and the typing is safe in the draft.
 
 export const DISCARD_MESSAGE = 'Discard unsaved changes?';
 
@@ -16,9 +28,10 @@ export function anyDirtyForm() {
   return false;
 }
 
+// Drafts autosave, so leaving a form discards nothing. Kept for callers
+// that still ask; it always allows the move.
 export function confirmDiscard() {
-  if (!anyDirtyForm()) return true;
-  return Boolean(globalThis.confirm(DISCARD_MESSAGE));
+  return true;
 }
 
 /** Every opened view starts at the top; nothing carries a scroll position from the view before. */
@@ -26,7 +39,14 @@ function toTop() {
   try { if (typeof window !== 'undefined' && window.scrollTo && window.scrollY !== 0) window.scrollTo(0, 0); } catch (_) {}
 }
 
-export function createNav({ render: renderView }) {
+/**
+ * createNav({ render, parentOf })
+ *   render(view, params) draws a view.
+ *   parentOf(view, params) => { view, params } | null — the logical
+ *   parent back should land on; null at the root. Without parentOf, back
+ *   falls back to the previously visited view.
+ */
+export function createNav({ render: renderView, parentOf = null }) {
   const render = (view, params) => {
     toTop();
     const r = renderView(view, params);
@@ -34,70 +54,61 @@ export function createNav({ render: renderView }) {
     toTop();
     return r;
   };
-  let stack = [];
-  let index = -1;
-  let bypassGuard = false;
-  let overlayCloser = null;
+
+  let currentEntry = null;   // { view, params } on screen now
+  let depth = 0;             // history depth token mirrored in state { sk }
+  let visited = [];          // fallback stack when no parentOf is supplied
+  let forwardEntry = null;   // where a forward swipe returns to
+  let overlayCloser = null;  // edit forms opened over a view
 
   const same = (a, b) =>
     !!a && !!b && a.view === b.view &&
     JSON.stringify(a.params || {}) === JSON.stringify(b.params || {});
 
-  const current = () => stack[index] || null;
+  const hist = (fn) => {
+    try { fn(window.history); } catch (_) {}
+  };
 
-  const hist = (fn) => { try { fn(); } catch (_) {} };
-
-  function popTo(j) {
-    bypassGuard = true;
-    try {
-      history.go(j - index);
-    } catch (_) {
-      index = j;
-      render(stack[index].view, stack[index].params);
-    }
+  function show(entry) {
+    currentEntry = entry;
+    render(entry.view, entry.params);
   }
 
   function start(view, params = {}) {
-    stack = [{ view, params }];
-    index = 0;
-    hist(() => history.replaceState({ sk: 0 }, ''));
-    render(view, params);
+    depth = 0;
+    visited = [{ view, params }];
+    forwardEntry = null;
+    hist((h) => h.replaceState({ sk: 0 }, ''));
+    show({ view, params });
   }
 
+  // A forward move: a new history entry so swipe-back has somewhere to
+  // land. No shortcut when the target was visited before — where back
+  // goes is the parent's business, not the stack's.
   function go(view, params = {}) {
     const target = { view, params };
-    if (same(target, current())) {
-      hist(() => history.replaceState({ sk: index }, ''));
-      render(view, params);
+    forwardEntry = null;
+    if (same(target, currentEntry)) {
+      hist((h) => h.replaceState({ sk: depth }, ''));
+      show(target);
       return;
     }
-    if (index > 0 && same(target, stack[index - 1])) {
-      popTo(index - 1);
-      return;
-    }
-    stack = stack.slice(0, index + 1);
-    stack.push(target);
-    index++;
-    hist(() => history.pushState({ sk: index }, ''));
-    render(view, params);
+    visited.push(target);
+    depth++;
+    hist((h) => h.pushState({ sk: depth }, ''));
+    show(target);
   }
 
+  // An in-app back (or a save landing): replace the current history entry
+  // with the target, so the next swipe continues up the hierarchy from
+  // there instead of returning to the form just left.
   function backTo(view, params = {}) {
-    if (!confirmDiscard()) return false;
     const target = { view, params };
-    for (let j = index - 1; j >= 0; j--) {
-      if (same(target, stack[j])) {
-        popTo(j);
-        return true;
-      }
-    }
-    if (index === -1) {
-      render(view, params);
-      return true;
-    }
-    stack[index] = target;
-    hist(() => history.replaceState({ sk: index }, ''));
-    render(view, params);
+    forwardEntry = null;
+    visited = visited.filter((e) => !same(e, target));
+    visited.push(target);
+    hist((h) => h.replaceState({ sk: depth }, ''));
+    show(target);
     return true;
   }
 
@@ -105,43 +116,59 @@ export function createNav({ render: renderView }) {
     overlayCloser = fn || null;
   }
 
-  function restorePosition() {
-    hist(() => history.pushState({ sk: index }, ''));
-    stack = stack.slice(0, index + 1);
+  function logicalParent() {
+    if (!currentEntry) return null;
+    if (parentOf) {
+      try {
+        const p = parentOf(currentEntry.view, currentEntry.params || {});
+        if (p && p.view) return { view: p.view, params: p.params || {} };
+        return null;
+      } catch (_) { return null; }
+    }
+    for (let i = visited.length - 2; i >= 0; i--) {
+      if (!same(visited[i], currentEntry)) return visited[i];
+    }
+    return null;
   }
 
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('popstate', (e) => {
       const sk = (e && e.state && typeof e.state.sk === 'number') ? e.state.sk : null;
-      if (sk === null || sk === index || !stack[sk]) return;
-      if (sk < index) {
-        if (overlayCloser) {
-          restorePosition();
-          if (confirmDiscard()) {
-            const close = overlayCloser;
-            overlayCloser = null;
-            close();
-          }
-          return;
+      if (sk === null || sk === depth) return;
+
+      if (sk > depth) {
+        depth = sk;
+        if (forwardEntry) {
+          const target = forwardEntry;
+          forwardEntry = null;
+          show(target);
         }
-        if (!bypassGuard && anyDirtyForm()) {
-          restorePosition();
-          if (globalThis.confirm(DISCARD_MESSAGE)) {
-            bypassGuard = true;
-            hist(() => history.back());
-          }
-          return;
-        }
-        bypassGuard = false;
-        index = sk;
-        render(stack[index].view, stack[index].params);
         return;
       }
-      bypassGuard = false;
-      index = sk;
-      render(stack[index].view, stack[index].params);
+
+      depth = sk;
+      if (overlayCloser) {
+        // An edit form sits over this view: back closes it and stays.
+        // Re-arm one history entry so the next swipe can leave the view.
+        const close = overlayCloser;
+        overlayCloser = null;
+        depth++;
+        hist((h) => h.pushState({ sk: depth }, ''));
+        close();
+        return;
+      }
+      const parent = logicalParent();
+      if (!parent) {
+        if (currentEntry) show(currentEntry);
+        return;
+      }
+      forwardEntry = currentEntry;
+      visited = visited.filter((en) => !same(en, parent));
+      visited.push(parent);
+      hist((h) => h.replaceState({ sk: depth }, ''));
+      show(parent);
     });
   }
 
-  return { start, go, backTo, current, setOverlayCloser };
+  return { start, go, backTo, current: () => currentEntry, setOverlayCloser };
 }

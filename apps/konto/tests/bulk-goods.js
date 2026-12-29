@@ -165,50 +165,87 @@ await sleep(50);
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home 2');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => btnByText('Bulk Stock Entry'), 'stock view');
-click(btnByText('Bulk Stock Entry'));
+await until(() => btnByText('Stock Take'), 'stock view');
+report('no Add One Item in stock book', !btnByText('Add One Item'));
+click(btnByText('Stock Take'));
 await until(() => view.querySelector('table'), 'bulk table');
 let form = document.querySelector('#view form.sk-form');
 let rows = $$('tbody tr', form);
 report('bulk table has every good on one screen', rows.length >= 35, rows.length + ' rows');
 const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-stock-name')?.textContent === name);
-const inputs = (tr) => $$('input', tr); // morning, brought in, evening (name + price locked from Owner)
+const inputs = (tr) => $$('input', tr); // opening, brought in, closing (name + price locked from Owner)
 let rice = rowFor('Rice');
 report('item name locked read-only from Owner, no name box', !!rice && !$$('input', rice).some(i => i.value === 'Rice'));
 report('selling price fetched read-only from goods list, no price column', rice.textContent.includes('₦5,000 each') && inputs(rice).length === 3 && !form.textContent.includes('Price'));
 report('no paste/import in stock, boxes only', !form.querySelector('textarea') && !form.textContent.includes('Paste'));
+report('stock take starts as opening stock, closing hidden', form.textContent.includes('Opening stock')
+  && $$('.sk-closing-col', form).every(c => c.style.display === 'none')
+  && !!btnByText('Save Opening Stock', form));
 const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
-report('brought in hidden behind Restock today, default morning/evening', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
+report('brought in hidden behind Restock today', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
 click(restockSwitch);
 report('Restock today toggle reveals brought in column', restockSwitch.getAttribute('aria-checked') === 'true' && $$('.sk-restock-col', form).every(c => c.style.display !== 'none') && form.textContent.includes('Brought in') && !form.textContent.includes('Additions'));
-report('morning carried from last evening count', inputs(rice)[0].value === '10', inputs(rice)[0].value);
-type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10'); type(inputs(rice)[2], '48');
-report('sold/sales auto in table', rice.textContent.includes('12') && rice.textContent.includes('₦60,000'), rice.textContent);
+report('opening carried from last closing count', inputs(rice)[0].value === '10', inputs(rice)[0].value);
+type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10');
 let beans = rowFor('Beans');
-type(inputs(beans)[0], '30'); type(inputs(beans)[2], '25');
+type(inputs(beans)[0], '30');
 const good3 = rowFor('Good 3');
-type(inputs(good3)[0], '20'); type(inputs(good3)[1], '5'); type(inputs(good3)[2], '20');
-report('third row filled by boxes', inputs(good3)[0].value === '20' && good3.textContent.includes('5'));
+type(inputs(good3)[0], '20'); type(inputs(good3)[1], '5');
+submitForm(form);
+await until(async () => (await db.StockDay.list({ date: today })).length === 3, 'opening saved');
+let saved = await db.StockDay.list({ date: today });
+report('opening saved, closing still empty', saved.every(r => r.eveningStock == null && r.sold == null),
+  JSON.stringify(saved));
+report('untouched catalogue rows skipped', saved.length === 3);
+// After opening save the button becomes Take Closing Stock.
+await until(() => btnByText('Take Closing Stock'), 'closing button');
+click(btnByText('Take Closing Stock'));
+await until(() => view.querySelector('table'), 'closing table');
+form = document.querySelector('#view form.sk-form');
+rice = rowFor('Rice');
+report('closing phase: opening locked, closing shown', form.textContent.includes('Closing stock')
+  && inputs(rice)[0].value === '50' && inputs(rice)[0].disabled
+  && $$('.sk-closing-col', form).every(c => c.style.display !== 'none')
+  && !!btnByText('Save Closing Stock', form));
+report('edit opening stock option present', !!btnByText('Edit opening stock', form));
+click(btnByText('Edit opening stock', form));
+report('edit opening unlocks opening column', !inputs(rice)[0].disabled);
+type(inputs(rice)[0], '52');
+click(btnByText('Done editing opening', form));
+report('opening relocked after editing', inputs(rice)[0].disabled && inputs(rice)[0].value === '52');
+type(inputs(rice)[0], '52'); // disabled value stays
+// restore opening to 50 through edit, so sold maths below stays 12
+click(btnByText('Edit opening stock', form));
+type(inputs(rice)[0], '50');
+click(btnByText('Done editing opening', form));
+type(inputs(rice)[2], '48');
+beans = rowFor('Beans');
+type(inputs(beans)[2], '25');
+const good3b = rowFor('Good 3');
+type(inputs(good3b)[2], '20');
+report('sold/sales auto in table', rice.textContent.includes('12') && rice.textContent.includes('₦60,000'), rice.textContent);
 report('totals line live', form.textContent.includes('Totals'));
 submitForm(form);
-await until(async () => (await db.StockDay.list({ date: today })).length === 3, 'bulk saved');
-const saved = await db.StockDay.list({ date: today });
+await until(async () => {
+  const r = (await db.StockDay.list({ date: today })).find(x => x.item === 'Rice');
+  return r && r.eveningStock === 48;
+}, 'closing saved');
+saved = await db.StockDay.list({ date: today });
 const riceRec = saved.find(r => r.item === 'Rice');
-report('bulk rows saved with auto sold/sales', riceRec.sold === 12 && riceRec.salesAmount === 60000, JSON.stringify(riceRec));
-report('untouched catalogue rows skipped', saved.length === 3);
+report('closing rows saved with auto sold/sales', riceRec.sold === 12 && riceRec.salesAmount === 60000, JSON.stringify(riceRec));
 const beansAvail = $$('.sk-avail-row').find(r => r.textContent.includes('Beans'));
 report('blank low means no low warning, global ignored', !!beansAvail && beansAvail.textContent.includes('Available') && !beansAvail.textContent.includes('low at'), beansAvail && beansAvail.textContent);
 
-// Evening above morning+additions refused in bulk.
-await until(() => btnByText('Bulk Stock Entry'), 'stock again');
-click(btnByText('Bulk Stock Entry'));
+// Closing above opening+additions refused in bulk.
+await until(() => btnByText('Take Closing Stock'), 'stock again');
+click(btnByText('Take Closing Stock'));
 await until(() => view.querySelector('table'), 'bulk table 2');
 form = document.querySelector('#view form.sk-form');
 rice = rowFor('Rice');
 type(inputs(rice)[2], '999');
 submitForm(form);
 await sleep(150);
-report('bulk evening>morning refused', form.textContent.includes('evening is more than morning'));
+report('bulk closing>opening refused', form.textContent.includes('closing is more than opening'));
 click(btnByText('Cancel', form));
 await sleep(100);
 

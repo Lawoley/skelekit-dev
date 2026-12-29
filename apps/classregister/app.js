@@ -484,7 +484,24 @@ async function renderView(viewName, params = {}) {
   }
 }
 
-const nav = createNav({ render: (view, params) => renderView(view, params) });
+// Logical hierarchy: back lands on the parent page, not the last visited.
+function classParentOf(view, params = {}) {
+  switch (view) {
+    case 'home': return null;
+    case 'pupil': return { view: 'pupils' };
+    case 'subject': return { view: 'subjects' };
+    case 'pupil-report':
+    case 'pupil-annual-report':
+      return params.pupilId
+        ? { view: 'pupil', params: { pupilId: params.pupilId } }
+        : { view: 'home' };
+    default: return { view: 'home' };
+  }
+}
+const nav = createNav({
+  render: (view, params) => renderView(view, params),
+  parentOf: classParentOf,
+});
 function navigate(viewName, params = {}) { nav.go(viewName, params); }
 
 // ---- Term banner + switcher ----

@@ -1,0 +1,159 @@
+/**
+ * Draft autosave + logical-parent back.
+ * - Walk-in is a switch inside Add Entries, not a Home pivot/tab.
+ * - Typed entry lines survive swipe-back and reopen (draft restored),
+ *   carry across the Customer/Walk-in switch, and clear on save/clear.
+ * - Back (history/swipe) lands on the logical parent, never on the
+ *   previously visited page, and never asks to discard.
+ * Run: node apps/konto/tests/drafts-nav.js
+ */
+try { await import('fake-indexeddb/auto'); } catch (_) { console.error('needs fake-indexeddb'); process.exit(2); }
+let JSDOM;
+try { ({ JSDOM } = await import('jsdom')); } catch (_) { console.error('needs jsdom'); process.exit(2); }
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(appDir, 'index.html'), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/apps/konto/', pretendToBeVisual: true });
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.Option = dom.window.Option;
+globalThis.Node = dom.window.Node;
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.localStorage = dom.window.localStorage;
+globalThis.Event = dom.window.Event;
+globalThis.MouseEvent = dom.window.MouseEvent;
+globalThis.CustomEvent = dom.window.CustomEvent;
+let confirmCalls = 0;
+globalThis.confirm = () => { confirmCalls++; return false; };
+globalThis.alert = () => {};
+dom.window.confirm = globalThis.confirm;
+dom.window.alert = globalThis.alert;
+dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+
+let passed = 0, failed = 0;
+function report(name, ok, detail = '') {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, timeout = 6000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) { if (await fn()) return true; await sleep(25); }
+  throw new Error('timeout waiting for: ' + what);
+}
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function click(elm) { elm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); }
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+}
+const btnByText = (text, root = document) => $$('button', root).find(b => b.textContent.trim() === text);
+const pivot = (label) => $$('.sk-home-pivot', view).find(b => b.textContent.includes(label));
+const view = document.getElementById('view');
+const { db } = await import('../generated/db.js');
+
+const custId = await db.Customer.add({ firstName: 'Ejatonsoro' });
+await db.Good.add({ name: 'Goldberg', costPrice: 8000, sellingPrice: 9700, lowStockAt: 2 });
+
+await import('../app.js');
+await until(() => view.querySelector('.sk-home'), 'home');
+report('no Walk-in pivot on Home', !pivot('Walk-in'));
+
+// Forward steps: Home -> Stock -> Home -> Reports. Swipe back from
+// Reports must land Home (its parent), not Stock (previously visited).
+click(pivot('Stock Book'));
+await until(() => view.textContent.includes('Available stock'), 'stock');
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home after stock');
+click(pivot('Reports'));
+await until(() => view.textContent.includes('Expected money in'), 'reports');
+dom.window.history.back();
+await until(() => view.querySelector('.sk-home'), 'swipe back to parent home');
+report('swipe back from Reports lands Home, not previously visited Stock',
+  !!view.querySelector('.sk-home') && !view.textContent.includes('Available stock'));
+report('back never asked to discard', confirmCalls === 0, String(confirmCalls));
+
+// Deep path: Home -> Customers -> Customer -> Add Entries. Type, swipe
+// back to the customer (parent), reopen: draft restored.
+click(pivot('Customers'));
+await until(() => view.textContent.includes('Ejatonsoro'), 'customers');
+const custRow = $$('.sk-list-row', view).find(r => r.textContent.includes('Ejatonsoro'));
+click(custRow.querySelector('div'));
+await until(() => custRow.querySelector('.sk-row-open'), 'row expansion');
+click(custRow.querySelector('.sk-row-open'));
+await until(() => btnByText('Add Entries', view), 'customer page');
+click(btnByText('Add Entries', view));
+await until(() => view.querySelector('.sk-batch-row'), 'add entries');
+report('Customer/Walk-in switch inside Add Entries',
+  !!btnByText('Customer', view) && !!btnByText('Walk-in', view));
+let inputs = $$('.sk-batch-row input', view);
+type(inputs[0], 'Goldberg');
+type(inputs[1], '3');
+type(inputs[2], '9700');
+await sleep(500); // draft debounce
+report('draft autosaved note shows', view.textContent.includes('Draft autosaved'),
+  view.textContent.slice(0, 200));
+dom.window.history.back();
+await until(() => btnByText('Add Entries', view) && !view.querySelector('.sk-batch-row'),
+  'swipe back to customer parent');
+report('swipe back from Add Entries lands on the customer, no discard ask',
+  confirmCalls === 0, String(confirmCalls));
+click(btnByText('Add Entries', view));
+await until(() => view.querySelector('.sk-batch-row'), 'add entries again');
+inputs = $$('.sk-batch-row input', view);
+report('draft restored after swipe-back and reopen',
+  inputs[0].value === 'Goldberg' && inputs[1].value === '3' && inputs[2].value === '9700'
+  && view.textContent.includes('Draft restored'),
+  inputs.map(i => i.value).join('/'));
+
+// Switch to Walk-in: typed lines carry across; no customer picker.
+click(btnByText('Walk-in', view));
+await until(() => view.textContent.includes('no customer needed'), 'walk-in mode');
+inputs = $$('.sk-batch-row input', view);
+report('lines carry across Customer/Walk-in switch, picker gone',
+  inputs[0].value === 'Goldberg' && inputs[1].value === '3'
+  && !view.querySelector('.sk-ref-picker'));
+click(btnByText('Customer', view));
+await until(() => view.textContent.includes('Customer: Ejatonsoro'), 'customer mode back');
+inputs = $$('.sk-batch-row input', view);
+report('lines carry back to Customer mode', inputs[1].value === '3');
+
+// Clear Form deletes the draft: leave and reopen blank.
+click(btnByText('Clear Form', view));
+await sleep(500);
+dom.window.history.back();
+await until(() => btnByText('Add Entries', view) && !view.querySelector('.sk-batch-row'),
+  'back to customer after clear');
+click(btnByText('Add Entries', view));
+await until(() => view.querySelector('.sk-batch-row'), 'add entries third');
+inputs = $$('.sk-batch-row input', view);
+report('cleared draft does not come back',
+  inputs[0].value === '' && !view.textContent.includes('Draft restored'));
+
+// Payment draft: type cash, swipe to parent, reopen restored; save clears.
+dom.window.history.back();
+await until(() => btnByText('Record Payment', view), 'customer again');
+click(btnByText('Record Payment', view));
+await until(() => view.querySelector('.sk-form') && btnByText('Save Payment', view), 'record payment');
+const cashLabel = $$('label', view).find(l => l.textContent.startsWith('Cash'));
+type(cashLabel.querySelector('input'), '5000');
+await sleep(500);
+dom.window.history.back();
+await until(() => btnByText('Record Payment', view) && !view.querySelector('.sk-form'),
+  'swipe back from payment to customer');
+click(btnByText('Record Payment', view));
+await until(() => view.textContent.includes('Draft restored'), 'payment draft restored');
+const cashAgain = $$('label', view).find(l => l.textContent.startsWith('Cash'));
+report('payment draft restored', cashAgain.querySelector('input').value === '5000');
+click(btnByText('Save Payment', view));
+await until(async () => (await db.Entry.list()).some(e => e.kind === 'payment' && e.amount === 5000),
+  'payment saved');
+await sleep(300);
+report('no discard confirm anywhere in the run', confirmCalls === 0, String(confirmCalls));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

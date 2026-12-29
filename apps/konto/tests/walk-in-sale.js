@@ -68,9 +68,13 @@ report('before walk-in: Sales Today 18,600, Credit Today 18,600',
   stat('Sales Today').includes('18,600') && stat('Credit Today').includes('18,600'),
   stat('Sales Today') + ' / ' + stat('Credit Today'));
 
-// Home pivot opens Walk-in Sale with no customer picker.
-click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Walk-in Sale')));
-await until(() => view.textContent.includes('No customer needed'), 'walk-in form');
+// No Walk-in pivot on Home: it lives inside Add Entries as a switch.
+report('no Walk-in Sale pivot on Home',
+  !$$('.sk-home-pivot', view).some(b => b.textContent.includes('Walk-in')));
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Add Entries')));
+await until(() => btnByText('Walk-in', view), 'add entries switch');
+click(btnByText('Walk-in', view));
+await until(() => view.textContent.includes('no customer needed'), 'walk-in form');
 report('walk-in form has no customer picker and no bottle deposit',
   !view.querySelector('.sk-ref-picker') && !view.textContent.includes('Bottle deposit'));
 
@@ -99,7 +103,8 @@ type(paidCash, '5000');
 const paidTransfer = $$('label', view).find(l => l.textContent.startsWith('Paid Transfer'))?.querySelector('input');
 type(paidTransfer, '4500');
 click(btnByText('Save Sale', view));
-await until(() => view.textContent.includes('Walk-in sale'), 'entries after save');
+await until(async () => (await db.Entry.list()).some(e => e.kind === 'sale'), 'sale saved');
+await until(() => view.textContent.includes('walk-in sales'), 'entries after save');
 const saleLines = (await db.Entry.list()).filter(e => e.kind === 'sale');
 const salePay = (await db.Entry.list()).filter(e => e.kind === 'payment' && !e.customer);
 report('sale line + payment saved, customer null on both',
