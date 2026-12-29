@@ -2018,9 +2018,16 @@ async function renderOwnerView() {
     viewEl.appendChild(card);
   }
 
-  // Change PIN
+  // Change PIN — a quiet settings row at the bottom, collapsed.
+  // Goods and profit are the screen; this is housekeeping.
+  const pinDetails = document.createElement('details');
+  pinDetails.style.cssText = 'margin-top:28px;border-top:1px solid var(--color-border,#d8dee6);padding-top:14px';
+  const pinSummary = document.createElement('summary');
+  pinSummary.textContent = 'Change Owner PIN';
+  pinSummary.style.cssText = 'cursor:pointer;font-size:14px;font-weight:600;color:var(--color-text-secondary,#5b6b7c);padding:6px 2px';
+  pinDetails.appendChild(pinSummary);
   const pinForm = document.createElement('form'); pinForm.className = 'sk-form'; pinForm.noValidate = true;
-  pinForm.appendChild(el('h2', null, 'Change Owner PIN'));
+  pinForm.style.marginTop = '12px';
   const mkPin = (labelText) => {
     const input = document.createElement('input');
     input.type = 'password'; input.setAttribute('inputmode', 'numeric'); input.maxLength = 4;
@@ -2038,7 +2045,8 @@ async function renderOwnerView() {
     pinMsg.textContent = r.ok ? 'Owner PIN changed.' : r.error;
     curPin.value = ''; newPin.value = '';
   });
-  viewEl.appendChild(pinForm);
+  pinDetails.appendChild(pinForm);
+  viewEl.appendChild(pinDetails);
 }
 
 function makeGoodForm({ good = null, goods = [], onCancel, onSaved }) {
