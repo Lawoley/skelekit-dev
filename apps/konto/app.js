@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.30 · 30 Dec 2026';
+const BUILD = 'v2.31 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -3715,8 +3715,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
 // Stock — one table, nothing else. Opening is compared with yesterday's
 // closing in the morning (editable, then Confirm opening and the Yesterday
 // column disappears). Sold and Sales update themselves from the day's
-// entries. In the evening the manual count goes in Closing and Confirm
-// closing locks it; Difference names every good where the count and the
+// entries. In the evening the manual count goes in Closing: that column
+// is always typeable, before opening is confirmed and after a closing
+// count has been confirmed, and Confirm closing saves what is typed.
+// Difference names every good where the count and the
 // entries disagree, in units and money, so unreconciled sales trace to
 // the exact goods. No summary text, no cards, no reconciliation wall.
 // ---------------------------------------------------------------------------
@@ -3725,7 +3727,6 @@ async function renderStockView(params = {}) {
   viewEl.appendChild(viewHeader('Stock', () => nav.backTo('home'), '← Home'));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : todayISO();
   const editOpening = !!params.editOpening;
-  const editClosing = !!params.editClosing;
 
   const [records, entries, goods] = await Promise.all([
     db.StockDay.list(), db.Entry.list(),
@@ -3781,9 +3782,6 @@ async function renderStockView(params = {}) {
   const showYesterday = editOpening
     || rows.some((r) => !r.openingConfirmed && r.yesterday != null);
   const anyOpeningConfirmed = rows.some((r) => r.openingConfirmed);
-  const anyClosingConfirmed = rows.some((r) => r.closingConfirmed);
-  const allClosingConfirmed = rows.filter((r) => r.openingConfirmed)
-    .every((r) => r.closingConfirmed);
 
   const dateRow = el('div', 'sk-filter-row');
   dateRow.style.cssText = 'display:flex;gap:10px;margin-bottom:10px;align-items:center;';
@@ -3817,7 +3815,8 @@ async function renderStockView(params = {}) {
     return;
   }
 
-  // Evening counts typed but not yet confirmed survive leaving the page.
+  // Evening counts typed but not yet confirmed survive leaving the page,
+  // including a correction typed over an already-confirmed count.
   const draftKey = 'konto-stock-closing-' + date;
   let closingDraft = {};
   try { closingDraft = JSON.parse(window.localStorage.getItem(draftKey) || '{}'); } catch (_) {}
@@ -3825,7 +3824,9 @@ async function renderStockView(params = {}) {
     try {
       const out = {};
       for (const r of rows) {
-        if (!r.closingConfirmed && r.closingInput.value.trim() !== '') {
+        const typed = r.closingInput.value.trim();
+        const saved = r.record ? r.record.eveningStock : null;
+        if (typed !== '' && (saved == null || looseNum(typed) !== Number(saved))) {
           out[r.name] = r.closingInput.value;
         }
       }
@@ -4002,15 +4003,16 @@ async function renderStockView(params = {}) {
     row.broughtInput = numInput(
       row.record && row.record.additions ? row.record.additions : null,
       row.name + ' brought in');
-    row.broughtInput.disabled = row.closingConfirmed && !editClosing && !editOpening;
+    row.broughtInput.disabled = row.closingConfirmed && !editOpening;
     tr.appendChild(cell(row.broughtInput, null, 'brought'));
     row.soldCell = el('span', 'sk-bulk-figure', '0');
     tr.appendChild(cell(row.soldCell, null, 'sold'));
     row.closingInput = numInput(
-      row.record && row.record.eveningStock != null ? row.record.eveningStock
-        : closingDraft[row.name], row.name + ' closing');
-    row.closingInput.disabled = !row.openingConfirmed && !editOpening
-      || (row.closingConfirmed && !editClosing);
+      closingDraft[row.name] != null ? closingDraft[row.name]
+        : row.record ? row.record.eveningStock : null, row.name + ' closing');
+    // Never disabled: the manual evening count is typed straight over
+    // the expected figure, and a confirmed count can be corrected the
+    // same way. Confirm closing saves it; until then the draft holds it.
     tr.appendChild(cell(row.closingInput, null, 'closing'));
     row.salesCell = el('span', 'sk-bulk-figure', '—');
     tr.appendChild(cell(row.salesCell, null, 'sales'));
@@ -4126,43 +4128,42 @@ async function renderStockView(params = {}) {
   }
 
   if (anyOpeningConfirmed && !editOpening) {
-    if (!allClosingConfirmed || editClosing) {
-      const confirmClosingBtn = el('button', 'btn btn-primary', 'Confirm closing');
-      confirmClosingBtn.type = 'button';
-      confirmClosingBtn.addEventListener('click', async () => {
-        const problems = [], toSave = [];
-        for (const row of rows) {
-          if (!row.openingConfirmed) continue;
-          const c = row.computed;
-          const p = validateCounts(row, c, { closing: true });
-          if (p.length) { problems.push(...p); continue; }
-          toSave.push({ row, fields: {
-            morningStock: c.opening, additions: c.brought || 0,
-            eveningStock: c.closing, sold: c.countedSold,
-            unitPrice: row.price, salesAmount: c.countedSold * row.price,
-          } });
+    // Always present, confirmed count or not: typing a correction in
+    // Closing and pressing this is how the correction is saved. There
+    // is no separate Edit closing step locking the column.
+    const confirmClosingBtn = el('button', 'btn btn-primary', 'Confirm closing');
+    confirmClosingBtn.type = 'button';
+    confirmClosingBtn.addEventListener('click', async () => {
+      const problems = [], toSave = [];
+      for (const row of rows) {
+        if (!row.openingConfirmed) {
+          if (row.closingInput.value.trim() !== '') {
+            problems.push(row.name + ': confirm opening before closing.');
+          }
+          continue;
         }
-        if (problems.length) { showProblems(problems); return; }
-        confirmClosingBtn.disabled = true;
-        try {
-          for (const { row, fields } of toSave) await saveRow(row, fields);
-        } catch (err) {
-          confirmClosingBtn.disabled = false;
-          showProblems([String(err && err.message ? err.message : err)]);
-          return;
-        }
-        try { window.localStorage.removeItem(draftKey); } catch (_) {}
-        navigate('stock', { date });
-      });
-      btnRow.appendChild(confirmClosingBtn);
-    }
-    if (anyClosingConfirmed && !editClosing) {
-      const editClosingBtn = el('button', 'btn', 'Edit closing');
-      editClosingBtn.type = 'button';
-      editClosingBtn.addEventListener('click', () =>
-        navigate('stock', { date, editClosing: true }));
-      btnRow.appendChild(editClosingBtn);
-    }
+        const c = row.computed;
+        const p = validateCounts(row, c, { closing: true });
+        if (p.length) { problems.push(...p); continue; }
+        toSave.push({ row, fields: {
+          morningStock: c.opening, additions: c.brought || 0,
+          eveningStock: c.closing, sold: c.countedSold,
+          unitPrice: row.price, salesAmount: c.countedSold * row.price,
+        } });
+      }
+      if (problems.length) { showProblems(problems); return; }
+      confirmClosingBtn.disabled = true;
+      try {
+        for (const { row, fields } of toSave) await saveRow(row, fields);
+      } catch (err) {
+        confirmClosingBtn.disabled = false;
+        showProblems([String(err && err.message ? err.message : err)]);
+        return;
+      }
+      try { window.localStorage.removeItem(draftKey); } catch (_) {}
+      navigate('stock', { date });
+    });
+    btnRow.appendChild(confirmClosingBtn);
   }
 }
 

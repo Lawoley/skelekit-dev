@@ -145,16 +145,17 @@ const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-s
 const inputs = (tr) => $$('input', tr);
 let riceRow = rowFor('Rice');
 report('stock item name locked to Owner list, choose not type', !!riceRow && !$$('input', riceRow).some(i => i.value === 'Rice'));
-report('confirm opening first, closing locked', !!btnByText('Confirm opening', form) && inputs(riceRow)[2].disabled);
+report('confirm opening first, closing still typeable', !!btnByText('Confirm opening', form) && !inputs(riceRow)[2].disabled);
 type(inputs(riceRow)[0], '50');
 type(inputs(riceRow)[1], '10');
+type(inputs(riceRow)[2], '48');
 click(btnByText('Confirm opening', form));
 await until(async () => (await db.StockDay.list()).length === 1, 'opening saved');
 await until(() => btnByText('Confirm closing'), 'confirm closing after opening');
 form = view; riceRow = rowFor('Rice');
-report('opening locked after confirm, edit opening present',
-  inputs(riceRow)[0].value === '50' && inputs(riceRow)[0].disabled && !!btnByText('Edit opening', form));
-type(inputs(riceRow)[2], '48');
+report('opening locked after confirm, edit opening present, typed closing kept',
+  inputs(riceRow)[0].value === '50' && inputs(riceRow)[0].disabled && !!btnByText('Edit opening', form)
+  && !inputs(riceRow)[2].disabled && inputs(riceRow)[2].value === '48');
 report('counted sold auto, not typed', riceRow.textContent.includes('12'), riceRow.textContent);
 report('sales gross sold x price, difference traces unrecorded',
   riceRow.textContent.includes('₦60,000') && riceRow.textContent.includes('+10'), riceRow.textContent);
@@ -167,10 +168,10 @@ await until(async () => {
 }, 'closing saved');
 const rec = (await db.StockDay.list())[0];
 report('stock record stored', rec.morningStock===50 && rec.additions===10 && rec.eveningStock===48 && rec.sold===12 && rec.salesAmount===60000, JSON.stringify(rec));
-await until(() => btnByText('Edit closing'), 'edit closing');
-click(btnByText('Edit closing'));
-await until(() => btnByText('Confirm closing'), 'confirm closing edit');
+await until(() => btnByText('Confirm closing'), 'confirm closing stays after save');
 form = view; riceRow = rowFor('Rice');
+report('confirmed closing typeable in place, no Edit closing button',
+  !inputs(riceRow)[2].disabled && inputs(riceRow)[2].value === '48' && !btnByText('Edit closing', form));
 type(inputs(riceRow)[2], '47');
 click(btnByText('Confirm closing', form));
 await until(async () => (await db.StockDay.list())[0].eveningStock === 47, 'edit saved');

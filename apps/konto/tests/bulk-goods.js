@@ -199,8 +199,8 @@ report('totals label pinned in Item column, value under Sales',
   moneyRow.textContent);
 report('morning: yesterday closing beside editable opening', inputs(rice)[0].value === '10'
   && !inputs(rice)[0].disabled && rice.textContent.includes('10'));
-report('closing locked until opening confirmed', inputs(rice)[2].disabled);
-type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10');
+report('closing typeable before opening confirmed', !inputs(rice)[2].disabled);
+type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10'); type(inputs(rice)[2], '48');
 let beans = rowFor('Beans');
 type(inputs(beans)[0], '30');
 const good3 = rowFor('Good 3');
@@ -215,8 +215,8 @@ await until(() => btnByText('Confirm closing'), 'confirm closing after opening')
 report('yesterday column disappears after confirm opening',
   !$$('th', view).some(th => th.textContent === 'Yesterday'));
 form = view; rice = rowFor('Rice');
-report('opening locked, closing open after confirm', inputs(rice)[0].value === '50'
-  && inputs(rice)[0].disabled && !inputs(rice)[2].disabled);
+report('opening locked, closing open after confirm, typed count kept', inputs(rice)[0].value === '50'
+  && inputs(rice)[0].disabled && !inputs(rice)[2].disabled && inputs(rice)[2].value === '48');
 report('edit opening option present', !!btnByText('Edit opening', form));
 click(btnByText('Edit opening', form));
 await until(() => $$('th', view).some(th => th.textContent === 'Yesterday'), 'yesterday back on edit');
@@ -253,11 +253,12 @@ report('closing rows saved with auto sold/sales', riceRec.sold === 12 && riceRec
 beans = rowFor('Beans');
 report('blank low means no low warning in table', !!beans && !beans.textContent.includes('Low stock'));
 
-// Closing above opening+brought refused.
-await until(() => btnByText('Edit closing'), 'edit closing');
-click(btnByText('Edit closing'));
-await until(() => btnByText('Confirm closing'), 'confirm closing edit');
+// Closing above opening+brought refused. A confirmed count stays
+// typeable in place: no Edit closing step locks the column.
+await until(() => btnByText('Confirm closing'), 'confirm closing stays after save');
 form = view; rice = rowFor('Rice');
+report('confirmed closing typeable in place, no Edit closing button',
+  !inputs(rice)[2].disabled && inputs(rice)[2].value === '48' && !btnByText('Edit closing', form));
 type(inputs(rice)[2], '999');
 click(btnByText('Confirm closing', form));
 await sleep(150);

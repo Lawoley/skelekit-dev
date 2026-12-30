@@ -71,5 +71,16 @@ await until(()=>view.textContent.includes('Difference'),'closing override');
 report('manual closing overrides, difference traces the good',
   view.textContent.includes('+1') && view.querySelector('.sk-stock-row--diff'),
   view.textContent.replace(/\s+/g,' ').slice(0,500));
+// A confirmed closing count is corrected by typing straight over it.
+const closingInput = view.querySelector('input[aria-label="Heineken crate closing"]');
+report('confirmed closing typeable in place',
+  !!closingInput && !closingInput.disabled && closingInput.value === '8'
+  && !$$('button').some(b => b.textContent.trim() === 'Edit closing'));
+type(closingInput, '7');
+report('correction updates difference at once', view.textContent.includes('+2'));
+click($$('button').find(b => b.textContent.trim() === 'Confirm closing'));
+await until(async () => (await db.StockDay.list())[0].eveningStock === 7, 'closing correction saved');
+report('closing correction saves sold and sales',
+  (await db.StockDay.list())[0].sold === 5 && (await db.StockDay.list())[0].salesAmount === 100000);
 console.log(`\nlive-stock-price: ${passed} passed, ${failed} failed`);
 process.exit(failed?1:0);
