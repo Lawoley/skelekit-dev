@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.31 · 30 Dec 2026';
+const BUILD = 'v2.32 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -2981,7 +2981,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     const hideSuggest = () => { suggestList.hidden = true; itemInput.setAttribute('aria-expanded', 'false'); };
     const pickGood = (good) => {
       itemInput.value = good.name;
-      priceInput.value = String(good.sellingPrice);
+      // Editing an old order: re-picking the same good must not reprice
+      // it at today's selling price. The stored unit price stands.
+      if (!(entryId && normName(good.name) === normName(item))) {
+        priceInput.value = String(good.sellingPrice);
+      }
       hideSuggest();
       updateSummary();
       if (!qtyInput.value.trim()) qtyInput.focus();
@@ -3012,7 +3016,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     itemInput.addEventListener('input', () => {
       showSuggest();
       const good = (wrap._goods || []).find(g => normName(g.name) === normName(itemInput.value));
-      if (good) { priceInput.value = String(good.sellingPrice); updateSummary(); }
+      if (good && !(entryId && normName(good.name) === normName(item))) {
+        priceInput.value = String(good.sellingPrice); updateSummary();
+      }
     });
     itemInput.addEventListener('blur', () => setTimeout(hideSuggest, 120));
     itemInput.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hideSuggest(); });
@@ -3600,7 +3606,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
       const discountPerUnit = discountRaw === '' ? 0 : looseNum(discountRaw.replace(/[\u20A6#]/g, ''));
       const grossAmount = Math.round(qty * price * 100) / 100;
       const discountAmount = Math.round(qty * discountPerUnit * 100) / 100;
-      completed.push({ item, quantity: qty, unitPrice: price, discountPerUnit,
+      const goodNow = (wrap._goods || []).find(g => normName(g.name) === normName(item));
+      const origLine = row.entryId ? originalGoods.find(e => e.id === row.entryId) : null;
+      const costPrice = origLine && normName(origLine.item) === normName(item) && origLine.costPrice != null
+        ? Number(origLine.costPrice)
+        : goodNow && Number(goodNow.costPrice) > 0 ? Number(goodNow.costPrice) : null;
+      completed.push({ item, quantity: qty, unitPrice: price, costPrice, discountPerUnit,
         grossAmount, discountAmount,
         amount: Math.round((grossAmount - discountAmount) * 100) / 100,
         entryId: row.entryId || null });
@@ -3635,7 +3646,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
         stamp = await nextOrderStamp(targetCustomerId);
       }
       for (const c of completed) {
-        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, note: noteInput.value.trim() || null, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, costPrice: c.costPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, note: noteInput.value.trim() || null, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
@@ -3771,9 +3782,20 @@ async function renderStockView(params = {}) {
   const rows = [...rowMap.values()]
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const row of rows) {
-    row.price = row.good ? Number(row.good.sellingPrice)
-      : row.record && row.record.unitPrice != null ? Number(row.record.unitPrice)
+    // Price snapshot rule: a past day keeps the unit price saved on its
+    // stock record, so raising a price in Owner today never revalues
+    // yesterday's stock sales or difference. Today uses today's price.
+    const savedPrice = row.record && row.record.unitPrice != null
+      ? Number(row.record.unitPrice) : null;
+    row.price = date < todayISO() && savedPrice != null ? savedPrice
+      : row.good ? Number(row.good.sellingPrice)
+      : savedPrice != null ? savedPrice
       : row.entryPrice;
+    const savedCost = row.record && row.record.costPrice != null
+      ? Number(row.record.costPrice) : null;
+    row.costPrice = date < todayISO() && savedCost != null ? savedCost
+      : row.good && Number(row.good.costPrice) > 0 ? Number(row.good.costPrice)
+      : savedCost;
     row.openingConfirmed = !!(row.record && row.record.morningStock != null);
     row.closingConfirmed = !!(row.record && row.record.eveningStock != null);
   }
@@ -4097,7 +4119,7 @@ async function renderStockView(params = {}) {
           eveningStock: row.record ? row.record.eveningStock : null,
           sold: row.closingConfirmed && c.countedSold != null ? c.countedSold
             : row.record ? row.record.sold : null,
-          unitPrice: row.price,
+          unitPrice: row.price, costPrice: row.costPrice,
           salesAmount: row.closingConfirmed && c.countedSold != null && row.price != null
             ? c.countedSold * row.price
             : row.record ? row.record.salesAmount : null,
@@ -4148,7 +4170,7 @@ async function renderStockView(params = {}) {
         toSave.push({ row, fields: {
           morningStock: c.opening, additions: c.brought || 0,
           eveningStock: c.closing, sold: c.countedSold,
-          unitPrice: row.price, salesAmount: c.countedSold * row.price,
+          unitPrice: row.price, costPrice: row.costPrice, salesAmount: c.countedSold * row.price,
         } });
       }
       if (problems.length) { showProblems(problems); return; }
@@ -4548,8 +4570,37 @@ async function renderOwnerView() {
     const idn = salesIdentity({ entries: goodEntries, stock: recs, from: range.from, to: range.to });
     const sold = idn.unitsSold;
     const sales = idn.grossSales;
-    const costKnown = Number(g.costPrice) > 0;
-    const cost = costKnown ? sold * Number(g.costPrice) : null;
+    const costKnown = Number(g.costPrice) > 0
+      || recs.some(r => Number(r.costPrice) > 0)
+      || goodEntries.some(e => Number(e.costPrice) > 0);
+    // Cost is snapshot per day, like selling price: entries carry the
+    // cost in force when sold, stock days carry theirs, so editing a
+    // cost in Owner today does not rewrite past profit. Days with no
+    // snapshot (old records) fall back to today's cost.
+    let cost = null;
+    if (costKnown) {
+      cost = 0;
+      const days = new Set([
+        ...recs.map(r => String(r.date || '').slice(0, 10)),
+        ...goodEntries.filter(inRange).map(e => entryDay(e)),
+      ]);
+      for (const day of days) {
+        const dayEntries = goodEntries.filter(e => entryDay(e) === day);
+        const rec = recs.find(r => String(r.date || '').slice(0, 10) === day);
+        const dayCost = rec && Number(rec.costPrice) > 0 ? Number(rec.costPrice)
+          : Number(g.costPrice) || 0;
+        let recordedUnits = 0;
+        for (const e of dayEntries) {
+          const q = Number(e.quantity);
+          const units = Number.isFinite(q) && q > 0 ? q : 1;
+          recordedUnits += units;
+          cost += units * (Number(e.costPrice) > 0 ? Number(e.costPrice) : dayCost);
+        }
+        const countedUnits = rec && (rec.eveningStock != null || rec.sold != null)
+          ? (stockChecks(rec).expectedSold ?? Number(rec.sold) ?? 0) : 0;
+        if (countedUnits > recordedUnits) cost += (countedUnits - recordedUnits) * dayCost;
+      }
+    }
     const profit = costKnown ? sales - cost : null;
     const liveHit = latestOnHand(allRecs, ownerEntries).get(norm(g.name));
     const onHand = liveHit ? liveHit.onHand : null;
@@ -4750,7 +4801,7 @@ async function renderOwnerView() {
     }
     card.appendChild(statStrip(figures));
     if (row.priceMismatch) card.appendChild(el('div', 'sk-figure-note sk-figure-note--warn',
-      '⚠ Some stock records used a different unit price than the selling price.'));
+      'Some stock records keep the price in force on their day.'));
     if (row.g.notes) card.appendChild(el('div', 'sk-figure-note', 'Notes: ' + row.g.notes));
     const actions = el('div', 'sk-btn-row');
     const delBtn = el('button', 'btn-text btn-text-danger', 'Delete');

@@ -3,7 +3,7 @@
 export const schema = {
   "app": "konto",
   "title": "Konto",
-  "version": 9,
+  "version": 10,
   "entities": [
     {
       "name": "Customer",
@@ -81,6 +81,7 @@ export const schema = {
           "name": "unitPrice",
           "type": "money"
         },
+        { "name": "costPrice", "type": "money", "min": 0, "system": true },
         {
           "name": "amount",
           "type": "money",
@@ -139,6 +140,7 @@ export const schema = {
         { "name": "eveningStock", "type": "number", "min": 0 },
         { "name": "sold", "type": "number", "min": 0 },
         { "name": "unitPrice", "type": "money", "min": 0 },
+        { "name": "costPrice", "type": "money", "min": 0, "system": true },
         { "name": "salesAmount", "type": "money", "min": 0 },
         { "name": "notes", "type": "text", "showOptional": true }
       ]

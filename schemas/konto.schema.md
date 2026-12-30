@@ -7,7 +7,7 @@ The YAML block below is the single source of truth. Everything in the app is gen
 ```yaml
 app: konto
 title: Konto
-version: 9
+version: 10
 
 entities:
   - name: Customer
@@ -35,6 +35,7 @@ entities:
       - { name: item, type: text }
       - { name: quantity, type: number }
       - { name: unitPrice, type: money }
+      - { name: costPrice, type: money, min: 0, system: true }
       - { name: amount, type: money, required: true, min: 1 }
       - { name: grossAmount, type: money, min: 0, system: true }
       - { name: discountAmount, type: money, min: 0, system: true }
@@ -64,6 +65,7 @@ entities:
       - { name: eveningStock, type: number, min: 0 }
       - { name: sold, type: number, min: 0 }
       - { name: unitPrice, type: money, min: 0 }
+      - { name: costPrice, type: money, min: 0, system: true }
       - { name: salesAmount, type: money, min: 0 }
       - { name: notes, type: text, showOptional: true }
 
@@ -153,7 +155,7 @@ reports:
 - **Discount:** per line in Add Entries. Each goods row has a Discount/unit box; the line discount (`discountAmount` = quantity × `discountPerUnit`), gross (`grossAmount` = quantity × selling price) and net (`amount`) calculate automatically, and the customer owes the net. No order-level discount or reason. Reports and History show gross, discount and net for the period; the Owner profit audit shows gross sales, discounts given, net sales and profit after discounts, with each discounted order listed by customer and date.
 - **Bottle deposit:** no tab of its own. In Add Entries a Bottle deposit toggle reveals bottles out and crates out in separate boxes (either or both), and the deposit money, which is itself the collateral: tick Cash, Transfer or Both, and Both reveals the deposit cash and deposit transfer split boxes. No separate collateral box. No ID is asked for and no return date is promised or stored; a deposit still out after 7 days reads Overdue. Returns and refunds are recorded against the same record, partial returns included, and the deposit held is always deposit minus refunds. Bottles owed and deposits held sit beside money owed at the front of Reports.
 - **Entry note:** one short optional note per order (customer or walk-in), typed in Add Entries, shown on the order card and invoice. Never required, no separate tab.
-- **Walk-in name:** a walk-in sale may carry a name (`walkInName`, schema version 9) typed in Add Entries so that sale can be traced later without registering a customer. Never required, no optional label; shown wherever the walk-in appears (entries, search, history, daily report, cash trace, invoice) and carried in backup. Sales is one figure everywhere: customer and walk-in goods are never split into walk-in/immediate sections.
+- **Walk-in name:** a walk-in sale may carry a name (`walkInName`, schema version 10) typed in Add Entries so that sale can be traced later without registering a customer. Never required, no optional label; shown wherever the walk-in appears (entries, search, history, daily report, cash trace, invoice) and carried in backup. Sales is one figure everywhere: customer and walk-in goods are never split into walk-in/immediate sections.
 - **Delivery charge:** a toggle in Add Entries, no tab. On, one Delivery charge box appears; the charge saves as its own credit line on the same order (item 'Delivery charge', `deliveryAmount` = the charge), so the customer owes goods net plus delivery and the receipt shows it separate. It is not stock: reconciliation keeps it out of goods credit and states delivery charges on their own line; Owner profit adds delivery charges as income, and the fuel itself is recorded as an Expense.
 - **Expenses:** money taken out of the register (lunch, fuel, vehicle repair, anything typed). Record Expense: date, category typed or picked, amount, paid by Cash, Transfer or Both (Both reveals the split boxes, which must add up to the amount), and a note. Expenses show in History, Reports and the reconciliation as money out, and Owner profit is stated after expenses.
 - **Reconciliation:** one identity everywhere (Stock per day, History, Reports, Owner): gross stock sales − discounts given = net stock sales (one figure, customer and walk-in goods together); expected money in = sales the evening count revealed + payments received (cash/transfer split) + bottle deposits taken − refunds − expenses paid out. Deposits held are a liability, never income or profit. Credit exceeding net stock sales is flagged.
@@ -162,3 +164,5 @@ reports:
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.
 - Debtors is the trader's most-used screen: who owes, how much, and for how long.
 - The currency is the owner's setting, not part of the schema: the Naira (NGN, ₦) is the default, and the app renders every `money` value with the configured currency symbol. A book holds one currency, and amounts are plain numbers with no conversion.
+
+- **Price snapshots:** every goods entry stores the unit selling price (and cost) in force when it was sold, and every stock day stores its unit price and cost. Changing a price in Owner changes new entries and today onward only; past entries, stock sales, differences and profit keep the price of their day.
