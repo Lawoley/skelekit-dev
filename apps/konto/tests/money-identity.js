@@ -149,7 +149,7 @@ await until(() => view.querySelector('.sk-home'), 'home from entries');
 
 // Reports reconciliation: every figure.
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Expected money in'), 'reports');
+await until(() => view.textContent.includes('Net sales'), 'reports');
 text = view.textContent.replace(/\s+/g, ' ');
 for (const [name, needle] of [
   ['gross sales', 'Gross sales: ₦55,000'],
@@ -157,16 +157,16 @@ for (const [name, needle] of [
   ['net sales', 'Net sales: ₦52,500'],
   ['net credit', 'Credit: ₦38,000'],
   ['delivery', 'Delivery charges: ₦4,000'],
-  ['payments cash', 'Cash payments: ₦18,000'],
-  ['payments transfer', 'Transfer payments: ₦9,500'],
+  ['payments cash', 'Cash: ₦18,000'],
+  ['payments transfer', 'Transfer: ₦9,500'],
   ['payments total', 'Payments: ₦27,500'],
   ['deposits', 'Deposits: ₦5,500'],
   ['refunds negative', 'Refunds: −₦1,500'],
   ['net cash', 'Net cash: ₦18,500'],
-  ['net transfer', 'Net transfer: ₦9,500'],
   ['expenses', 'Expenses: −₦3,500'],
-  ['expected', 'Expected money in: ₦33,000'],
-]) report('reports ' + name, text.includes(needle), needle + ' || ' + text.slice(0, 900));
+  ['sold no entry separate', 'Sold, no entry: ₦5,000'],
+  ['no expected money in', 'Expected money in'],
+]) report('reports ' + name, name.startsWith('no ') ? !text.includes(needle) : text.includes(needle), needle + ' || ' + text.slice(0, 900));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

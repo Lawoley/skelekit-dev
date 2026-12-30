@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.29 · 30 Dec 2026';
+const BUILD = 'v2.30 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -232,9 +232,11 @@ function stockChecks(r) {
  *   = net sales
  *   Sales is one figure on every surface; walk-in and customer goods are
  *   never split into sections.
- * Money that should have come in over the period:
- *   sales the count revealed + payments received (cash/transfer, incl.
- *   old debts and Paid Now) + bottle deposits taken - refunds - expenses.
+ * Money in is payments received only (cash/transfer, incl. old debts
+ *   and Paid Now), plus bottle deposits taken, less refunds. Sales the
+ *   evening count revealed with no entry are stated on their own under
+ *   Stock, never folded into money in: the count cannot say whether
+ *   the entry or the money is missing.
  * Delivery charges are not stock: they sit on the order as their own
  * credit line, owed by the customer, stated separately and kept out of
  * goods credit so the stock identity still balances. Expenses are money
@@ -293,7 +295,6 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     .sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
   const netSales = identity.netSales;
   const immediateSales = identity.immediateSales;
-  const expectedMoneyIn = identity.unrecordedSales + paymentsTotal + depositsTaken - refunds - expensesTotal;
   const held = bottleTotalsAsOf(deposits, to);
   return {
     from, to, grossSales: identity.grossSales, netSales,
@@ -306,7 +307,6 @@ function computeReconciliation({ entries = [], stock = [], deposits = [], expens
     paymentsCash, paymentsTransfer, paymentsTotal, paymentsUnsplit,
     depositsTakenCash, depositsTakenTransfer, depositsTaken,
     refundsCash, refundsTransfer, refunds,
-    expectedMoneyIn,
     netCash: paymentsCash + depositsTakenCash - refundsCash - expensesCash,
     netTransfer: paymentsTransfer + depositsTakenTransfer - refundsTransfer - expensesTransfer,
     receivablesChange: netCredit + identity.creditDeliveryCharges - (paymentsTotal - walkInPayments),
@@ -322,42 +322,40 @@ async function reconcilePeriod(from, to) {
     db.Expense ? db.Expense.list() : Promise.resolve([])]);
   return computeReconciliation({ entries, stock, deposits, expenses, from, to });
 }
-/** Reconciliation lines shared by History / Reports / Owner / Stock. */
-function reconciliationLines(r, { profit = null } = {}) {
-  const lines = [
-    'Gross sales: ' + formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)',
-    ...(r.discount>0?['Discounts: −' + formatMoney(r.discount)]:[]),
-    'Net sales: ' + formatMoney(r.netSales),
-    'Credit: ' + formatMoney(r.netCredit)
-      + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
-    ...((r.deliveryCharges||0)>0?['Delivery charges: ' + formatMoney(r.deliveryCharges)]:[]),
-    ...(r.countedShortfall > 0
-      ? ['⚠ Stock below entries: ' + formatMoney(r.countedShortfall)] : []),
-    'Cash payments: ' + formatMoney(r.paymentsCash),
-    'Transfer payments: ' + formatMoney(r.paymentsTransfer),
-    ...(r.paymentsUnsplit > 0 ? ['Unsplit payments: ' + formatMoney(r.paymentsUnsplit)] : []),
-    'Payments: ' + formatMoney(r.paymentsTotal),
-    ...(r.depositsTakenCash>0?['Cash deposits: ' + formatMoney(r.depositsTakenCash)]:[]),
-    ...(r.depositsTakenTransfer>0?['Transfer deposits: ' + formatMoney(r.depositsTakenTransfer)]:[]),
-    ...(r.depositsTaken>0?['Deposits: ' + formatMoney(r.depositsTaken)]:[]),
-    ...(r.refundsCash>0?['Cash refunds: −' + formatMoney(r.refundsCash)]:[]),
-    ...(r.refundsTransfer>0?['Transfer refunds: −' + formatMoney(r.refundsTransfer)]:[]),
-    ...(r.refunds>0?['Refunds: −' + formatMoney(r.refunds)]:[]),
-    ...((r.expensesByCategory || []).map(x => 'Expense — ' + x.category + ': −' + formatMoney(x.amount))),
-    ...((r.expensesCash||0)>0?['Cash expenses: −' + formatMoney(r.expensesCash)]:[]),
-    ...((r.expensesTransfer||0)>0?['Transfer expenses: −' + formatMoney(r.expensesTransfer)]:[]),
-    ...((r.expensesUnsplit || 0) > 0 ? ['Unsplit expenses: −' + formatMoney(r.expensesUnsplit)] : []),
-    ...((r.expensesTotal||0)>0?['Expenses: −' + formatMoney(r.expensesTotal)]:[]),
-    'Net cash: ' + formatMoney(r.netCash),
-    'Net transfer: ' + formatMoney(r.netTransfer),
-    'Expected money in: ' + formatMoney(r.expectedMoneyIn),
-    ...(r.bottlesOwed>0?['Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')]:[]),
-    ...(r.cratesOwed>0?['Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')]:[]),
-    ...(r.depositsHeld>0?['Deposits held: ' + formatMoney(r.depositsHeld)]:[]),
+/** Print rows for the money figures, same order and labels as the
+ *  screen groups below: Sales, Money in, Expenses, Stock, Bottles.
+ *  Net cash / Net transfer print only when they differ from the payment
+ *  split, so the same figure never prints twice under two names. */
+function moneyPrintRows(r) {
+  return [
+    ['Gross sales', formatMoney(r.grossSales)],
+    ...(r.discount > 0 ? [['Discounts', '−' + formatMoney(r.discount)]] : []),
+    ['Net sales', formatMoney(r.netSales)],
+    ['Credit', formatMoney(r.netCredit)],
+    ...((r.deliveryCharges || 0) > 0 ? [['Delivery charges', formatMoney(r.deliveryCharges)]] : []),
+    ['Cash', formatMoney(r.paymentsCash)],
+    ['Transfer', formatMoney(r.paymentsTransfer)],
+    ...(r.paymentsUnsplit > 0 ? [['Unsplit', formatMoney(r.paymentsUnsplit)]] : []),
+    ['Payments', formatMoney(r.paymentsTotal)],
+    ...(r.depositsTakenCash > 0 ? [['Cash deposits', formatMoney(r.depositsTakenCash)]] : []),
+    ...(r.depositsTakenTransfer > 0 ? [['Transfer deposits', formatMoney(r.depositsTakenTransfer)]] : []),
+    ...(r.depositsTaken > 0 ? [['Deposits', formatMoney(r.depositsTaken)]] : []),
+    ...(r.refundsCash > 0 ? [['Cash refunds', '−' + formatMoney(r.refundsCash)]] : []),
+    ...(r.refundsTransfer > 0 ? [['Transfer refunds', '−' + formatMoney(r.refundsTransfer)]] : []),
+    ...(r.refunds > 0 ? [['Refunds', '−' + formatMoney(r.refunds)]] : []),
+    ...((r.expensesByCategory || []).map(x => [x.category, '−' + formatMoney(x.amount)])),
+    ...((r.expensesTotal || 0) > 0 ? [['Expenses', '−' + formatMoney(r.expensesTotal)]] : []),
+    ...(r.netCash !== r.paymentsCash ? [['Net cash', formatMoney(r.netCash)]] : []),
+    ...(r.netTransfer !== r.paymentsTransfer ? [['Net transfer', formatMoney(r.netTransfer)]] : []),
+    ...(r.unrecordedSales > 0 ? [['Sold, no entry', formatMoney(r.unrecordedSales)]] : []),
+    ...(r.countedShortfall > 0 ? [['Stock below entries', formatMoney(r.countedShortfall)]] : []),
+    ...(r.bottlesOwed > 0 ? [['Bottles owed', String(r.bottlesOwed)
+      + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')]] : []),
+    ...(r.cratesOwed > 0 ? [['Crates owed', String(r.cratesOwed)
+      + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')]] : []),
+    ...(r.depositsHeld > 0 ? [['Deposits held', formatMoney(r.depositsHeld)]] : []),
+    ...(r.stockChecksFlagged ? [['Stock checks', String(r.stockChecksFlagged)]] : []),
   ];
-  if (r.stockChecksFlagged) lines.push('⚠ Stock checks: ' + r.stockChecksFlagged);
-  if (profit) lines.push(...profit);
-  return lines;
 }
 /** One figure row: label left, value right, tabular. kind: total|hero|warn|note */
 function figureRow(label, value, kind = '') {
@@ -426,53 +424,72 @@ function controlsCard(...children) {
   for (const c of children) if (c) card.appendChild(c);
   return card;
 }
-/** Reconciliation as grouped figure cards, not a wall of text. Same figures
- *  as reconciliationLines (print), one identity everywhere. */
-function reconciliationCard(r, title, opts = {}) {
-  const card = el('section', 'sk-detail-notes sk-reconciliation');
-  card.appendChild(el('div', 'sk-detail-title', title));
-  card.appendChild(figureGroup('Sales', [
-    figureRow('Gross sales', formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)'),
-    r.discount > 0 ? figureRow('Discounts', '−' + formatMoney(r.discount), 'negative') : null,
-    figureRow('Net sales', formatMoney(r.netSales), 'total'),
-    figureRow('Credit', formatMoney(r.netCredit)
-      + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
-      r.netCredit > 0 ? 'negative' : ''),
-    (r.deliveryCharges || 0) > 0 ? figureRow('Delivery charges', formatMoney(r.deliveryCharges), 'positive') : null,
-    r.countedShortfall > 0
-      ? figureRow('⚠ Stock below entries: ' + formatMoney(r.countedShortfall), null, 'warn')
-      : null,
+/** The money figures as distinct groups, one builder for Records and
+ *  Owner so the two can never drift: Sales (gross, discounts, net, then
+ *  credit and delivery under it), Money in (cash, transfer, payments),
+ *  Expenses, Stock on its own, Bottles. Component rows sit indented
+ *  under their group; each total carries the strong line. */
+function moneyFigureGroups(r) {
+  const groups = [
+    figureGroup('Sales', [
+      figureRow('Gross sales', formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)'),
+      r.discount > 0 ? figureRow('Discounts', '−' + formatMoney(r.discount), 'sub negative') : null,
+      figureRow('Net sales', formatMoney(r.netSales), 'total'),
+      figureRow('Credit', formatMoney(r.netCredit), 'sub' + (r.netCredit > 0 ? ' negative' : '')),
+      (r.deliveryCharges || 0) > 0
+        ? figureRow('Delivery charges', formatMoney(r.deliveryCharges), 'sub positive') : null,
+    ]),
+    figureGroup('Money in', [
+      figureRow('Cash', formatMoney(r.paymentsCash), 'sub' + (r.paymentsCash > 0 ? ' positive' : '')),
+      figureRow('Transfer', formatMoney(r.paymentsTransfer), 'sub' + (r.paymentsTransfer > 0 ? ' positive' : '')),
+      r.paymentsUnsplit > 0 ? figureRow('Unsplit', formatMoney(r.paymentsUnsplit), 'sub positive') : null,
+      figureRow('Payments', formatMoney(r.paymentsTotal), 'total' + (r.paymentsTotal > 0 ? ' positive' : '')),
+      r.depositsTakenCash > 0 ? figureRow('Cash deposits', formatMoney(r.depositsTakenCash), 'sub positive') : null,
+      r.depositsTakenTransfer > 0 ? figureRow('Transfer deposits', formatMoney(r.depositsTakenTransfer), 'sub positive') : null,
+      r.depositsTaken > 0 ? figureRow('Deposits', formatMoney(r.depositsTaken), 'total positive') : null,
+      r.refundsCash > 0 ? figureRow('Cash refunds', '−' + formatMoney(r.refundsCash), 'sub negative') : null,
+      r.refundsTransfer > 0 ? figureRow('Transfer refunds', '−' + formatMoney(r.refundsTransfer), 'sub negative') : null,
+      r.refunds > 0 ? figureRow('Refunds', '−' + formatMoney(r.refunds), 'total negative') : null,
+    ]),
+  ];
+  if ((r.expensesTotal || 0) > 0) groups.push(figureGroup('Expenses', [
+    ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'sub negative'))),
+    (r.expensesCash || 0) > 0 ? figureRow('Cash', '−' + formatMoney(r.expensesCash), 'sub negative') : null,
+    (r.expensesTransfer || 0) > 0 ? figureRow('Transfer', '−' + formatMoney(r.expensesTransfer), 'sub negative') : null,
+    (r.expensesUnsplit || 0) > 0 ? figureRow('Unsplit', '−' + formatMoney(r.expensesUnsplit), 'sub') : null,
+    figureRow('Expenses', '−' + formatMoney(r.expensesTotal), 'total negative'),
   ]));
-  card.appendChild(figureGroup('Money in', [
-    figureRow('Cash payments', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
-    figureRow('Transfer payments', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
-    r.paymentsUnsplit > 0 ? figureRow('Unsplit payments', formatMoney(r.paymentsUnsplit)) : null,
-    figureRow('Payments', formatMoney(r.paymentsTotal), 'total' + (r.paymentsTotal > 0 ? ' positive' : '')),
-    r.depositsTakenCash > 0 ? figureRow('Cash deposits', formatMoney(r.depositsTakenCash), 'positive') : null,
-    r.depositsTakenTransfer > 0 ? figureRow('Transfer deposits', formatMoney(r.depositsTakenTransfer), 'positive') : null,
-    r.depositsTaken > 0 ? figureRow('Deposits', formatMoney(r.depositsTaken), 'total positive') : null,
-    r.refundsCash > 0 ? figureRow('Cash refunds', '−' + formatMoney(r.refundsCash), 'negative') : null,
-    r.refundsTransfer > 0 ? figureRow('Transfer refunds', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
-    r.refunds > 0 ? figureRow('Refunds', '−' + formatMoney(r.refunds), 'total negative') : null,
-    figureRow('Net cash', formatMoney(r.netCash), moneyTone(r.netCash)),
-    figureRow('Net transfer', formatMoney(r.netTransfer), moneyTone(r.netTransfer)),
-    figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero ' + moneyTone(r.expectedMoneyIn)),
-  ]));
-  if ((r.expensesTotal || 0) > 0) card.appendChild(figureGroup('Expenses', [
-    ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'negative'))),
-    figureRow('Cash expenses', '−' + formatMoney(r.expensesCash || 0), (r.expensesCash || 0) > 0 ? 'negative' : ''),
-    figureRow('Transfer expenses', '−' + formatMoney(r.expensesTransfer || 0), (r.expensesTransfer || 0) > 0 ? 'negative' : ''),
-    (r.expensesUnsplit || 0) > 0 ? figureRow('Unsplit expenses', '−' + formatMoney(r.expensesUnsplit)) : null,
-    figureRow('Expenses total', '−' + formatMoney(r.expensesTotal || 0), 'total' + ((r.expensesTotal || 0) > 0 ? ' negative' : '')),
-  ]));
-  if (r.bottlesOwed > 0 || r.cratesOwed > 0 || r.depositsHeld > 0) card.appendChild(figureGroup('Bottles', [
-    r.bottlesOwed > 0 ? figureRow('Bottles owed', String(r.bottlesOwed) + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')) : null,
-    r.cratesOwed > 0 ? figureRow('Crates owed', String(r.cratesOwed) + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')) : null,
-    r.depositsHeld > 0 ? figureRow('Deposits held', formatMoney(r.depositsHeld), 'total') : null,
-  ]));
-  if (r.stockChecksFlagged) {
-    card.appendChild(figureRow('⚠ Stock checks: ' + r.stockChecksFlagged, null, 'warn'));
+  // Net cash / transfer only when deposits, refunds or expenses moved
+  // the register away from the payment split. Never a duplicate row.
+  if (r.netCash !== r.paymentsCash || r.netTransfer !== r.paymentsTransfer) {
+    groups.push(figureGroup('Left', [
+      r.netCash !== r.paymentsCash ? figureRow('Net cash', formatMoney(r.netCash), 'total ' + moneyTone(r.netCash)) : null,
+      r.netTransfer !== r.paymentsTransfer ? figureRow('Net transfer', formatMoney(r.netTransfer), 'total ' + moneyTone(r.netTransfer)) : null,
+    ]));
   }
+  // Stock stands alone: sold with no entry is not money in.
+  if (r.unrecordedSales > 0 || r.countedShortfall > 0 || r.stockChecksFlagged) {
+    groups.push(figureGroup('Stock', [
+      r.unrecordedSales > 0 ? figureRow('Sold, no entry', formatMoney(r.unrecordedSales), 'total negative') : null,
+      r.countedShortfall > 0 ? figureRow('Stock below entries', formatMoney(r.countedShortfall), 'warn') : null,
+      r.stockChecksFlagged ? figureRow('Stock checks', String(r.stockChecksFlagged), 'warn') : null,
+    ]));
+  }
+  if (r.bottlesOwed > 0 || r.cratesOwed > 0 || r.depositsHeld > 0) {
+    groups.push(figureGroup('Bottles', [
+      r.bottlesOwed > 0 ? figureRow('Bottles owed', String(r.bottlesOwed)
+        + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : ''), 'sub') : null,
+      r.cratesOwed > 0 ? figureRow('Crates owed', String(r.cratesOwed)
+        + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : ''), 'sub') : null,
+      r.depositsHeld > 0 ? figureRow('Deposits held', formatMoney(r.depositsHeld), 'total') : null,
+    ]));
+  }
+  return groups;
+}
+function reconciliationCard(r, title, opts = {}) {
+  const card = el('section', 'sk-detail-notes sk-figure-card sk-reconciliation');
+  card.appendChild(el('div', 'sk-detail-title', title));
+  for (const g of moneyFigureGroups(r)) card.appendChild(g);
   if (opts.profit) {
     const p = opts.profit;
     if (Array.isArray(p)) {
@@ -720,7 +737,7 @@ function kontoParentOf(view, params = {}) {
       return params.from === 'records'
         ? { view: 'records', params: params.date ? { date: params.date } : {} }
         : { view: 'entries' };   // Expenses sits inside Entries
-    case 'owing': return { view: 'customers' };    // Debtors sits inside Customers
+    case 'owing': return { view: 'home' };    // Debtors sits on Home
     case 'profile':
     case 'settings':
       // Opened from the header over any page: back returns to that page.
@@ -959,6 +976,8 @@ async function renderHomeView(params = {}) {
   ];
   const pivots = [
     { label: 'Entries', view: 'entries', icon: 'chart', detail: 'Orders and payments' },
+    { label: 'Debtors', view: 'owing', icon: 'people',
+      detail: owingCount ? `${owingCount} owing · ${formatMoney(outstanding)}` : 'Nobody owing' },
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'}` },
     { label: 'Stock', view: 'stock', icon: 'chart', detail: salesToday ? 'Sales ' + formatMoney(salesToday) : 'Opening and closing' },
     { label: 'Records', view: 'records', icon: 'chart', detail: 'Sales, money, stock, debtors' },
@@ -1168,9 +1187,7 @@ async function renderCustomersView() {
     });
     headControls.after(formEl);
   });
-  const debtorsBtn = el('button', 'btn', 'Debtors');
-  debtorsBtn.addEventListener('click', () => navigate('owing'));
-  const headControls = headRow(addBtn, debtorsBtn);
+  const headControls = headRow(addBtn);
   viewEl.append(headControls);
 
   // --- Customer list with computed balances ---
@@ -3817,14 +3834,35 @@ async function renderStockView(params = {}) {
     } catch (_) {}
   };
 
+  // Brought in is rare (once or twice a month): hidden behind the
+  // Restock today toggle, on by itself when the day already has
+  // brought-in stock so nothing hides.
+  const hasBrought = rows.some((r) => r.record && Number(r.record.additions) > 0);
   const scroll = el('div', 'sk-bulk-scroll');
   const table = document.createElement('table');
-  table.className = 'sk-bulk-table sk-stock-table';
+  table.className = 'sk-bulk-table sk-stock-table' + (hasBrought ? '' : ' sk-hide-brought');
+  const restock = makeToggleRow('Restock today', hasBrought, (on) => {
+    table.classList.toggle('sk-hide-brought', !on);
+  });
+  viewEl.appendChild(restock.row);
+  const colKeys = ['item', ...(showYesterday ? ['yesterday'] : []),
+    'opening', 'brought', 'sold', 'closing', 'sales', 'difference'];
+  const colgroup = document.createElement('colgroup');
+  for (const key of colKeys) {
+    const col = document.createElement('col');
+    col.dataset.col = key;
+    colgroup.appendChild(col);
+  }
+  table.appendChild(colgroup);
   const thead = document.createElement('thead');
   const hrow = document.createElement('tr');
   const headers = ['Item', ...(showYesterday ? ['Yesterday'] : []),
     'Opening', 'Brought in', 'Sold', 'Closing', 'Sales', 'Difference'];
-  for (const h of headers) hrow.appendChild(el('th', null, h));
+  headers.forEach((h, i) => {
+    const th = el('th', null, h);
+    th.dataset.col = colKeys[i];
+    hrow.appendChild(th);
+  });
   thead.appendChild(hrow);
   table.appendChild(thead);
   const tbody = document.createElement('tbody');
@@ -3842,9 +3880,10 @@ async function renderStockView(params = {}) {
     if (value != null && value !== '') input.value = String(value);
     return input;
   };
-  const cell = (node, cls) => {
+  const cell = (node, cls, col) => {
     const td = document.createElement('td');
     if (cls) td.className = cls;
+    if (col) td.dataset.col = col;
     td.appendChild(node);
     return td;
   };
@@ -3917,6 +3956,7 @@ async function renderStockView(params = {}) {
     vals.forEach((v, i) => {
       const td = el('td', i === 0 ? null : 'sk-bulk-figure'
         + (i === vals.length - 1 && hasDiff ? ' sk-stock-diff--bad' : ''), v);
+      td.dataset.col = colKeys[i];
       tr.appendChild(td);
     });
     tfoot.appendChild(tr);
@@ -3930,10 +3970,15 @@ async function renderStockView(params = {}) {
     for (const [label, value, cls] of moneyRows) {
       const mtr = document.createElement('tr');
       mtr.className = 'sk-stock-money-row';
-      const labelTd = el('td', null, label);
-      labelTd.colSpan = vals.length - 2;
-      labelTd.style.textAlign = 'right';
-      mtr.append(labelTd, el('td', 'sk-bulk-figure ' + cls, value), el('td', null, ''));
+      // One cell per column: the label stays pinned in the Item column
+      // while scrolling, the value sits under Sales, always aligned.
+      for (const key of colKeys) {
+        const td = key === 'item' ? el('td', 'sk-stock-money-label', label)
+          : key === 'sales' ? el('td', 'sk-bulk-figure ' + cls, value)
+          : el('td', null, '');
+        td.dataset.col = key;
+        mtr.appendChild(td);
+      }
       tfoot.appendChild(mtr);
     }
   }
@@ -3945,32 +3990,32 @@ async function renderStockView(params = {}) {
     itemWrap.appendChild(el('div', 'sk-stock-name', row.name));
     row.flagEl = el('div', 'sk-bulk-price', '');
     itemWrap.appendChild(row.flagEl);
-    tr.appendChild(cell(itemWrap));
+    tr.appendChild(cell(itemWrap, null, 'item'));
     if (showYesterday) {
       tr.appendChild(cell(el('span', 'sk-bulk-figure',
-        row.yesterday == null ? '—' : String(row.yesterday))));
+        row.yesterday == null ? '—' : String(row.yesterday)), null, 'yesterday'));
     }
     row.openingInput = numInput(
       row.record ? row.record.morningStock : row.yesterday, row.name + ' opening');
     row.openingInput.disabled = row.openingConfirmed && !editOpening;
-    tr.appendChild(cell(row.openingInput));
+    tr.appendChild(cell(row.openingInput, null, 'opening'));
     row.broughtInput = numInput(
       row.record && row.record.additions ? row.record.additions : null,
       row.name + ' brought in');
     row.broughtInput.disabled = row.closingConfirmed && !editClosing && !editOpening;
-    tr.appendChild(cell(row.broughtInput));
+    tr.appendChild(cell(row.broughtInput, null, 'brought'));
     row.soldCell = el('span', 'sk-bulk-figure', '0');
-    tr.appendChild(cell(row.soldCell));
+    tr.appendChild(cell(row.soldCell, null, 'sold'));
     row.closingInput = numInput(
       row.record && row.record.eveningStock != null ? row.record.eveningStock
         : closingDraft[row.name], row.name + ' closing');
     row.closingInput.disabled = !row.openingConfirmed && !editOpening
       || (row.closingConfirmed && !editClosing);
-    tr.appendChild(cell(row.closingInput));
+    tr.appendChild(cell(row.closingInput, null, 'closing'));
     row.salesCell = el('span', 'sk-bulk-figure', '—');
-    tr.appendChild(cell(row.salesCell));
+    tr.appendChild(cell(row.salesCell, null, 'sales'));
     row.diffCell = el('span', 'sk-bulk-figure sk-stock-diff', '—');
-    tr.appendChild(cell(row.diffCell));
+    tr.appendChild(cell(row.diffCell, null, 'difference'));
     tbody.appendChild(tr);
     for (const input of [row.openingInput, row.broughtInput, row.closingInput]) {
       input.addEventListener('input', () => { refreshRow(row); saveClosingDraft(); });
@@ -5075,7 +5120,7 @@ function ageingBadge(daysOwing) {
 
 
 async function renderOwingView() {
-  viewEl.appendChild(viewHeader('Debtors', () => nav.backTo('customers'), '← Customers'));
+  viewEl.appendChild(viewHeader('Debtors', () => nav.backTo('home'), '← Home'));
 
   // --- Skeleton shimmer while data loads ---
   for (let i = 0; i < 2; i++) {
@@ -5578,7 +5623,7 @@ async function periodSummary(from, to) {
   }
   const bottles = bottleTotalsAsOf(await db.BottleDeposit.list(), to);
   const recon = await reconcilePeriod(from, to);
-  return { rows, credit, paid, gross, discount, delivery, expenses, change: outAfter - outBefore, advances, outAfter, bottles, recon };
+  return { rows, credit, paid, gross, discount, delivery, expenses, change: outAfter - outBefore, outBefore, advances, outAfter, bottles, recon };
 }
 
 const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
@@ -5772,87 +5817,22 @@ async function renderRecordsView(params = {}) {
     const periodText = historyRangeLabel(from, to);
     const r = s.recon;
     const tbl = printTable(['Measure', 'Amount'], [
-      ['Gross sales', formatMoney(r.grossSales)],
-      ...(r.discount>0?[['Discounts', '−' + formatMoney(r.discount)]]:[]),
-      ['Net sales', formatMoney(r.netSales)],
-      ['Credit', formatMoney(r.netCredit)],
-      ...((r.deliveryCharges||0)>0?[['Delivery charges', formatMoney(r.deliveryCharges)]]:[]),
-      ...(r.countedShortfall > 0
-        ? [['⚠ Stock below entries', formatMoney(r.countedShortfall)]] : []),
-      ['Cash payments', formatMoney(r.paymentsCash)],
-      ['Transfer payments', formatMoney(r.paymentsTransfer)],
-      ...(r.paymentsUnsplit > 0 ? [['Unsplit payments', formatMoney(r.paymentsUnsplit)]] : []),
-      ['Payments', formatMoney(s.paid)],
-      ...(r.depositsTakenCash>0?[['Bottle deposits taken — cash', formatMoney(r.depositsTakenCash)]]:[]),
-      ...(r.depositsTakenTransfer>0?[['Bottle deposits taken — transfer', formatMoney(r.depositsTakenTransfer)]]:[]),
-      ...(r.depositsTaken>0?[['Bottle deposits taken', formatMoney(r.depositsTaken)]]:[]),
-      ...(r.refundsCash>0?[['Bottle refunds paid — cash', '−' + formatMoney(r.refundsCash)]]:[]),
-      ...(r.refundsTransfer>0?[['Bottle refunds paid — transfer', '−' + formatMoney(r.refundsTransfer)]]:[]),
-      ...(r.refunds>0?[['Bottle refunds paid', '−' + formatMoney(r.refunds)]]:[]),
-      ...((r.expensesByCategory || []).map(x => ['Expense — ' + x.category, '−' + formatMoney(x.amount)])),
-      ...((r.expensesCash||0)>0?[['Expenses paid out — cash', '−' + formatMoney(r.expensesCash)]]:[]),
-      ...((r.expensesTransfer||0)>0?[['Expenses paid out — transfer', '−' + formatMoney(r.expensesTransfer)]]:[]),
-      ...((r.expensesUnsplit || 0) > 0 ? [['Expenses paid out — unsplit', '−' + formatMoney(r.expensesUnsplit)]] : []),
-      ...((r.expensesTotal||0)>0?[['Expenses', '−' + formatMoney(r.expensesTotal)]]:[]),
-      ['Net cash', formatMoney(r.netCash)],
-      ['Net transfer', formatMoney(r.netTransfer)],
-      ['Expected money in', formatMoney(r.expectedMoneyIn)],
-      ['Outstanding change', signedMoney(s.change)],
-      ...(s.advances>0?[['Advances', formatMoney(s.advances)]]:[]),
-      ...(s.bottles.bottlesOwed > 0 ? [['Bottles owed', String(s.bottles.bottlesOwed)
-        + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')]] : []),
-      ...((s.bottles.cratesOwed || 0) > 0 ? [['Crates owed', String(s.bottles.cratesOwed)
-        + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')]] : []),
-      ...(s.bottles.depositsHeld > 0 ? [['Deposits held', formatMoney(s.bottles.depositsHeld)]] : []),
-      ...(r.stockChecksFlagged ? [['⚠ Stock checks', String(r.stockChecksFlagged)]] : []),
+      ...moneyPrintRows(r),
+      ...(s.outBefore > 0 ? [['Outstanding change', signedMoney(s.change)]] : []),
+      ['Outstanding', formatMoney(s.outAfter)],
+      ...(s.advances > 0 ? [['Advances', formatMoney(s.advances)]] : []),
     ], { numeric: [1] });
     tbl.classList.add('sk-report-summary-table');
     summaryHolder.innerHTML = '';
     const card = el('section', 'sk-detail-notes sk-report-card');
     card.appendChild(el('div', 'sk-detail-title', 'Records — ' + periodText));
-    card.append(
-      figureGroup('Sales', [
-        figureRow('Gross sales', formatMoney(r.grossSales)),
-        r.discount > 0 ? figureRow('Discounts', '−' + formatMoney(r.discount), 'negative') : null,
-        figureRow('Net sales', formatMoney(r.netSales), 'total'),
-        figureRow('Credit', formatMoney(r.netCredit), r.netCredit > 0 ? 'negative' : ''),
-        (r.deliveryCharges || 0) > 0 ? figureRow('Delivery charges', formatMoney(r.deliveryCharges), 'positive') : null,
-        r.countedShortfall > 0
-          ? figureRow('⚠ Stock below entries: ' + formatMoney(r.countedShortfall), null, 'warn') : null,
-      ]),
-      figureGroup('Money in', [
-        figureRow('Cash payments', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
-        figureRow('Transfer payments', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
-        r.paymentsUnsplit > 0 ? figureRow('Unsplit payments', formatMoney(r.paymentsUnsplit), 'positive') : null,
-        figureRow('Payments', formatMoney(s.paid), 'total' + (s.paid > 0 ? ' positive' : '')),
-        r.depositsTakenCash > 0 ? figureRow('Cash deposits', formatMoney(r.depositsTakenCash), 'positive') : null,
-        r.depositsTakenTransfer > 0 ? figureRow('Transfer deposits', formatMoney(r.depositsTakenTransfer), 'positive') : null,
-        r.depositsTaken > 0 ? figureRow('Deposits', formatMoney(r.depositsTaken), 'total positive') : null,
-        r.refundsCash > 0 ? figureRow('Cash refunds', '−' + formatMoney(r.refundsCash), 'negative') : null,
-        r.refundsTransfer > 0 ? figureRow('Transfer refunds', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
-        r.refunds > 0 ? figureRow('Refunds', '−' + formatMoney(r.refunds), 'total negative') : null,
-        figureRow('Net cash', formatMoney(r.netCash), moneyTone(r.netCash)),
-        figureRow('Net transfer', formatMoney(r.netTransfer), moneyTone(r.netTransfer)),
-        figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero ' + moneyTone(r.expectedMoneyIn)),
-      ]),
-      ...((r.expensesTotal || 0) > 0 ? [figureGroup('Expenses', [
-        ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'negative'))),
-        (r.expensesCash || 0) > 0 ? figureRow('Cash expenses', '−' + formatMoney(r.expensesCash), 'negative') : null,
-        (r.expensesTransfer || 0) > 0 ? figureRow('Transfer expenses', '−' + formatMoney(r.expensesTransfer), 'negative') : null,
-        (r.expensesUnsplit || 0) > 0 ? figureRow('Unsplit expenses', '−' + formatMoney(r.expensesUnsplit)) : null,
-        figureRow('Expenses', '−' + formatMoney(r.expensesTotal), 'total negative'),
-      ])] : []),
-      figureGroup('Outstanding', [
-        figureRow('Outstanding change', signedMoney(s.change), s.change > 0 ? 'negative' : s.change < 0 ? 'positive' : ''),
-        s.advances > 0 ? figureRow('Advances', formatMoney(s.advances), 'positive') : null,
-        figureRow('Outstanding', formatMoney(s.outAfter), 'total' + (s.outAfter > 0 ? ' negative' : '')),
-        s.bottles.bottlesOwed > 0 ? figureRow('Bottles owed', String(s.bottles.bottlesOwed)
-          + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')) : null,
-        (s.bottles.cratesOwed || 0) > 0 ? figureRow('Crates owed', String(s.bottles.cratesOwed)
-          + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')) : null,
-        s.bottles.depositsHeld > 0 ? figureRow('Deposits held', formatMoney(s.bottles.depositsHeld), 'total') : null,
-        r.stockChecksFlagged ? figureRow('⚠ Stock checks: ' + r.stockChecksFlagged, null, 'warn') : null,
-      ]));
+    for (const g of moneyFigureGroups(r)) card.appendChild(g);
+    card.appendChild(figureGroup('Outstanding', [
+      s.outBefore > 0 ? figureRow('Change', signedMoney(s.change),
+        'sub ' + (s.change > 0 ? 'negative' : s.change < 0 ? 'positive' : '')) : null,
+      figureRow('Outstanding', formatMoney(s.outAfter), 'total' + (s.outAfter > 0 ? ' negative' : '')),
+      s.advances > 0 ? figureRow('Advances', formatMoney(s.advances), 'sub positive') : null,
+    ]));
     summaryHolder.appendChild(card);
     const entriesTitle = el('h2', 'sk-period-title', 'Entries — ' + periodText);
     summaryHolder.appendChild(entriesTitle);

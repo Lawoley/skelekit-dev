@@ -107,7 +107,7 @@ async function tab(view) {
   // views walk their '← Back' chain, which terminates at Home).
   // Waits are 15s, not 1.5s: with 2,000 customers and 500 entries seeded,
   // Home's stats take ~1.8s to render under jsdom (Phase 40b root cause).
-  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const target = { reports: 'records', history: 'records', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
   const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(b.textContent.trim()));
@@ -131,7 +131,7 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
-  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  const inner = { recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
   if (inner) {
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
     [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();

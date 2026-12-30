@@ -159,14 +159,15 @@ report('stock table counts walk-in goods out (expected closing 7)',
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home third');
 click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Records')));
-await until(() => view.textContent.includes('Expected money in'), 'reports');
+await until(() => view.textContent.includes('Net sales'), 'reports');
 const rep = view.textContent;
 report('reconciliation gross/discount/net, sales one figure, no walk-in/immediate sections',
   rep.includes('29,100') && rep.includes('28,100')
   && !rep.includes('Walk-in sales:') && !rep.includes('Immediate sales')
   && rep.includes('9,500'), rep.slice(0, 900));
-report('expected money counts walk-in payment once',
-  /Expected money in[^₦]*₦9,500/.test(rep), rep.match(/Expected money in[^\n]*/)?.[0]);
+report('payments count walk-in payment once, no expected money in',
+  /Payments:[^₦]*₦9,500/.test(rep) && !rep.includes('Expected money in'),
+  rep.match(/Payments:[^\n]*/)?.[0]);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -156,13 +156,14 @@ report('expenses page totals and recorded list',
 // Reports reconciliation: delivery separate, expenses out, expected 7,500.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
+await until(() => view.textContent.includes('Net sales'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports delivery charges and expenses by category',
   rep.includes('Delivery charges') && rep.includes('₦3,000')
   && rep.includes('Expense — Fuel') && rep.includes('Expenses'), rep.slice(0, 900));
-report('reports expected money in 7,500 after expenses',
-  rep.includes('Expected money in') && rep.includes('₦7,500'), rep.slice(0, 900));
+report('reports net cash 7,500 after expenses, no expected money in',
+  rep.includes('Net cash') && rep.includes('₦7,500')
+  && !rep.includes('Expected money in'), rep.slice(0, 900));
 report('reports net credit excludes delivery (goods 40,000)',
   rep.includes('Credit') && rep.includes('₦40,000'));
 

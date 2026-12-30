@@ -2531,12 +2531,19 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
      Reconciliation, Owner profit and per-good cards draw through these,
      never as a clump of run-on text. */
   .sk-detail-title { font-size: 1.05rem; font-weight: 750; letter-spacing: -0.01em; margin-bottom: 12px; }
-  .sk-figure-group { margin-top: 22px; }
+  .sk-figure-group { margin-top: 26px; }
   .sk-figure-group:first-of-type { margin-top: 0; }
   .sk-figure-group__title {
     font-size: .78rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
-    color: var(--color-text); margin-bottom: 4px;
+    color: var(--color-text); margin-bottom: 6px; padding-bottom: 6px;
+    border-bottom: 2px solid var(--color-border-strong);
   }
+  .sk-figure-group .sk-figure-row { border-top: 0; padding: 6px 0; }
+  .sk-figure-group .sk-figure-row--total {
+    border-top: 2px solid var(--color-border-strong); padding: 9px 0 6px;
+  }
+  .sk-figure-row--sub .sk-figure-row__label { padding-left: 16px; font-size: .88rem; }
+  .sk-figure-row--sub .sk-figure-row__value { font-weight: 650; }
   /* Label left, value right, always two clean columns: the label keeps
      its room, the value never wraps into it, sub-figures stack below. */
   .sk-figure-row {
@@ -2939,10 +2946,27 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
 /* Stock: one table. Item pinned, counts slide, difference flagged. */
 @media screen {
-  .sk-stock-table { min-width: 680px; }
-  .sk-stock-table input { width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+  .sk-stock-table { table-layout: fixed; width: 100%; min-width: 716px; }
+  .sk-stock-table col[data-col="item"] { width: 148px; }
+  .sk-stock-table col[data-col="yesterday"] { width: 84px; }
+  .sk-stock-table col[data-col="opening"] { width: 88px; }
+  .sk-stock-table col[data-col="brought"] { width: 88px; }
+  .sk-stock-table col[data-col="sold"] { width: 64px; }
+  .sk-stock-table col[data-col="closing"] { width: 88px; }
+  .sk-stock-table col[data-col="sales"] { width: 118px; }
+  .sk-stock-table col[data-col="difference"] { width: 128px; }
+  .sk-stock-table.sk-hide-brought { min-width: 628px; }
+  .sk-stock-table.sk-hide-brought [data-col="brought"] { display: none; }
+  .sk-stock-table th, .sk-stock-table td { box-sizing: border-box; }
+  .sk-stock-table th:not(:first-child), .sk-stock-table td:not(:first-child) { text-align: right; }
+  .sk-stock-table input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
   .sk-stock-table input:disabled { opacity: .75; }
-  .sk-stock-table td .sk-bulk-figure { display: inline-block; min-width: 44px; text-align: right; }
+  .sk-stock-table td .sk-bulk-figure { display: block; text-align: right; }
+  .sk-stock-table tfoot td:first-child {
+    position: sticky; left: 0; z-index: 2; background: var(--color-surface);
+    box-shadow: 1px 0 0 var(--color-border);
+  }
+  .sk-stock-money-label { font-weight: 750; white-space: nowrap; }
   .sk-stock-table .sk-stock-diff { white-space: nowrap; }
   .sk-stock-diff--bad { color: var(--color-danger); font-weight: 800; }
   .sk-stock-row--diff td { background: var(--color-danger-bg); }

@@ -151,27 +151,28 @@ report('reports front money, bottles, crates, deposits',
   front.includes('Total owed') && front.includes('₦35,000')
   && !front.includes('Bottles owed') && front.includes('Crates owed')
   && front.includes('Deposits held') && front.includes('₦6,000'), front);
-await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
+await until(() => view.textContent.includes('Net sales'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports reconciliation gross/discount/net/credit, no immediate section',
   rep.includes('Gross sales') && rep.includes('₦50,000')
   && rep.includes('Discounts') && rep.includes('Net sales') && rep.includes('₦45,000')
   && rep.includes('Credit') && !rep.includes('Immediate sales') && !rep.includes('Walk-in sales:'));
-report('reports payments split, deposits, expected money in 16,000',
-  rep.includes('Cash payments') && rep.includes('₦10,000')
-  && rep.includes('Bottle deposits taken — cash') && rep.includes('₦6,000')
-  && rep.includes('Expected money in') && rep.includes('₦16,000'), rep.slice(0, 900));
+report('reports payments split, deposits, net cash 16,000, no expected money in',
+  rep.includes('Cash: ₦10,000')
+  && rep.includes('Cash deposits') && rep.includes('₦6,000')
+  && rep.includes('Net cash') && rep.includes('₦16,000')
+  && !rep.includes('Expected money in'), rep.slice(0, 900));
 report('reports crates owed at period end', rep.includes('Crates owed'));
 
 // History reconciliation card.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Expected money in'), 'records reconciliation');
+await until(() => view.textContent.includes('Net sales'), 'records reconciliation');
 const hist = view.textContent.replace(/\s+/g, ' ');
 report('records reconciliation identity exact',
   hist.includes('Gross sales: ₦50,000') && hist.includes('Discounts: −₦5,000')
   && hist.includes('Net sales: ₦45,000') && hist.includes('Credit: ₦45,000')
-  && hist.includes('Expected money in') && hist.includes('₦16,000')
+  && hist.includes('Net cash: ₦16,000') && !hist.includes('Expected money in')
   && hist.includes('Crates owed: 3'), hist);
 
 // Stock page day reconciliation.

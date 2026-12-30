@@ -93,7 +93,7 @@ report('stock table gross first, discounts, then net at bottom',
 
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Expected money in'), 'reports');
+await until(() => view.textContent.includes('Net sales'), 'reports');
 let rep = view.textContent.replace(/\s+/g, ' ');
 report('reconciliation gross 19,400 - discount 800 = net 18,600',
   rep.includes('Gross sales') && rep.includes('₦19,400')
@@ -118,7 +118,7 @@ await goHome();
 report('low evening count never erases recorded sales',
   stat('Sales Today') === '₦18,600', stat('Sales Today'));
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Expected money in'), 'reports variance');
+await until(() => view.textContent.includes('Stock below entries'), 'reports variance');
 rep = view.textContent.replace(/\s+/g, ' ');
 report('counted shortfall flagged openly, gross/discount/net still reconcile',
   rep.includes('Stock below entries') && rep.includes('₦9,700')

@@ -181,6 +181,22 @@ report('item name locked read-only from Owner, no name box', !!rice && !$$('inpu
 report('table columns plain', ['Item','Yesterday','Opening','Brought in','Sold','Closing','Sales','Difference']
   .every(h => form.textContent.includes(h)));
 report('no paste/import in stock, boxes only', !form.querySelector('textarea') && !form.textContent.includes('Paste'));
+const stockTable = view.querySelector('table.sk-stock-table');
+const restockToggle = view.querySelector('button[aria-label="Restock today"]');
+report('brought in hidden behind Restock today toggle', !!restockToggle
+  && stockTable.classList.contains('sk-hide-brought')
+  && restockToggle.getAttribute('aria-checked') === 'false');
+click(restockToggle);
+report('Restock today toggle shows Brought in column',
+  !stockTable.classList.contains('sk-hide-brought')
+  && restockToggle.getAttribute('aria-checked') === 'true');
+const moneyRow = $$('tfoot tr.sk-stock-money-row', view)[0];
+report('totals label pinned in Item column, value under Sales',
+  moneyRow.children[0].dataset.col === 'item'
+  && moneyRow.children[0].textContent === 'Gross sales'
+  && [...moneyRow.children].find(td => td.dataset.col === 'sales').textContent.includes('₦')
+  && moneyRow.children.length === $$('thead th', view).length,
+  moneyRow.textContent);
 report('morning: yesterday closing beside editable opening', inputs(rice)[0].value === '10'
   && !inputs(rice)[0].disabled && rice.textContent.includes('10'));
 report('closing locked until opening confirmed', inputs(rice)[2].disabled);

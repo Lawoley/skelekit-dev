@@ -95,10 +95,7 @@ report('the Home card no longer repeats the all-time advance total (its cell is 
   && [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Advances Today')));
 
 // Debtors: the Advances total is the same figure.
-[...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Customers'))
-  .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Debtors'), 'customers');
-[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Debtors')
+[...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Debtors'))
   .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await until(() => document.querySelector('.sk-section-switch'), 'owing view');
 await sleep(100);

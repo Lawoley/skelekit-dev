@@ -70,7 +70,7 @@ await until(() => view.querySelector('table.sk-stock-table'), 'stock');
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home after stock');
 click(pivot('Records'));
-await until(() => view.textContent.includes('Expected money in'), 'reports');
+await until(() => view.textContent.includes('Net sales'), 'reports');
 dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'swipe back to parent home');
 report('swipe back from Reports lands Home, not previously visited Stock',
@@ -156,7 +156,7 @@ await sleep(300);
 report('no discard confirm anywhere in the run', confirmCalls === 0, String(confirmCalls));
 
 // Expenses sits inside Entries: header back and swipe back land on
-// Entries, never Home. Debtors sits inside Customers likewise.
+// Entries, never Home. Debtors sits on Home.
 await until(() => btnByText('← Customers', view) || btnByText('← Home', view)
   || view.querySelector('.sk-home'), 'somewhere with a way home');
 if (!view.querySelector('.sk-home') && btnByText('← Customers', view)) {
@@ -184,16 +184,13 @@ await until(() => btnByText('Add Entries', view) && !view.textContent.includes('
 report('header back from Expenses lands on Entries', !view.querySelector('.sk-home'));
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home before debtors check');
-click(pivot('Customers'));
-await until(() => btnByText('Debtors', view), 'customers page');
-click(btnByText('Debtors', view));
-await until(() => view.textContent.includes('Debtors') && btnByText('← Customers', view),
+report('Debtors pivot sits on Home', !!pivot('Debtors'));
+click(pivot('Debtors'));
+await until(() => view.textContent.includes('Debtors') && btnByText('← Home', view),
   'debtors page');
 dom.window.history.back();
-await until(() => btnByText('Debtors', view) && !view.querySelector('.sk-home'),
-  'swipe back from debtors to customers');
-report('swipe back from Debtors lands on Customers, not Home',
-  !view.querySelector('.sk-home'));
+await until(() => view.querySelector('.sk-home'), 'swipe back from debtors to home');
+report('swipe back from Debtors lands on Home', !!view.querySelector('.sk-home'));
 
 
 // Origin-aware back, every place: Debtors -> customer -> back Debtors;
@@ -203,17 +200,19 @@ const todayNav = (() => { const d = new Date(); return d.getFullYear() + '-' + S
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Goldberg', quantity: 1,
   unitPrice: 9700, amount: 9700, date: todayNav, orderId: 'nav1', orderNo: 99 });
 await db.Expense.add({ date: todayNav, category: 'Fuel', amount: 1000, cashAmount: 1000, transferAmount: 0 });
-click(btnByText('Debtors', view));
+click(pivot('Debtors'));
 await until(() => $$('.balance-card', view).some(c => c.textContent.includes('Ejatonsoro')), 'debtor card');
 click($$('.balance-card', view).find(c => c.textContent.includes('Ejatonsoro')));
 await until(() => btnByText('← Debtors', view), 'customer from debtors');
 report('customer from Debtors backs to Debtors', !!btnByText('← Debtors', view));
 dom.window.history.back();
-await until(() => btnByText('← Customers', view) && view.textContent.includes('Debtors'),
+await until(() => btnByText('← Home', view) && view.textContent.includes('Debtors'),
   'swipe customer to debtors');
 report('swipe back from customer lands on Debtors', true);
 // Statement overlay over customer.
-click(btnByText('← Customers', view));
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home from debtors');
+click(pivot('Customers'));
 await until(() => $$('.sk-list-row', view).some(r => r.textContent.includes('Ejatonsoro')), 'customers again');
 const custRow2 = $$('.sk-list-row', view).find(r => r.textContent.includes('Ejatonsoro'));
 click(custRow2.querySelector('div'));
@@ -231,14 +230,14 @@ await until(() => btnByText('← Home', view), 'customers 3');
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home records nav');
 click(pivot('Records'));
-await until(() => view.textContent.includes('Expected money in'), 'records page');
+await until(() => view.textContent.includes('Net sales'), 'records page');
 const expCard = $$('.balance-card', view).find(c => c.textContent.includes('Fuel'));
 report('expense row in Records', !!expCard);
 click(expCard);
 await until(() => btnByText('← Records', view), 'expenses from records');
 report('expense from Records backs to Records', !!btnByText('← Records', view));
 dom.window.history.back();
-await until(() => view.textContent.includes('Expected money in'), 'swipe expenses to records');
+await until(() => view.textContent.includes('Net sales'), 'swipe expenses to records');
 report('swipe back from Expenses lands on Records when opened there', true);
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home entries nav');
