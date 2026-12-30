@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.27 · 30 Dec 2026';
+const BUILD = 'v2.28 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -714,9 +714,11 @@ function kontoParentOf(view, params = {}) {
       return (params.from === 'records' || params.from === 'reports')
         ? { view: 'records', params: { date: params.date } }
         : { view: 'home', params: params.date ? { date: params.date } : {} };
+    case 'expenses': return { view: 'entries' };   // Expenses sits inside Entries
+    case 'owing': return { view: 'customers' };    // Debtors sits inside Customers
     default:
-      // customers, owing, records, stock, expenses, owner,
-      // profile, settings, setup: all sit directly under Home.
+      // customers, records, stock, owner, profile, settings, setup:
+      // all sit directly under Home.
       return { view: 'home' };
   }
 }
@@ -4060,7 +4062,7 @@ function ownerRangeBounds() {
 // ---------------------------------------------------------------------------
 
 async function renderExpensesView(params = {}) {
-  viewEl.appendChild(viewHeader('Expenses', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Expenses', () => nav.backTo('entries'), '← Entries'));
   const expenses = (await db.Expense.list())
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
   const today = todayISO();
@@ -5300,7 +5302,7 @@ function ageingBadge(daysOwing) {
 
 
 async function renderOwingView() {
-  viewEl.appendChild(viewHeader('Debtors', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Debtors', () => nav.backTo('customers'), '← Customers'));
 
   // --- Skeleton shimmer while data loads ---
   for (let i = 0; i < 2; i++) {

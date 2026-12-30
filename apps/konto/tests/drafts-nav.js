@@ -155,5 +155,45 @@ await until(async () => (await db.Entry.list()).some(e => e.kind === 'payment' &
 await sleep(300);
 report('no discard confirm anywhere in the run', confirmCalls === 0, String(confirmCalls));
 
+// Expenses sits inside Entries: header back and swipe back land on
+// Entries, never Home. Debtors sits inside Customers likewise.
+await until(() => btnByText('← Back', view) || btnByText('← Home', view)
+  || view.querySelector('.sk-home'), 'somewhere with a way home');
+if (!view.querySelector('.sk-home') && btnByText('← Back', view)) {
+  click(btnByText('← Back', view));
+  await until(() => btnByText('← Home', view) || view.querySelector('.sk-home'),
+    'one level up');
+}
+if (!view.querySelector('.sk-home')) click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home before expenses check');
+click(pivot('Entries'));
+await until(() => btnByText('Expenses', view), 'entries page');
+click(btnByText('Expenses', view));
+await until(() => view.textContent.includes('Record expense'), 'expenses page');
+report('expenses header back reads ← Entries', !!btnByText('← Entries', view));
+dom.window.history.back();
+await until(() => btnByText('Add Entries', view) && btnByText('Expenses', view)
+  && !view.querySelector('.sk-home'), 'swipe back from expenses to entries');
+report('swipe back from Expenses lands on Entries, not Home',
+  !view.querySelector('.sk-home'));
+click(btnByText('Expenses', view));
+await until(() => btnByText('← Entries', view), 'expenses again');
+click(btnByText('← Entries', view));
+await until(() => btnByText('Add Entries', view) && !view.textContent.includes('Record expense'),
+  'header back from expenses to entries');
+report('header back from Expenses lands on Entries', !view.querySelector('.sk-home'));
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home before debtors check');
+click(pivot('Customers'));
+await until(() => btnByText('Debtors', view), 'customers page');
+click(btnByText('Debtors', view));
+await until(() => view.textContent.includes('Debtors') && btnByText('← Customers', view),
+  'debtors page');
+dom.window.history.back();
+await until(() => btnByText('Debtors', view) && !view.querySelector('.sk-home'),
+  'swipe back from debtors to customers');
+report('swipe back from Debtors lands on Customers, not Home',
+  !view.querySelector('.sk-home'));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
