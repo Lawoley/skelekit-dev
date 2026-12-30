@@ -98,13 +98,13 @@ await sleep(250);
   await until(() => view().textContent.includes('Credit given'), 'history view');
   let t = view().textContent.replace(/\s+/g, ' ');
   report('Day view (today): only today\u2019s credit and payment, with totals',
-    t.includes('Credit given: ₦50,000') && t.includes('Payments received: ₦20,000') && t.includes('Order — Adaeze Obi') && !t.includes('80,000'),
+    t.includes('Credit given: ₦50,000') && t.includes('Payments: ₦20,000') && t.includes('Order — Adaeze Obi') && !t.includes('80,000'),
     t.slice(0, 300));
   btn('Week').click();
   await until(() => view().textContent.includes('Credit given: ₦80,000'), 'week view');
   t = view().textContent.replace(/\s+/g, ' ');
   report('Week view: the whole Mon–Sun week (today + yesterday), totals follow',
-    t.includes('Credit given: ₦80,000') && t.includes('Payments received: ₦20,000') && !t.includes('100,000'), t.slice(0, 300));
+    t.includes('Credit given: ₦80,000') && t.includes('Payments: ₦20,000') && !t.includes('100,000'), t.slice(0, 300));
   btn('Month').click();
   await until(() => view().textContent.includes('Credit given: ₦100,000'), 'month view');
   t = view().textContent.replace(/\s+/g, ' ');
@@ -115,7 +115,7 @@ await sleep(250);
   await until(() => view().textContent.includes('Credit given: ₦15,000'), 'november month view');
   t = view().textContent.replace(/\s+/g, ' ');
   report('Picking a November date looks back at November (credit 15,000, payments 5,000)',
-    t.includes('Credit given: ₦15,000') && t.includes('Payments received: ₦5,000'), t.slice(0, 300));
+    t.includes('Credit given: ₦15,000') && t.includes('Payments: ₦5,000'), t.slice(0, 300));
   btn('Print Records').click();
   await sleep(200);
   const doc = view().querySelector('.sk-print-doc');

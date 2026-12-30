@@ -110,7 +110,7 @@ async function tab(view) {
   const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
   const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
-    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+    .find(b => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
   if (view === 'home') {
     for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {

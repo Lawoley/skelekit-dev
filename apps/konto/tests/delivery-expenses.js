@@ -62,7 +62,7 @@ const today = iso(new Date());
 
 async function goHome() {
   for (let i = 0; i < 6 && !view.querySelector('.sk-home'); i++) {
-    const b = $$('button').find(x => ['← Home', '← Back'].includes(x.textContent.trim()));
+    const b = $$('button').find(x => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(x.textContent.trim()));
     if (!b) break;
     click(b);
     await sleep(250);
@@ -160,18 +160,18 @@ await until(() => view.textContent.includes('Expected money in'), 'reports recon
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports delivery charges and expenses by category',
   rep.includes('Delivery charges') && rep.includes('₦3,000')
-  && rep.includes('Expense — Fuel') && rep.includes('Expenses paid out'), rep.slice(0, 900));
+  && rep.includes('Expense — Fuel') && rep.includes('Expenses'), rep.slice(0, 900));
 report('reports expected money in 7,500 after expenses',
   rep.includes('Expected money in') && rep.includes('₦7,500'), rep.slice(0, 900));
 report('reports net credit excludes delivery (goods 40,000)',
-  rep.includes('Net credit given') && rep.includes('₦40,000'));
+  rep.includes('Credit') && rep.includes('₦40,000'));
 
 // History carries the expense row.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expense — Fuel'), 'records expense');
 report('records expense row and expenses total',
-  view.textContent.includes('Expense — Fuel') && view.textContent.includes('Expenses paid out'));
+  view.textContent.includes('Expense — Fuel') && view.textContent.includes('Expenses'));
 
 // Settle the balance: timeline must keep history and read Settled.
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 33000, cashAmount: 33000, transferAmount: 0, date: today });
@@ -204,7 +204,7 @@ report('owner stock value at cost, selling, profit on shelf',
   && own.includes('Profit on shelf') && own.includes('₦40,000')
   && own.includes('Units on hand'), own.slice(0, 700));
 report('owner profit after discounts, delivery, expenses, after expenses',
-  own.includes('Profit after discounts') && own.includes('₦10,000')
+  own.includes('Profit:') && own.includes('₦10,000')
   && own.includes('Delivery charges') && own.includes('₦3,000')
   && own.includes('Expenses') && own.includes('₦2,500')
   && own.includes('Profit after expenses') && own.includes('₦10,500'), own.slice(0, 900));

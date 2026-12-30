@@ -59,7 +59,7 @@ const today = iso(new Date());
 
 async function goHome() {
   for (let i = 0; i < 6 && !view.querySelector('.sk-home'); i++) {
-    const b = $$('button').find(x => ['← Home', '← Back'].includes(x.textContent.trim()));
+    const b = $$('button').find(x => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(x.textContent.trim()));
     if (!b) break;
     click(b);
     await sleep(250);
@@ -155,10 +155,10 @@ await until(() => view.textContent.includes('Expected money in'), 'reports recon
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports reconciliation gross/discount/net/credit, no immediate section',
   rep.includes('Gross sales') && rep.includes('₦50,000')
-  && rep.includes('Discounts given') && rep.includes('Net sales') && rep.includes('₦45,000')
-  && rep.includes('Net credit given') && !rep.includes('Immediate sales') && !rep.includes('Walk-in sales:'));
+  && rep.includes('Discounts') && rep.includes('Net sales') && rep.includes('₦45,000')
+  && rep.includes('Credit') && !rep.includes('Immediate sales') && !rep.includes('Walk-in sales:'));
 report('reports payments split, deposits, expected money in 16,000',
-  rep.includes('Payments received — cash') && rep.includes('₦10,000')
+  rep.includes('Cash payments') && rep.includes('₦10,000')
   && rep.includes('Bottle deposits taken — cash') && rep.includes('₦6,000')
   && rep.includes('Expected money in') && rep.includes('₦16,000'), rep.slice(0, 900));
 report('reports crates owed at period end', rep.includes('Crates owed'));
@@ -169,19 +169,20 @@ click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'records reconciliation');
 const hist = view.textContent.replace(/\s+/g, ' ');
 report('records reconciliation identity exact',
-  hist.includes('Gross sales: ₦50,000') && hist.includes('Discounts given: −₦5,000')
-  && hist.includes('Net sales: ₦45,000') && hist.includes('Net credit given: ₦45,000')
+  hist.includes('Gross sales: ₦50,000') && hist.includes('Discounts: −₦5,000')
+  && hist.includes('Net sales: ₦45,000') && hist.includes('Credit: ₦45,000')
   && hist.includes('Expected money in') && hist.includes('₦16,000')
   && hist.includes('Crates owed: 3'), hist);
 
 // Stock page day reconciliation.
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => view.querySelector('.sk-reconciliation'), 'stock reconciliation');
-report('stock day reconciliation present, no double count',
-  view.textContent.includes('Gross sales ₦50,000')
-  && view.textContent.includes('Expected money in')
-  && !view.textContent.includes('Recorded that day'));
+await until(() => view.querySelector('table.sk-stock-table'), 'stock table');
+report('stock table gross, discounts, net at bottom, no reconciliation words',
+  view.textContent.includes('Gross sales') && view.textContent.includes('₦50,000')
+  && view.textContent.includes('Discounts') && view.textContent.includes('Net sales')
+  && view.textContent.includes('₦45,000')
+  && !view.textContent.includes('Reconciliation'));
 
 // Owner audit: gross 50,000, discount 5,000, net 45,000,
 // COGS 2x15,000 + 6,000 = 36,000, profit after discounts 9,000.
@@ -196,12 +197,12 @@ await until(() => view.textContent.includes('Profit Audit'), 'owner audit');
 const own = view.textContent.replace(/\s+/g, ' ');
 report('owner gross, discounts, net, profit after discounts',
   own.includes('Gross sales') && own.includes('₦50,000')
-  && own.includes('Discounts given') && own.includes('₦5,000')
+  && own.includes('Discounts') && own.includes('₦5,000')
   && own.includes('Net sales') && own.includes('₦45,000')
-  && own.includes('Profit after discounts') && own.includes('₦9,000'), own.slice(0, 700));
+  && own.includes('Profit:') && own.includes('₦9,000'), own.slice(0, 700));
 report('owner lists discounted order, no reason',
   !own.includes('Regular customer price') && own.includes('Martins Buyer'));
-report('owner reconciliation card with deposits not profit',
+report('owner money card with deposits not profit',
   view.querySelector('.sk-reconciliation') && own.includes('Deposits held')
   && own.includes('Crates owed: 3'));
 

@@ -113,7 +113,7 @@ await until(() => view.querySelector('.sk-home'), 'home on boot');
 
 async function goHome() {
   for (let i = 0; i < 5 && !view.querySelector('.sk-home'); i++) {
-    const back = $$('#view button').find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+    const back = $$('#view button').find(b => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(b.textContent.trim()));
     if (!back) break;
     click(back);
     await sleep(60);

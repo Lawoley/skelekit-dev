@@ -76,7 +76,7 @@ await until(() => view().querySelector('.sk-home'), 'home');
 await sleep(250);
 
 async function goHome() {
-  for (let i = 0; i < 6 && !view().querySelector('.sk-home'); i++) { const b = btn('← Home') || btn('← Back'); if (!b) break; b.click(); await sleep(150); }
+  for (let i = 0; i < 6 && !view().querySelector('.sk-home'); i++) { const b = btn('← Home') || btn('← Back') || btn('← Customers') || btn('← Entries') || btn('← Records'); if (!b) break; b.click(); await sleep(150); }
   await until(() => view().querySelector('.sk-home'), 'home');
 }
 async function pivot(target) { await goHome(); document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`).click(); await sleep(350); }
@@ -108,7 +108,7 @@ audit('Customer detail');
 const card = view().querySelector('.sk-order-card, .sk-entry-card, .sk-list-row');
 report('Customer detail lists entries as rows/cards', !!card);
 const st = view().querySelector('.sk-list-summary .sk-stats');
-report('Customer detail entries summary is a stat strip', !!st && st.querySelectorAll('.sk-stat').length === 5, st ? st.textContent : 'none');
+report('Customer detail entries summary is a stat strip', !!st && st.querySelectorAll('.sk-stat').length === 6, st ? st.textContent : 'none');
 // Forms
 btn('Add Entries').click(); await sleep(400); audit('Add Entries form'); await goHome();
 // Statement in-app
@@ -131,7 +131,7 @@ audit('Entries (Add Entries form)');
 const eRows = [...view().querySelectorAll('.sk-list-row, .sk-order-card')];
 report('Entries screen lists the book as rows or order cards', eRows.length > 0, String(eRows.length));
 const es = view().querySelector('.sk-list-summary .sk-stats');
-report('Entries summary is a stat strip of five cells', !!es && es.querySelectorAll('.sk-stat').length === 5, es ? es.textContent : 'none');
+report('Entries summary is a stat strip of six cells', !!es && es.querySelectorAll('.sk-stat').length === 6, es ? es.textContent : 'none');
 const single = [...view().querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Oil'));
 if (single) { single.querySelector('div').click(); await sleep(150); audit('Entries, row expanded'); report('Entry expansion is ruled fact rows', single.querySelectorAll('.sk-facts .sk-fact').length >= 3, String(single.querySelectorAll('.sk-fact').length)); }
 // Debtors (inside Customers)

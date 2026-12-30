@@ -163,7 +163,7 @@ entries = await db.Entry.list({ customer: custId });
 report('two payment entries on disk now', entries.filter(e => e.kind === 'payment').length === 2);
 
 // --- Entries tab: Record Payment with the picker ------------------------------
-click($$('button').find(b => b.textContent.trim() === '← Back'));
+click($$('button').find(b => b.textContent.trim() === '← Customers'));
 await until(() => $$('.sk-list-row').length > 0, 'back on customers list');
 click($$('button').find(b => b.textContent.trim() === '← Home'));
 await until(() => view.querySelector('.sk-home'), 'home');

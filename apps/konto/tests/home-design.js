@@ -185,13 +185,13 @@ click(btnByText('Record Payment'));
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Record Payment' && view.querySelector('form.sk-form'), 'payment screen from Home pivot');
 report('the Record Payment pivot lands on its own screen, headed Record Payment, holding the payment form and no item rows',
   view.querySelector('h1').textContent === 'Record Payment' && !view.querySelector('.sk-batch-rows'));
-click(btnByText('← Back'));
+click(btnByText('← Entries'));
 await until(() => btnByText('Add Entries'), 'entries again');
 click(btnByText('Add Entries'));
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Add Entries' && view.querySelector('.sk-batch-rows'), 'goods screen from Home pivot');
 report('the Add Entries pivot lands on its own screen, headed Add Entries, holding the goods form and no payment form',
   view.querySelector('h1').textContent === 'Add Entries' && !$$('h2', view).some(h => h.textContent === 'Record Payment'));
-click(btnByText('← Back'));
+click(btnByText('← Entries'));
 await until(() => btnByText('← Home'), 'entries after add');
 click(btnByText('← Home'));
 await until(() => view.querySelector('.sk-home'), 'home after payment pivot');
@@ -228,6 +228,10 @@ report('the Profile view leads with a proper profile header: big disc, owner nam
   && head.querySelector('.sk-profile-display').textContent === "Adaeze's Provisions");
 report('with Edit (the form) below it', !!view.querySelector('.sk-profile-form'));
 
+click(btnByText('← Back'));
+await until(() => btnByText('← Customers'), 'back to customer from profile');
+click(btnByText('← Customers'));
+await until(() => btnByText('← Home'), 'customers after profile');
 click(btnByText('← Home'));
 await until(() => view.querySelector('.sk-home'), 'home with profile');
 report('the hero greeting now carries the shop name',

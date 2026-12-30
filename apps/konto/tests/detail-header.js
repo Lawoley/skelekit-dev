@@ -113,7 +113,7 @@ async function tab(view) {
   const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
   const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
-    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+    .find(b => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
   if (view === 'home') {
     for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
@@ -187,7 +187,7 @@ const h1s = $$('#view h1');
 check('the page has exactly one h1', h1s.length === 1);
 const nameHead = document.querySelector('h1.detail-name');
 check('the name is the header', !!nameHead && nameHead.textContent.trim() === 'Ebunoluwa Ojo');
-const backBtn = btnByText('← Back');
+const backBtn = btnByText('← Customers');
 check('Back is a small quiet text button', !!backBtn && backBtn.classList.contains('btn-text')
   && !backBtn.classList.contains('btn'));
 check('Back sits in the top row, a direct child of the view above the header unit, beside the quiet management row',

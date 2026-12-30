@@ -58,16 +58,18 @@ document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', 
 report('price sheet closes with Escape', sheet.hidden);
 // Live stock morning+brought-entries = 9
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(()=>view.textContent.includes('Available stock'),'stock');
-report('live on hand morning+brought-entries', view.textContent.includes('9 on hand · opening 10 + brought in 2 − entries sold 3'), view.textContent.replace(/\s+/g,' ').slice(0,500));
+await until(()=>view.querySelector('table.sk-stock-table'),'stock');
+report('table auto-updates: sold from entries, closing placeholder is expected on hand',
+  view.querySelector('input[aria-label$="closing"]').placeholder === '9'
+  && view.textContent.includes('Gross sales'), view.textContent.replace(/\s+/g,' ').slice(0,500));
 // Evening overrides, variance stated
 await db.StockDay.update(stockId,{eveningStock:8,sold:4,salesAmount:80000});
 click($$('button').find(b=>/Home/.test(b.textContent)));
 await until(()=>view.querySelector('.sk-home'),'home2');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(()=>view.textContent.includes('closing count 8'),'closing override');
-report('closing overrides, difference reconciles stated',
-  view.textContent.includes('8 on hand · closing count 8') && view.textContent.includes('entries expected 9, difference -1'),
+await until(()=>view.textContent.includes('Difference'),'closing override');
+report('manual closing overrides, difference traces the good',
+  view.textContent.includes('+1') && view.querySelector('.sk-stock-row--diff'),
   view.textContent.replace(/\s+/g,' ').slice(0,500));
 console.log(`\nlive-stock-price: ${passed} passed, ${failed} failed`);
 process.exit(failed?1:0);

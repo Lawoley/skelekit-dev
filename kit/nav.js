@@ -89,6 +89,7 @@ export function createNav({ render: renderView, parentOf = null }) {
   }
 
   function start(view, params = {}) {
+    overlayCloser = null;
     depth = 0;
     visited = [{ view, params }];
     forwardEntry = null;
@@ -102,6 +103,9 @@ export function createNav({ render: renderView, parentOf = null }) {
   function go(view, params = {}) {
     const target = { view, params };
     forwardEntry = null;
+    // A forward move leaves any overlay screen behind: its closer must
+    // not hijack the next swipe on the new view.
+    overlayCloser = null;
     if (same(target, currentEntry)) {
       hist((h) => h.replaceState({ sk: depth }, ''));
       show(target);
@@ -119,6 +123,7 @@ export function createNav({ render: renderView, parentOf = null }) {
   function backTo(view, params = {}) {
     const target = { view, params };
     forwardEntry = null;
+    overlayCloser = null;
     visited = visited.filter((e) => !same(e, target));
     visited.push(target);
     hist((h) => h.replaceState({ sk: depth }, ''));

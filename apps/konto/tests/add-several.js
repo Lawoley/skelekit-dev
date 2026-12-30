@@ -49,7 +49,7 @@ async function openFromDisc(label, marker) {
 }
 async function goHome() {
   for (let i = 0; i < 6 && !view().querySelector('.sk-home'); i++) {
-    const b = btn('← Home') || btn('← Back');
+    const b = btn('← Home') || btn('← Back') || btn('← Customers') || btn('← Entries') || btn('← Records');
     if (!b) break;
     b.click(); await sleep(200);
   }

@@ -132,85 +132,64 @@ report('negative cash refused', form.textContent.includes('Cash must be a number
 click(btnByText('Cancel', form));
 await sleep(150);
 
-// Stock book: add record, sold/sales auto-fill, checks balance.
-for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
+// Stock: one table. Confirm opening, sold/sales auto, Confirm closing.
+for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/← (Home|Back|Customers|Entries|Records|Debtors)/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home again');
 await db.Good.add({ name: 'Rice', sellingPrice: 5000, costPrice: 4000, lowStockAt: null, notes: null });
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => btnByText("Stock Take"), 'stock view');
-report('no Add One Item in stock book', !btnByText('Add One Item'));
-click(btnByText("Stock Take"));
-await until(() => view.querySelector('table'), 'stock take table');
-form = document.querySelector('#view form.sk-form');
+await until(() => view.querySelector('table.sk-stock-table'), 'stock table');
+report('no Add One Item, table only', !btnByText('Add One Item')
+  && !view.textContent.includes('Available stock') && !view.textContent.includes('Reconciliation'));
+form = view;
 const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-stock-name')?.textContent === name);
 const inputs = (tr) => $$('input', tr);
 let riceRow = rowFor('Rice');
 report('stock item name locked to Owner list, choose not type', !!riceRow && !$$('input', riceRow).some(i => i.value === 'Rice'));
-report('opening phase first', form.textContent.includes('Opening stock') && !!btnByText('Save Opening Stock', form));
+report('confirm opening first, closing locked', !!btnByText('Confirm opening', form) && inputs(riceRow)[2].disabled);
 type(inputs(riceRow)[0], '50');
-const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
-report('brought in hidden behind Restock today by default', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
-click(restockSwitch);
-report('Restock today reveals brought in column', $$('.sk-restock-col', form).every(c => c.style.display !== 'none'));
 type(inputs(riceRow)[1], '10');
-submitForm(form);
+click(btnByText('Confirm opening', form));
 await until(async () => (await db.StockDay.list()).length === 1, 'opening saved');
-await until(() => btnByText('Take Closing Stock'), 'closing button after opening');
-click(btnByText('Take Closing Stock'));
-await until(() => view.querySelector('table'), 'closing table');
-form = document.querySelector('#view form.sk-form');
-riceRow = rowFor('Rice');
-report('opening locked in closing phase', inputs(riceRow)[0].value === '50' && inputs(riceRow)[0].disabled);
-report('edit opening stock option present', !!btnByText('Edit opening stock', form));
+await until(() => btnByText('Confirm closing'), 'confirm closing after opening');
+form = view; riceRow = rowFor('Rice');
+report('opening locked after confirm, edit opening present',
+  inputs(riceRow)[0].value === '50' && inputs(riceRow)[0].disabled && !!btnByText('Edit opening', form));
 type(inputs(riceRow)[2], '48');
-report('sold is calculated, not typed', riceRow.textContent.includes('12'), riceRow.textContent);
-report('sales is calculated sold x price, not typed', riceRow.textContent.includes('₦60,000'), riceRow.textContent);
-report('totals line balanced', form.textContent.includes('Totals'));
-submitForm(form);
+report('counted sold auto, not typed', riceRow.textContent.includes('12'), riceRow.textContent);
+report('sales gross sold x price, difference traces unrecorded',
+  riceRow.textContent.includes('₦60,000') && riceRow.textContent.includes('+10'), riceRow.textContent);
+report('gross then net at table bottom', form.textContent.includes('Gross sales')
+  && form.textContent.includes('Net sales'));
+click(btnByText('Confirm closing', form));
 await until(async () => {
   const r = (await db.StockDay.list())[0];
   return r && r.eveningStock === 48;
 }, 'closing saved');
 const rec = (await db.StockDay.list())[0];
 report('stock record stored', rec.morningStock===50 && rec.additions===10 && rec.eveningStock===48 && rec.sold===12 && rec.salesAmount===60000, JSON.stringify(rec));
-await until(() => view.textContent.includes('Rice'), 'stock listed');
-report('reconciliation card shows proper identity', view.textContent.includes('Reconciliation') && view.textContent.includes('Gross sales') && view.textContent.includes('Expected money in'), view.textContent.replace(/\s+/g,' ').slice(0,300));
-report('stock records section is named', view.textContent.includes('Stock records'));
-{
-  const card = $$('.sk-stock-card').find(c => c.textContent.includes('Rice'));
-  const body = card.querySelector('.sk-stock-card-body');
-  report('stock card collapsed at rest, no delete on face', !!card && body.style.display === 'none'
-    && card.querySelector('.sk-stock-card-head').getAttribute('aria-expanded') === 'false');
-  report('reconciliation collapsed behind its toggle',
-    btnByText('Reconciliation') && $$('.sk-reconciliation').every(c => c.style.display === 'none'));
-  click(card.querySelector('.sk-stock-card-head'));
-  report('tap expands stock card', body.style.display !== 'none');
-  click(btnByText('Edit', card));
-  await until(() => view.textContent.includes('Edit stock record — Rice'), 'edit form under card');
-  const editForm = $$('form.sk-form').find(f => f.textContent.includes('Edit stock record'));
-  report('edit opens directly under its card', card.nextElementSibling === editForm);
-  type(labelInput(editForm, 'Closing Stock'), '47');
-  submitForm(editForm);
-  await until(async () => (await db.StockDay.list())[0].eveningStock === 47, 'edit saved');
-  report('stock card edit saves', (await db.StockDay.list())[0].sold === 13);
-  // restore for the checks below
-  await db.StockDay.update(rec.id, { eveningStock: 48, sold: 12, salesAmount: 60000 });
-}
+await until(() => btnByText('Edit closing'), 'edit closing');
+click(btnByText('Edit closing'));
+await until(() => btnByText('Confirm closing'), 'confirm closing edit');
+form = view; riceRow = rowFor('Rice');
+type(inputs(riceRow)[2], '47');
+click(btnByText('Confirm closing', form));
+await until(async () => (await db.StockDay.list())[0].eveningStock === 47, 'edit saved');
+report('edit closing saves', (await db.StockDay.list())[0].sold === 13);
+await db.StockDay.update(rec.id, { eveningStock: 48, sold: 12, salesAmount: 60000 });
 
-// Mismatch is flagged, not corrected.
-await db.StockDay.add({ date: todayISO(), item: 'Beans', morningStock: 20, eveningStock: 15, sold: 9, unitPrice: 1000, salesAmount: 8000 });
+// Difference names the good where count and entries disagree.
+await db.StockDay.add({ date: todayISO(), item: 'Beans', morningStock: 20, eveningStock: 15, sold: 5, unitPrice: 1000, salesAmount: 5000 });
 await db.StockDay.add({ date: todayISO(), item: 'Yam', morningStock: 7, additions: 3, eveningStock: null, sold: null, unitPrice: 3000, salesAmount: null });
-for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
+for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/← (Home|Back|Customers|Entries|Records|Debtors)/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home 3');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => view.textContent.includes('Beans'), 'beans listed');
-report('sold mismatch flagged', view.textContent.includes('Sold check'));
-report('sales mismatch flagged', view.textContent.includes('Sales check'));
-report('available stock list on stock page', view.textContent.includes('Available stock'));
-report('low/out stat on stock page', view.textContent.includes('Low / out'));
-report('opening-only count is on hand, not Not counted',
-  view.textContent.includes('10 on hand') && !view.textContent.includes('Not counted'),
-  view.textContent.replace(/\s+/g,' ').slice(0,600));
+await until(() => view.textContent.includes('Beans'), 'beans in table');
+const beansRow = rowFor('Beans');
+report('difference traces beans +5 with value', beansRow.textContent.includes('+5')
+  && beansRow.textContent.includes('₦5,000') && beansRow.classList.contains('sk-stock-row--diff'),
+  beansRow.textContent);
+report('table only, no summary words', !view.textContent.includes('Available stock')
+  && !view.textContent.includes('Low / out') && !view.textContent.includes('Not counted'));
 
 // Backup carries StockDay (generic entity backup).
 const { createBackup } = await import('../../../kit/backup.js');
@@ -222,7 +201,7 @@ report('backup includes StockDay + split payment', JSON.stringify(data).includes
 
 // Owner section: PIN gate, cost/selling, profit audit, lock on leave.
 report('worker stock view shows no cost or profit', !/cost price|profit/i.test(view.textContent));
-for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/Home|Back/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
+for (let i=0;i<6 && !view.querySelector('.sk-home');i++){ const b=$$('button').find(x=>/← (Home|Back|Customers|Entries|Records|Debtors)/.test(x.textContent)); if(!b) break; click(b); await sleep(150); }
 await until(() => view.querySelector('.sk-home'), 'home owner');
 report('home worker view shows no cost or profit', !/cost price|profit/i.test(view.textContent));
 click(view.querySelector('.sk-home-pivot[data-view-target="owner"]'));

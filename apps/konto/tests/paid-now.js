@@ -97,7 +97,7 @@ await until(() => view.querySelector('.sk-home'), 'home on boot');
 async function openRow(row) { click(row.querySelector('div')); await until(() => row.querySelector('.sk-row-open'), 'row expansion'); click(row.querySelector('.sk-row-open')); }
 async function goHome() {
   for (let i = 0; i < 6 && !view.querySelector('.sk-home'); i++) {
-    const b = $$('button').find(x => /Home/.test(x.textContent)) || $$('button').find(x => /Back/.test(x.textContent));
+    const b = $$('button').find(x => /^← /.test(x.textContent.trim()));
     if (!b) break;
     click(b); await sleep(120);
   }

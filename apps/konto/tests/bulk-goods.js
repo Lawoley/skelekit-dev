@@ -161,71 +161,72 @@ report('mode stays on Add one after save',
 click(btnByText('Add many'));
 await sleep(50);
 
-// Bulk stock table: all goods one screen, locked names, boxes only.
+// Stock: one table in place. Morning compares yesterday closing with
+// opening (editable); Confirm opening and the Yesterday column disappears.
+// Sold/Sales auto from entries; evening manual count in Closing.
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home 2');
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => btnByText('Stock Take'), 'stock view');
-report('no Add One Item in stock book', !btnByText('Add One Item'));
-click(btnByText('Stock Take'));
-await until(() => view.querySelector('table'), 'bulk table');
-let form = document.querySelector('#view form.sk-form');
+await until(() => view.querySelector('table.sk-stock-table'), 'stock table');
+report('no Add One Item, no summary sections', !btnByText('Add One Item')
+  && !view.textContent.includes('Available stock') && !view.textContent.includes('Stock records')
+  && !view.textContent.includes('Reconciliation'));
+let form = view;
 let rows = $$('tbody tr', form);
-report('bulk table has every good on one screen', rows.length >= 35, rows.length + ' rows');
+report('stock table has every good on one screen', rows.length >= 35, rows.length + ' rows');
 const rowFor = (name) => $$('tbody tr', form).find(tr => tr.querySelector('.sk-stock-name')?.textContent === name);
-const inputs = (tr) => $$('input', tr); // opening, brought in, closing (name + price locked from Owner)
+const inputs = (tr) => $$('input', tr); // opening, brought in, closing
 let rice = rowFor('Rice');
 report('item name locked read-only from Owner, no name box', !!rice && !$$('input', rice).some(i => i.value === 'Rice'));
-report('selling price fetched read-only from goods list, no price column', rice.textContent.includes('₦5,000 each') && inputs(rice).length === 3 && !form.textContent.includes('Price'));
+report('table columns plain', ['Item','Yesterday','Opening','Brought in','Sold','Closing','Sales','Difference']
+  .every(h => form.textContent.includes(h)));
 report('no paste/import in stock, boxes only', !form.querySelector('textarea') && !form.textContent.includes('Paste'));
-report('stock take starts as opening stock, closing hidden', form.textContent.includes('Opening stock')
-  && $$('.sk-closing-col', form).every(c => c.style.display === 'none')
-  && !!btnByText('Save Opening Stock', form));
-const restockSwitch = form.querySelector('[role="switch"][aria-label="Restock today"]');
-report('brought in hidden behind Restock today', !!restockSwitch && restockSwitch.getAttribute('aria-checked') === 'false' && $$('.sk-restock-col', form).every(c => c.style.display === 'none'));
-click(restockSwitch);
-report('Restock today toggle reveals brought in column', restockSwitch.getAttribute('aria-checked') === 'true' && $$('.sk-restock-col', form).every(c => c.style.display !== 'none') && form.textContent.includes('Brought in') && !form.textContent.includes('Additions'));
-report('opening carried from last closing count', inputs(rice)[0].value === '10', inputs(rice)[0].value);
+report('morning: yesterday closing beside editable opening', inputs(rice)[0].value === '10'
+  && !inputs(rice)[0].disabled && rice.textContent.includes('10'));
+report('closing locked until opening confirmed', inputs(rice)[2].disabled);
 type(inputs(rice)[0], '50'); type(inputs(rice)[1], '10');
 let beans = rowFor('Beans');
 type(inputs(beans)[0], '30');
 const good3 = rowFor('Good 3');
 type(inputs(good3)[0], '20'); type(inputs(good3)[1], '5');
-submitForm(form);
+click(btnByText('Confirm opening', form));
 await until(async () => (await db.StockDay.list({ date: today })).length === 3, 'opening saved');
 let saved = await db.StockDay.list({ date: today });
 report('opening saved, closing still empty', saved.every(r => r.eveningStock == null && r.sold == null),
   JSON.stringify(saved));
 report('untouched catalogue rows skipped', saved.length === 3);
-// After opening save the button becomes Take Closing Stock.
-await until(() => btnByText('Take Closing Stock'), 'closing button');
-click(btnByText('Take Closing Stock'));
-await until(() => view.querySelector('table'), 'closing table');
-form = document.querySelector('#view form.sk-form');
-rice = rowFor('Rice');
-report('closing phase: opening locked, closing shown', form.textContent.includes('Closing stock')
-  && inputs(rice)[0].value === '50' && inputs(rice)[0].disabled
-  && $$('.sk-closing-col', form).every(c => c.style.display !== 'none')
-  && !!btnByText('Save Closing Stock', form));
-report('edit opening stock option present', !!btnByText('Edit opening stock', form));
-click(btnByText('Edit opening stock', form));
-report('edit opening unlocks opening column', !inputs(rice)[0].disabled);
+await until(() => btnByText('Confirm closing'), 'confirm closing after opening');
+report('yesterday column disappears after confirm opening',
+  !$$('th', view).some(th => th.textContent === 'Yesterday'));
+form = view; rice = rowFor('Rice');
+report('opening locked, closing open after confirm', inputs(rice)[0].value === '50'
+  && inputs(rice)[0].disabled && !inputs(rice)[2].disabled);
+report('edit opening option present', !!btnByText('Edit opening', form));
+click(btnByText('Edit opening', form));
+await until(() => $$('th', view).some(th => th.textContent === 'Yesterday'), 'yesterday back on edit');
+form = view; rice = rowFor('Rice');
+report('edit opening unlocks opening and shows yesterday', !inputs(rice)[0].disabled);
 type(inputs(rice)[0], '52');
-click(btnByText('Done editing opening', form));
-report('opening relocked after editing', inputs(rice)[0].disabled && inputs(rice)[0].value === '52');
-type(inputs(rice)[0], '52'); // disabled value stays
-// restore opening to 50 through edit, so sold maths below stays 12
-click(btnByText('Edit opening stock', form));
+click(btnByText('Confirm opening', form));
+await until(async () => (await db.StockDay.list({ date: today })).find(x => x.item === 'Rice')?.morningStock === 52, 'opening edited');
+await until(() => btnByText('Edit opening'), 'edit opening again');
+click(btnByText('Edit opening'));
+await until(() => btnByText('Confirm opening'), 'confirm opening again');
+form = view; rice = rowFor('Rice');
 type(inputs(rice)[0], '50');
-click(btnByText('Done editing opening', form));
+click(btnByText('Confirm opening', form));
+await until(async () => (await db.StockDay.list({ date: today })).find(x => x.item === 'Rice')?.morningStock === 50, 'opening restored');
+await until(() => btnByText('Confirm closing'), 'confirm closing again');
+form = view; rice = rowFor('Rice');
 type(inputs(rice)[2], '48');
 beans = rowFor('Beans');
 type(inputs(beans)[2], '25');
 const good3b = rowFor('Good 3');
 type(inputs(good3b)[2], '20');
 report('sold/sales auto in table', rice.textContent.includes('12') && rice.textContent.includes('₦60,000'), rice.textContent);
-report('totals line live', form.textContent.includes('Totals'));
-submitForm(form);
+report('gross then net at table bottom', form.textContent.includes('Gross sales')
+  && form.textContent.includes('Net sales'));
+click(btnByText('Confirm closing', form));
 await until(async () => {
   const r = (await db.StockDay.list({ date: today })).find(x => x.item === 'Rice');
   return r && r.eveningStock === 48;
@@ -233,21 +234,18 @@ await until(async () => {
 saved = await db.StockDay.list({ date: today });
 const riceRec = saved.find(r => r.item === 'Rice');
 report('closing rows saved with auto sold/sales', riceRec.sold === 12 && riceRec.salesAmount === 60000, JSON.stringify(riceRec));
-const beansAvail = $$('.sk-avail-row').find(r => r.textContent.includes('Beans'));
-report('blank low means no low warning, global ignored', !!beansAvail && beansAvail.textContent.includes('Available') && !beansAvail.textContent.includes('low at'), beansAvail && beansAvail.textContent);
+beans = rowFor('Beans');
+report('blank low means no low warning in table', !!beans && !beans.textContent.includes('Low stock'));
 
-// Closing above opening+additions refused in bulk.
-await until(() => btnByText('Take Closing Stock'), 'stock again');
-click(btnByText('Take Closing Stock'));
-await until(() => view.querySelector('table'), 'bulk table 2');
-form = document.querySelector('#view form.sk-form');
-rice = rowFor('Rice');
+// Closing above opening+brought refused.
+await until(() => btnByText('Edit closing'), 'edit closing');
+click(btnByText('Edit closing'));
+await until(() => btnByText('Confirm closing'), 'confirm closing edit');
+form = view; rice = rowFor('Rice');
 type(inputs(rice)[2], '999');
-submitForm(form);
+click(btnByText('Confirm closing', form));
 await sleep(150);
-report('bulk closing>opening refused', form.textContent.includes('closing is more than opening'));
-click(btnByText('Cancel', form));
-await sleep(100);
+report('closing>opening+brought refused', form.textContent.includes('closing is more than opening plus brought in'));
 
 // Owner: set cost for Rice, profit range checks.
 click($$('button').find(b => /Home/.test(b.textContent)));
@@ -300,13 +298,13 @@ await until(() => btnByText('Record Payment'), 'entries');
 click(btnByText('Record Payment'));
 await until(() => document.querySelector('#view form.sk-form'), 'payment view');
 report('no paste payments, boxes only', !view.querySelector('textarea') && !view.textContent.includes('Paste'));
-click($$('button').find(b => /Back|Home/.test(b.textContent)));
+click($$('button').find(b => /← (Home|Back|Customers|Entries|Records|Debtors)/.test(b.textContent)));
 await until(() => btnByText('← Home'), 'entries after payment');
 click(btnByText('← Home'));
 await until(() => view.querySelector('.sk-home'), 'home records');
 click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
-await until(() => view.textContent.includes('Net credit given'), 'reports wording');
-report('reports says Net credit given, not Goods out', !view.textContent.includes('Goods out'));
+await until(() => view.textContent.includes('Credit'), 'reports wording');
+report('reports plain labels, not Goods out', !view.textContent.includes('Goods out'));
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home entries');
 click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));

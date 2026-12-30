@@ -58,7 +58,7 @@ const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); retur
 
 async function goHome() {
   for (let i = 0; i < 5 && !view.querySelector('.sk-home'); i++) {
-    const b = $$('button').find(x => ['\u2190 Home', '\u2190 Back'].includes(x.textContent.trim()));
+    const b = $$('button').find(x => ['\u2190 Home', '\u2190 Back', '\u2190 Customers', '\u2190 Entries', '\u2190 Records', '\u2190 Debtors'].includes(x.textContent.trim()));
     if (!b) break;
     click(b);
     await sleep(250);

@@ -153,18 +153,18 @@ await until(() => view.textContent.includes('Expected money in'), 'reports');
 text = view.textContent.replace(/\s+/g, ' ');
 for (const [name, needle] of [
   ['gross sales', 'Gross sales: ₦55,000'],
-  ['discounts', 'Discounts given: −₦2,500'],
+  ['discounts', 'Discounts: −₦2,500'],
   ['net sales', 'Net sales: ₦52,500'],
-  ['net credit', 'Net credit given: ₦38,000'],
+  ['net credit', 'Credit: ₦38,000'],
   ['delivery', 'Delivery charges: ₦4,000'],
-  ['payments cash', 'Payments, cash: ₦18,000'],
-  ['payments transfer', 'Payments, transfer: ₦9,500'],
-  ['payments total', 'Payments received: ₦27,500'],
-  ['deposits', 'Deposits taken: ₦5,500'],
-  ['refunds negative', 'Refunds paid: −₦1,500'],
+  ['payments cash', 'Cash payments: ₦18,000'],
+  ['payments transfer', 'Transfer payments: ₦9,500'],
+  ['payments total', 'Payments: ₦27,500'],
+  ['deposits', 'Deposits: ₦5,500'],
+  ['refunds negative', 'Refunds: −₦1,500'],
   ['net cash', 'Net cash: ₦18,500'],
   ['net transfer', 'Net transfer: ₦9,500'],
-  ['expenses', 'Expenses paid out: −₦3,500'],
+  ['expenses', 'Expenses: −₦3,500'],
   ['expected', 'Expected money in: ₦33,000'],
 ]) report('reports ' + name, text.includes(needle), needle + ' || ' + text.slice(0, 900));
 

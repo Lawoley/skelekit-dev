@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.28 · 30 Dec 2026';
+const BUILD = 'v2.29 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -326,37 +326,36 @@ async function reconcilePeriod(from, to) {
 function reconciliationLines(r, { profit = null } = {}) {
   const lines = [
     'Gross sales: ' + formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)',
-    ...(r.discount>0?['Discounts given: −' + formatMoney(r.discount)]:[]),
+    ...(r.discount>0?['Discounts: −' + formatMoney(r.discount)]:[]),
     'Net sales: ' + formatMoney(r.netSales),
-    'Net credit given: ' + formatMoney(r.netCredit)
+    'Credit: ' + formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
     ...((r.deliveryCharges||0)>0?['Delivery charges: ' + formatMoney(r.deliveryCharges)]:[]),
     ...(r.countedShortfall > 0
-      ? ['⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
-        + ' below recorded entry sales — closing count, prices or entries need checking'] : []),
-    'Payments received, cash: ' + formatMoney(r.paymentsCash),
-    'Payments received, transfer: ' + formatMoney(r.paymentsTransfer),
-    ...(r.paymentsUnsplit > 0 ? ['Payments received, unsplit: ' + formatMoney(r.paymentsUnsplit)] : []),
-    'Payments received, total: ' + formatMoney(r.paymentsTotal),
-    ...(r.depositsTakenCash>0?['Bottle deposits taken, cash: ' + formatMoney(r.depositsTakenCash)]:[]),
-    ...(r.depositsTakenTransfer>0?['Bottle deposits taken, transfer: ' + formatMoney(r.depositsTakenTransfer)]:[]),
-    ...(r.depositsTaken>0?['Bottle deposits taken, total: ' + formatMoney(r.depositsTaken)]:[]),
-    ...(r.refundsCash>0?['Bottle refunds paid, cash: −' + formatMoney(r.refundsCash)]:[]),
-    ...(r.refundsTransfer>0?['Bottle refunds paid, transfer: −' + formatMoney(r.refundsTransfer)]:[]),
-    ...(r.refunds>0?['Bottle refunds paid, total: −' + formatMoney(r.refunds)]:[]),
+      ? ['⚠ Stock below entries: ' + formatMoney(r.countedShortfall)] : []),
+    'Cash payments: ' + formatMoney(r.paymentsCash),
+    'Transfer payments: ' + formatMoney(r.paymentsTransfer),
+    ...(r.paymentsUnsplit > 0 ? ['Unsplit payments: ' + formatMoney(r.paymentsUnsplit)] : []),
+    'Payments: ' + formatMoney(r.paymentsTotal),
+    ...(r.depositsTakenCash>0?['Cash deposits: ' + formatMoney(r.depositsTakenCash)]:[]),
+    ...(r.depositsTakenTransfer>0?['Transfer deposits: ' + formatMoney(r.depositsTakenTransfer)]:[]),
+    ...(r.depositsTaken>0?['Deposits: ' + formatMoney(r.depositsTaken)]:[]),
+    ...(r.refundsCash>0?['Cash refunds: −' + formatMoney(r.refundsCash)]:[]),
+    ...(r.refundsTransfer>0?['Transfer refunds: −' + formatMoney(r.refundsTransfer)]:[]),
+    ...(r.refunds>0?['Refunds: −' + formatMoney(r.refunds)]:[]),
     ...((r.expensesByCategory || []).map(x => 'Expense — ' + x.category + ': −' + formatMoney(x.amount))),
-    ...((r.expensesCash||0)>0?['Expenses paid out, cash: −' + formatMoney(r.expensesCash)]:[]),
-    ...((r.expensesTransfer||0)>0?['Expenses paid out, transfer: −' + formatMoney(r.expensesTransfer)]:[]),
-    ...((r.expensesUnsplit || 0) > 0 ? ['Expenses paid out, unsplit: −' + formatMoney(r.expensesUnsplit)] : []),
-    ...((r.expensesTotal||0)>0?['Expenses paid out, total: −' + formatMoney(r.expensesTotal)]:[]),
-    'Net cash (payments + deposits − refunds − expenses, cash): ' + formatMoney(r.netCash),
-    'Net transfer (payments + deposits − refunds − expenses, transfer): ' + formatMoney(r.netTransfer),
-    'Expected money in (sales the count revealed + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
+    ...((r.expensesCash||0)>0?['Cash expenses: −' + formatMoney(r.expensesCash)]:[]),
+    ...((r.expensesTransfer||0)>0?['Transfer expenses: −' + formatMoney(r.expensesTransfer)]:[]),
+    ...((r.expensesUnsplit || 0) > 0 ? ['Unsplit expenses: −' + formatMoney(r.expensesUnsplit)] : []),
+    ...((r.expensesTotal||0)>0?['Expenses: −' + formatMoney(r.expensesTotal)]:[]),
+    'Net cash: ' + formatMoney(r.netCash),
+    'Net transfer: ' + formatMoney(r.netTransfer),
+    'Expected money in: ' + formatMoney(r.expectedMoneyIn),
     ...(r.bottlesOwed>0?['Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')]:[]),
     ...(r.cratesOwed>0?['Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')]:[]),
     ...(r.depositsHeld>0?['Deposits held: ' + formatMoney(r.depositsHeld)]:[]),
   ];
-  if (r.stockChecksFlagged) lines.push('⚠ Stock checks flagged: ' + r.stockChecksFlagged + ' record(s) disagree with stock movement or sold × price');
+  if (r.stockChecksFlagged) lines.push('⚠ Stock checks: ' + r.stockChecksFlagged);
   if (profit) lines.push(...profit);
   return lines;
 }
@@ -434,47 +433,45 @@ function reconciliationCard(r, title, opts = {}) {
   card.appendChild(el('div', 'sk-detail-title', title));
   card.appendChild(figureGroup('Sales', [
     figureRow('Gross sales', formatMoney(r.grossSales) + ' (' + r.unitsSold + ' units)'),
-    r.discount > 0 ? figureRow('Discounts given', '−' + formatMoney(r.discount), 'negative') : null,
+    r.discount > 0 ? figureRow('Discounts', '−' + formatMoney(r.discount), 'negative') : null,
     figureRow('Net sales', formatMoney(r.netSales), 'total'),
-    figureRow('Net credit given', formatMoney(r.netCredit)
+    figureRow('Credit', formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
       r.netCredit > 0 ? 'negative' : ''),
     (r.deliveryCharges || 0) > 0 ? figureRow('Delivery charges', formatMoney(r.deliveryCharges), 'positive') : null,
     r.countedShortfall > 0
-      ? figureRow('⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
-          + ' below recorded entry sales — closing count, prices or entries need checking', null, 'warn')
+      ? figureRow('⚠ Stock below entries: ' + formatMoney(r.countedShortfall), null, 'warn')
       : null,
   ]));
   card.appendChild(figureGroup('Money in', [
-    figureRow('Payments, cash', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
-    figureRow('Payments, transfer', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
-    r.paymentsUnsplit > 0 ? figureRow('Payments, unsplit', formatMoney(r.paymentsUnsplit)) : null,
-    figureRow('Payments received', formatMoney(r.paymentsTotal), 'total' + (r.paymentsTotal > 0 ? ' positive' : '')),
-    r.depositsTakenCash > 0 ? figureRow('Deposits taken, cash', formatMoney(r.depositsTakenCash), 'positive') : null,
-    r.depositsTakenTransfer > 0 ? figureRow('Deposits taken, transfer', formatMoney(r.depositsTakenTransfer), 'positive') : null,
-    r.depositsTaken > 0 ? figureRow('Deposits taken', formatMoney(r.depositsTaken), 'total positive') : null,
-    r.refundsCash > 0 ? figureRow('Refunds paid, cash', '−' + formatMoney(r.refundsCash), 'negative') : null,
-    r.refundsTransfer > 0 ? figureRow('Refunds paid, transfer', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
-    r.refunds > 0 ? figureRow('Refunds paid', '−' + formatMoney(r.refunds), 'total negative') : null,
+    figureRow('Cash payments', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
+    figureRow('Transfer payments', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
+    r.paymentsUnsplit > 0 ? figureRow('Unsplit payments', formatMoney(r.paymentsUnsplit)) : null,
+    figureRow('Payments', formatMoney(r.paymentsTotal), 'total' + (r.paymentsTotal > 0 ? ' positive' : '')),
+    r.depositsTakenCash > 0 ? figureRow('Cash deposits', formatMoney(r.depositsTakenCash), 'positive') : null,
+    r.depositsTakenTransfer > 0 ? figureRow('Transfer deposits', formatMoney(r.depositsTakenTransfer), 'positive') : null,
+    r.depositsTaken > 0 ? figureRow('Deposits', formatMoney(r.depositsTaken), 'total positive') : null,
+    r.refundsCash > 0 ? figureRow('Cash refunds', '−' + formatMoney(r.refundsCash), 'negative') : null,
+    r.refundsTransfer > 0 ? figureRow('Transfer refunds', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
+    r.refunds > 0 ? figureRow('Refunds', '−' + formatMoney(r.refunds), 'total negative') : null,
     figureRow('Net cash', formatMoney(r.netCash), moneyTone(r.netCash)),
     figureRow('Net transfer', formatMoney(r.netTransfer), moneyTone(r.netTransfer)),
     figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero ' + moneyTone(r.expectedMoneyIn)),
   ]));
   if ((r.expensesTotal || 0) > 0) card.appendChild(figureGroup('Expenses', [
     ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'negative'))),
-    figureRow('Paid out, cash', '−' + formatMoney(r.expensesCash || 0), (r.expensesCash || 0) > 0 ? 'negative' : ''),
-    figureRow('Paid out, transfer', '−' + formatMoney(r.expensesTransfer || 0), (r.expensesTransfer || 0) > 0 ? 'negative' : ''),
-    (r.expensesUnsplit || 0) > 0 ? figureRow('Paid out, unsplit', '−' + formatMoney(r.expensesUnsplit)) : null,
+    figureRow('Cash expenses', '−' + formatMoney(r.expensesCash || 0), (r.expensesCash || 0) > 0 ? 'negative' : ''),
+    figureRow('Transfer expenses', '−' + formatMoney(r.expensesTransfer || 0), (r.expensesTransfer || 0) > 0 ? 'negative' : ''),
+    (r.expensesUnsplit || 0) > 0 ? figureRow('Unsplit expenses', '−' + formatMoney(r.expensesUnsplit)) : null,
     figureRow('Expenses total', '−' + formatMoney(r.expensesTotal || 0), 'total' + ((r.expensesTotal || 0) > 0 ? ' negative' : '')),
   ]));
-  if (r.bottlesOwed > 0 || r.cratesOwed > 0 || r.depositsHeld > 0) card.appendChild(figureGroup('Bottles and deposits', [
+  if (r.bottlesOwed > 0 || r.cratesOwed > 0 || r.depositsHeld > 0) card.appendChild(figureGroup('Bottles', [
     r.bottlesOwed > 0 ? figureRow('Bottles owed', String(r.bottlesOwed) + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : '')) : null,
     r.cratesOwed > 0 ? figureRow('Crates owed', String(r.cratesOwed) + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : '')) : null,
     r.depositsHeld > 0 ? figureRow('Deposits held', formatMoney(r.depositsHeld), 'total') : null,
   ]));
   if (r.stockChecksFlagged) {
-    card.appendChild(figureRow('⚠ Stock checks flagged: ' + r.stockChecksFlagged
-      + ' record(s) disagree with stock movement or sold × price', null, 'warn'));
+    card.appendChild(figureRow('⚠ Stock checks: ' + r.stockChecksFlagged, null, 'warn'));
   }
   if (opts.profit) {
     const p = opts.profit;
@@ -485,8 +482,8 @@ function reconciliationCard(r, title, opts = {}) {
       })));
     } else {
       card.appendChild(figureGroup('Profit', [
-        figureRow('Cost of goods sold', '−' + formatMoney(p.cost), p.cost > 0 ? 'negative' : ''),
-        figureRow('Profit after discounts', formatMoney(p.profit), 'total ' + moneyTone(p.profit)),
+        figureRow('Cost', '−' + formatMoney(p.cost), p.cost > 0 ? 'negative' : ''),
+        figureRow('Profit', formatMoney(p.profit), 'total ' + moneyTone(p.profit)),
         figureRow('Delivery charges', '+' + formatMoney(p.delivery || 0), (p.delivery || 0) > 0 ? 'positive' : ''),
         figureRow('Expenses', '−' + formatMoney(p.expenses || 0), (p.expenses || 0) > 0 ? 'negative' : ''),
         figureRow('Profit after expenses', formatMoney(p.profit + (p.delivery || 0) - (p.expenses || 0)), 'hero ' + moneyTone(p.profit + (p.delivery || 0) - (p.expenses || 0))),
@@ -671,8 +668,8 @@ async function renderView(viewName, params = {}) {
 
   switch (viewName) {
     case 'home':        return renderHomeView(params);
-    case 'profile':     return renderProfileView();
-    case 'settings':    return renderSettingsView();
+    case 'profile':     return renderProfileView(params);
+    case 'settings':    return renderSettingsView(params);
     case 'setup':       return renderSetupView();
     case 'customers':   return renderCustomersView();
     case 'customer':    return renderCustomerDetailView(params.customerId, params);
@@ -697,7 +694,11 @@ async function renderView(viewName, params = {}) {
 function kontoParentOf(view, params = {}) {
   switch (view) {
     case 'home': return null;
-    case 'customer': return { view: 'customers' };
+    case 'customer':
+      if (params.from === 'owing') return { view: 'owing' };
+      if (params.from === 'records') return { view: 'records', params: params.date ? { date: params.date } : {} };
+      if (params.from === 'entries') return { view: 'entries', params: params.date ? { date: params.date } : {} };
+      return { view: 'customers' };
     case 'addEntries':
     case 'recordPayment':
       if (params.from === 'customer' && params.customerId) {
@@ -707,6 +708,7 @@ function kontoParentOf(view, params = {}) {
       if (params.from === 'entries') return { view: 'entries' };
       return { view: 'home' };
     case 'entries':
+      if (params.from === 'records') return { view: 'records', params: params.date ? { date: params.date } : {} };
       return params.customerId
         ? { view: 'customer', params: { customerId: params.customerId } }
         : { view: 'home' };
@@ -714,13 +716,49 @@ function kontoParentOf(view, params = {}) {
       return (params.from === 'records' || params.from === 'reports')
         ? { view: 'records', params: { date: params.date } }
         : { view: 'home', params: params.date ? { date: params.date } : {} };
-    case 'expenses': return { view: 'entries' };   // Expenses sits inside Entries
+    case 'expenses':
+      return params.from === 'records'
+        ? { view: 'records', params: params.date ? { date: params.date } : {} }
+        : { view: 'entries' };   // Expenses sits inside Entries
     case 'owing': return { view: 'customers' };    // Debtors sits inside Customers
+    case 'profile':
+    case 'settings':
+      // Opened from the header over any page: back returns to that page.
+      if (params.fromView && params.fromView !== view && params.fromView !== 'profile' && params.fromView !== 'settings') {
+        return { view: params.fromView, params: params.fromParams || {} };
+      }
+      return { view: 'home' };
     default:
-      // customers, records, stock, owner, profile, settings, setup:
+      // customers, records, stock, owner, setup:
       // all sit directly under Home.
       return { view: 'home' };
   }
+}
+/** Header Profile/Settings remember the page they were opened over. */
+function mountProfileHeader() {
+  const open = (view) => {
+    const cur = nav.current();
+    navigate(view, cur && cur.view !== view
+      ? { fromView: cur.view, fromParams: cur.params || {} } : {});
+  };
+  profile.mountHeader({ onProfile: () => open('profile'), onSettings: () => open('settings') });
+}
+/** Back label + target for a page, from the same parent map swipe uses,
+ *  so the button and the gesture can never disagree. */
+function parentBack(view, params = {}) {
+  const parent = kontoParentOf(view, params) || { view: 'home' };
+  const labels = { home: '← Home', customers: '← Customers', customer: '← Back',
+    entries: '← Entries', records: '← Records', owing: '← Debtors' };
+  return { back: () => nav.backTo(parent.view, parent.params || {}),
+    label: labels[parent.view] || '← Back' };
+}
+/** Overlay screens (statement, invoice, read-only order) sit over a view
+ *  without a route of their own: swipe back closes them to their origin,
+ *  exactly like the header back button. */
+function overlayBack(back) {
+  const close = () => { nav.setOverlayCloser(null); back(); };
+  nav.setOverlayCloser(close);
+  return close;
 }
 const nav = createNav({
   render: (view, params) => renderView(view, params),
@@ -1039,18 +1077,19 @@ async function renderHomeView(params = {}) {
   document.body.appendChild(priceSheet);
 }
 
-function renderProfileView() {
-  viewEl.appendChild(viewHeader('Profile', () => nav.backTo('home'), '← Home'));
+function renderProfileView(params = {}) {
+  const pb = parentBack('profile', params);
+  viewEl.appendChild(viewHeader('Profile', pb.back, pb.label));
   const profileHead = profile.renderProfileHeader();
   if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
-    onSaved: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('profile'); },
+    onSaved: () => { mountProfileHeader(); navigate('profile', params); },
   }));
 }
 
 function renderSetupView() {
   viewEl.appendChild(profile.renderSetupView({
-    onDone: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('home'); },
+    onDone: () => { mountProfileHeader(); navigate('home'); },
     restore: {
       label: 'Already have a backup? Restore your book',
       driveClientId: DRIVE_CLIENT_ID,
@@ -1058,7 +1097,7 @@ function renderSetupView() {
       backup,
       onRestored: () => {
         setCurrency(profile.load().currency || 'NGN');
-        profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+        mountProfileHeader();
         navigate('customers');
       },
     },
@@ -1180,14 +1219,16 @@ async function renderCustomersView() {
 async function renderCustomerDetailView(customerId, params = {}) {
   const customer = await db.Customer.get(customerId);
   if (!customer) {
-    viewEl.appendChild(viewHeader('Customer not found', () => nav.backTo('customers')));
+    const nfBack = parentBack('customer', params);
+    viewEl.appendChild(viewHeader('Customer not found', nfBack.back, nfBack.label));
     return;
   }
   const enriched = await db.Customer.withComputed(customer);
 
   // --- Header: a quiet back link, then the name standing alone ---
-  const backBtn = el('button', 'btn-text', '← Back');
-  backBtn.addEventListener('click', () => nav.backTo('customers'));
+  const custBack = parentBack('customer', params);
+  const backBtn = el('button', 'btn-text', custBack.label);
+  backBtn.addEventListener('click', custBack.back);
   const topRow = el('div', 'sk-detail-top');
   topRow.appendChild(backBtn);
   viewEl.appendChild(topRow);
@@ -1248,7 +1289,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
   // --- Statement report (document presentation) ---
   statementBtn.addEventListener('click', async () => {
     clearView();
-    viewEl.appendChild(viewHeader('Statement', () => navigate('customer', { customerId })));
+    viewEl.appendChild(viewHeader('Statement', overlayBack(() => navigate('customer', { customerId, ...params }))));
     const printBtn = el('button', 'btn', 'Print');
     printBtn.style.margin = '0 0 16px 0';
     printBtn.addEventListener('click', () => window.print());
@@ -1573,7 +1614,8 @@ async function renderStatementDocument(customerId, customerName) {
 // ---------------------------------------------------------------------------
 
 async function renderEntriesView(params = {}) {
-  viewEl.appendChild(viewHeader('Entries', () => nav.backTo('home'), '← Home'));
+  const entriesBack = parentBack('entries', params);
+  viewEl.appendChild(viewHeader('Entries', entriesBack.back, entriesBack.label));
 
   // --- Actions sit above the list: each opens its own screen ---
   const addBtn = el('button', 'btn btn-primary', 'Add Entries');
@@ -1728,8 +1770,8 @@ function entryScreenExits(params) {
   const customerId = params && params.customerId;
   if (from === 'customer' && customerId) return { back: () => nav.backTo('customer', { customerId }), backLabel: '← Back', saved: null };
   const savedToEntries = (savedCustomerId, savedDate) => navigate('entries', { customerId: savedCustomerId, date: savedDate || todayISO() });
-  if (from === 'customers') return { back: () => nav.backTo('customers'), backLabel: '← Back', saved: savedToEntries };
-  if (from === 'entries') return { back: () => nav.backTo('entries'), backLabel: '← Back', saved: savedToEntries };
+  if (from === 'customers') return { back: () => nav.backTo('customers'), backLabel: '← Customers', saved: savedToEntries };
+  if (from === 'entries') return { back: () => nav.backTo('entries'), backLabel: '← Entries', saved: savedToEntries };
   return { back: () => nav.backTo('home'), backLabel: '← Home', saved: savedToEntries };
 }
 
@@ -1875,7 +1917,7 @@ function entryContent(record, customerName) {
     const nameEl = el('div', 'sk-entry-customer', customerName);
     if (record.customer) nameEl.addEventListener('click', (event) => {
       event.stopPropagation();
-      navigate('customer', { customerId: record.customer });
+      navigate('customer', { customerId: record.customer, from: 'entries', date: entryDay(record) });
     });
     wrapper.appendChild(nameEl);
   }
@@ -1961,7 +2003,7 @@ async function openInvoice(records, customerName, back) {
   const money2 = (v) => (Number(v) || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   clearView();
-  viewEl.appendChild(viewHeader('Invoice', back, '← Back'));
+  viewEl.appendChild(viewHeader('Invoice', overlayBack(back), '← Back'));
   const printBtn = el('button', 'btn btn-primary sk-no-print', 'Print / Save PDF (A5)');
   printBtn.type = 'button';
   printBtn.addEventListener('click', () => window.print());
@@ -2066,7 +2108,7 @@ function entryGroupContent(records, helpers, customerName, opts = {}) {
     const custId = (records.find(r => r.customer) || {}).customer;
     if (custId) nameEl.addEventListener('click', (event) => {
       event.stopPropagation();
-      navigate('customer', { customerId: custId });
+      navigate('customer', { customerId: custId, from: 'entries', date });
     });
     wrapper.appendChild(nameEl);
   }
@@ -2170,7 +2212,7 @@ function openEntryView(records, customerName, { back, edit, editPayment }) {
   const date = records.reduce((max, r) => (entryDay(r) > max ? entryDay(r) : max), '');
   clearView();
   viewEl.appendChild(viewHeader(
-    first.orderNo != null ? 'Order #' + first.orderNo : 'Entry', back, '← Back'));
+    first.orderNo != null ? 'Order #' + first.orderNo : 'Entry', overlayBack(back), '← Back'));
   if (customerName) {
     const nameEl = el('div', 'sk-entry-customer', customerName);
     const custId = (records.find(r => r.customer) || {}).customer;
@@ -2287,7 +2329,7 @@ function entriesSummary(rows, { total, filtered }) {
     { value: '−' + formatMoney(discount), label: 'discount', valueFirst: true, cls: 'sk-stat--negative' });
   out.push({ value: formatMoney(netSales), label: discount > 0 ? 'net sales' : 'sales', valueFirst: true });
   if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true, cls: pos(delivery) });
-  out.push({ value: formatMoney(credit), label: 'net credit', valueFirst: true,
+  out.push({ value: formatMoney(credit), label: 'credit', valueFirst: true,
     cls: credit > 0 ? 'sk-stat--negative' : '' });
   const daysShown = new Set(rows.map(r => entryDay(r)).filter(Boolean));
   const oneDay = daysShown.size <= 1;
@@ -3653,182 +3695,429 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
 }
 
 // ---------------------------------------------------------------------------
-// Stock book — daily records: morning, evening, sold, sales, with checks
+// Stock — one table, nothing else. Opening is compared with yesterday's
+// closing in the morning (editable, then Confirm opening and the Yesterday
+// column disappears). Sold and Sales update themselves from the day's
+// entries. In the evening the manual count goes in Closing and Confirm
+// closing locks it; Difference names every good where the count and the
+// entries disagree, in units and money, so unreconciled sales trace to
+// the exact goods. No summary text, no cards, no reconciliation wall.
 // ---------------------------------------------------------------------------
 
 async function renderStockView(params = {}) {
   viewEl.appendChild(viewHeader('Stock', () => nav.backTo('home'), '← Home'));
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : todayISO();
+  const editOpening = !!params.editOpening;
+  const editClosing = !!params.editClosing;
 
-  const records = (await db.StockDay.list()).sort((a, b) =>
-    String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
-  const entries = await db.Entry.list();
-  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const onHandMap = latestOnHand(records, entries);
-  const catalogueNames = new Set(goods.map(g => String(g.name).trim().toLowerCase()));
-  const uncatalogued = records
-    .filter(r => r.item && !catalogueNames.has(String(r.item).trim().toLowerCase()))
-    .reduce((acc, r) => { const k = String(r.item).trim().toLowerCase();
-      if (!acc.has(k)) acc.set(k, { name: r.item, lowStockAt: null }); return acc; }, new Map());
-  const availability = goods.concat([...uncatalogued.values()]).map((g) => {
-    const hit = onHandMap.get(String(g.name).trim().toLowerCase());
-    const benchmark = lowBenchmark(g);
-    return { g, onHand: hit ? hit.onHand : null, date: hit ? hit.date : null,
-      detail: hit ? hit.detail : null, benchmark,
-      status: stockStatus(hit ? hit.onHand : null, benchmark) };
-  }).sort((a, b) => {
-    const rank = { out: 0, low: 1, uncounted: 2, available: 3 };
-    return rank[a.status.key] - rank[b.status.key] || String(a.g.name).localeCompare(String(b.g.name));
-  });
-  const lowOutCount = availability.filter(a => a.status.key === 'out' || a.status.key === 'low').length;
+  const [records, entries, goods] = await Promise.all([
+    db.StockDay.list(), db.Entry.list(),
+    db.Good.list().then((g) => g.sort((a, b) => String(a.name).localeCompare(String(b.name)))),
+  ]);
 
-  const today = todayISO();
-  const identity = salesIdentity({ entries, stock: records, from: today, to: today });
-  const salesToday = identity.netSales;
-  const soldToday = identity.unitsSold;
-  const flagged = records.filter(r => !stockChecks(r).ok).length;
-  viewEl.appendChild(statStrip([
-    { label: 'Sales today', value: formatMoney(salesToday), valueFirst: true },
-    { label: 'Sold today', value: String(soldToday), valueFirst: true },
-    { label: 'Low / out', value: String(lowOutCount), valueFirst: true },
-    { label: 'Checks flagged', value: String(flagged), valueFirst: true },
-  ]));
-
-  let formEl = null;
-  // Stock Take runs in two phases: opening stock first; once that is
-  // saved the same button becomes Take Closing Stock.
-  const openingTaken = records.some(r => r.date === today && r.morningStock != null);
-  const takeLabel = openingTaken ? 'Take Closing Stock' : 'Stock Take';
-  const bulkBtn = el('button', 'btn btn-primary', takeLabel);
-  const closeForms = () => { if (formEl) formEl.remove(); formEl = null; bulkBtn.textContent = takeLabel; };
-  const openForm = async (record, anchorEl) => {
-    closeForms();
-    formEl = await makeStockForm({
-      record,
-      onCancel: closeForms,
-      onSaved: () => navigate('stock'),
-    });
-    // Edit opens under the card that was tapped, in view — never at the
-    // top of the page where it looks like nothing happened.
-    (anchorEl || stockBtnRow).after(formEl);
-    window.scrollTo({ top: Math.max(0, formEl.getBoundingClientRect().top + window.scrollY - 96), behavior: 'smooth' });
-  };
-  bulkBtn.addEventListener('click', async () => {
-    if (formEl) { closeForms(); return; }
-    formEl = await makeBulkStockForm({ onCancel: closeForms, onSaved: () => navigate('stock') });
-    stockBtnRow.after(formEl);
-    bulkBtn.textContent = 'Close Stock Take';
-  });
-  const stockBtnRow = el('div', 'sk-btn-row');
-  stockBtnRow.append(bulkBtn);
-  viewEl.appendChild(stockBtnRow);
-
-  if (availability.length) {
-    viewEl.appendChild(el('h2', null, 'Available stock'));
-    const list = el('div', 'sk-avail-list');
-    for (const a of availability) {
-      const row = el('div', 'sk-avail-row sk-avail-row--' + a.status.key);
-      const main = el('div', 'sk-avail-main');
-      main.appendChild(el('div', 'sk-avail-name', a.g.name));
-      main.appendChild(el('div', 'sk-avail-sub',
-        a.onHand == null ? 'No count yet'
-          : (a.detail || (a.onHand + ' on hand'))
-            + (a.date ? ' · ' + formatDateDisplay(a.date) : '')
-            + (a.benchmark != null ? ' · low at ' + a.benchmark : '')));
-      const badge = el('span', 'sk-stock-badge sk-stock-badge--' + a.status.key, a.status.label);
-      row.append(main, badge);
-      list.appendChild(row);
+  // One row per good, plus any item the day's stock or entries name that
+  // is not in Owner goods, so nothing sold can hide outside the table.
+  const rowMap = new Map();
+  const rowFor = (name) => {
+    const key = normName(name);
+    if (!key) return null;
+    if (!rowMap.has(key)) {
+      rowMap.set(key, { name: String(name).trim(), good: null, record: null,
+        yesterday: null, entrySold: 0, entryPrice: null, entryGross: 0, entryDiscount: 0 });
     }
-    viewEl.appendChild(list);
+    return rowMap.get(key);
+  };
+  for (const g of goods) rowFor(g.name).good = g;
+  for (const r of records) {
+    if (String(r.date || '').slice(0, 10) === date) rowFor(r.item).record = r;
   }
+  for (const e of entries) {
+    if (!isGoodsLine(e) || entryDelivery(e) > 0) continue;
+    if (entryDay(e) !== date) continue;
+    const row = rowFor(e.item);
+    if (!row) continue;
+    const qty = Number(e.quantity);
+    row.entrySold += Number.isFinite(qty) && qty > 0 ? qty : 1;
+    row.entryGross += entryGross(e);
+    row.entryDiscount += entryDiscount(e);
+    if (e.unitPrice != null) row.entryPrice = Number(e.unitPrice);
+  }
+  // Yesterday's closing: the latest closing count before this date.
+  const prior = records
+    .filter((r) => String(r.date || '').slice(0, 10) < date && r.eveningStock != null)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id));
+  for (const r of prior) {
+    const row = rowMap.get(normName(r.item));
+    if (row && row.yesterday == null) row.yesterday = Number(r.eveningStock);
+  }
+  const rows = [...rowMap.values()]
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const row of rows) {
+    row.price = row.good ? Number(row.good.sellingPrice)
+      : row.record && row.record.unitPrice != null ? Number(row.record.unitPrice)
+      : row.entryPrice;
+    row.openingConfirmed = !!(row.record && row.record.morningStock != null);
+    row.closingConfirmed = !!(row.record && row.record.eveningStock != null);
+  }
+  // The Yesterday column lives only until opening is confirmed for every
+  // good that has a yesterday closing (or while opening is being edited).
+  const showYesterday = editOpening
+    || rows.some((r) => !r.openingConfirmed && r.yesterday != null);
+  const anyOpeningConfirmed = rows.some((r) => r.openingConfirmed);
+  const anyClosingConfirmed = rows.some((r) => r.closingConfirmed);
+  const allClosingConfirmed = rows.filter((r) => r.openingConfirmed)
+    .every((r) => r.closingConfirmed);
 
-  if (!records.length) {
-    viewEl.appendChild(el('p', 'sk-muted-line', 'No stock records.'));
+  const dateRow = el('div', 'sk-filter-row');
+  dateRow.style.cssText = 'display:flex;gap:10px;margin-bottom:10px;align-items:center;';
+  const dateLabel = el('label', null, 'Date:');
+  dateLabel.style.cssText = 'font-weight:600;';
+  const dateInput = el('input', 'sk-input');
+  dateInput.type = 'date'; dateInput.value = date;
+  dateInput.setAttribute('aria-label', 'Stock date');
+  dateInput.style.cssText = 'flex:1;min-width:160px;';
+  dateInput.addEventListener('change', () => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) {
+      navigate('stock', { date: dateInput.value });
+    }
+  });
+  dateRow.append(dateLabel, dateInput);
+  viewEl.appendChild(dateRow);
+
+  const errorBox = el('div', 'sk-form-errors sk-error-box');
+  errorBox.setAttribute('role', 'alert');
+  errorBox.style.display = 'none';
+  viewEl.appendChild(errorBox);
+  const showProblems = (problems) => {
+    errorBox.innerHTML = '';
+    problems.forEach((p) => errorBox.appendChild(el('div', null, p)));
+    errorBox.style.display = problems.length ? '' : 'none';
+    if (problems.length) errorBox.scrollIntoView({ block: 'nearest' });
+  };
+
+  if (!rows.length) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'No goods yet. Add goods in Owner.'));
     return;
   }
 
-  // Proper reconciliation per day, same identity as Reports/History/Owner:
-  // gross stock sales - discounts = net sales (one figure); expected
-  // money in adds payments received
-  // and deposits taken, less refunds. Payments for old debts are money in,
-  // never counted as today's sales.
-  const deposits = await db.BottleDeposit.list();
-  const expenseRecords = db.Expense ? await db.Expense.list() : [];
-  viewEl.appendChild(el('h2', null, 'Stock records'));
-  let lastDate = null;
-  for (const r of records) {
-    if (r.date !== lastDate) {
-      lastDate = r.date;
-      const rec = computeReconciliation({ entries, stock: records, deposits, expenses: expenseRecords, from: r.date, to: r.date });
-      const dayHead = el('div', 'sk-stock-day-head');
-      dayHead.appendChild(el('span', 'sk-stock-day-date', formatDateDisplay(r.date)));
-      dayHead.appendChild(el('span', 'sk-stock-day-gross', 'Gross sales ' + formatMoney(rec.grossSales)));
-      viewEl.appendChild(dayHead);
-      // The full reconciliation is one tap away, not a wall before the cards.
-      const recToggle = el('button', 'btn sk-stock-rec-toggle', 'Reconciliation');
-      recToggle.type = 'button';
-      recToggle.setAttribute('aria-expanded', 'false');
-      const recCard = reconciliationCard(rec, 'Reconciliation — ' + formatDateDisplay(r.date));
-      recCard.style.display = 'none';
-      recToggle.addEventListener('click', () => {
-        const open = recCard.style.display === 'none';
-        recCard.style.display = open ? '' : 'none';
-        recToggle.setAttribute('aria-expanded', String(open));
-        recToggle.textContent = open ? 'Hide reconciliation' : 'Reconciliation';
-      });
-      viewEl.append(recToggle, recCard);
+  // Evening counts typed but not yet confirmed survive leaving the page.
+  const draftKey = 'konto-stock-closing-' + date;
+  let closingDraft = {};
+  try { closingDraft = JSON.parse(window.localStorage.getItem(draftKey) || '{}'); } catch (_) {}
+  const saveClosingDraft = () => {
+    try {
+      const out = {};
+      for (const r of rows) {
+        if (!r.closingConfirmed && r.closingInput.value.trim() !== '') {
+          out[r.name] = r.closingInput.value;
+        }
+      }
+      if (Object.keys(out).length) window.localStorage.setItem(draftKey, JSON.stringify(out));
+      else window.localStorage.removeItem(draftKey);
+    } catch (_) {}
+  };
+
+  const scroll = el('div', 'sk-bulk-scroll');
+  const table = document.createElement('table');
+  table.className = 'sk-bulk-table sk-stock-table';
+  const thead = document.createElement('thead');
+  const hrow = document.createElement('tr');
+  const headers = ['Item', ...(showYesterday ? ['Yesterday'] : []),
+    'Opening', 'Brought in', 'Sold', 'Closing', 'Sales', 'Difference'];
+  for (const h of headers) hrow.appendChild(el('th', null, h));
+  thead.appendChild(hrow);
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  table.appendChild(tbody);
+  const tfoot = document.createElement('tfoot');
+  table.appendChild(tfoot);
+  scroll.appendChild(table);
+  viewEl.appendChild(scroll);
+
+  const numInput = (value, label) => {
+    const input = document.createElement('input');
+    input.type = 'text'; input.setAttribute('inputmode', 'decimal');
+    input.className = 'sk-input';
+    input.setAttribute('aria-label', label);
+    if (value != null && value !== '') input.value = String(value);
+    return input;
+  };
+  const cell = (node, cls) => {
+    const td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.appendChild(node);
+    return td;
+  };
+  const parse = (input) => input.value.trim() === '' ? null : looseNum(input.value.trim());
+
+  function refreshRow(row) {
+    const opening = parse(row.openingInput);
+    const brought = parse(row.broughtInput) || 0;
+    const closing = parse(row.closingInput);
+    const expectedClosing = opening != null && !Number.isNaN(opening)
+      ? opening + brought - row.entrySold : null;
+    row.closingInput.placeholder = expectedClosing == null ? '' : String(expectedClosing);
+    const countedSold = opening != null && closing != null
+      && !Number.isNaN(opening) && !Number.isNaN(closing)
+      ? opening + brought - closing : null;
+    const sold = countedSold != null ? countedSold : row.entrySold;
+    // Sales is gross: counted sold x price once the evening count is in,
+    // the entries' own gross before that. Discounts come off only in
+    // the table footer, gross first, then discounts, then net.
+    const sales = countedSold != null
+      ? (row.price != null && !Number.isNaN(row.price) ? countedSold * row.price : null)
+      : row.entryGross;
+    row.soldCell.textContent = String(sold);
+    row.salesCell.textContent = sales == null ? '—' : formatMoney(sales);
+    const diff = countedSold != null ? countedSold - row.entrySold : null;
+    if (diff == null || diff === 0) {
+      row.diffCell.textContent = diff === 0 ? '0' : '—';
+      row.diffCell.className = 'sk-bulk-figure sk-stock-diff';
+      row.tr.classList.remove('sk-stock-row--diff');
+    } else {
+      const value = row.price != null ? Math.abs(diff) * row.price : null;
+      row.diffCell.textContent = (diff > 0 ? '+' : '−') + Math.abs(diff)
+        + (value != null ? ' · ' + formatMoney(value) : '');
+      row.diffCell.className = 'sk-bulk-figure sk-stock-diff sk-stock-diff--bad';
+      row.tr.classList.add('sk-stock-row--diff');
     }
-    const checks = stockChecks(r);
-    const sold = checks.expectedSold != null ? checks.expectedSold : r.sold;
-    const sales = checks.expectedSales != null ? checks.expectedSales : r.salesAmount;
-    const card = el('section', 'sk-detail-notes sk-stock-card');
-    // Collapsed at rest: item, movement, sold/sales. Tap for the detail.
-    const head = el('button', 'sk-stock-card-head');
-    head.type = 'button';
-    head.setAttribute('aria-expanded', 'false');
-    const headMain = el('span', 'sk-stock-card-main');
-    headMain.appendChild(el('span', 'sk-stock-card-name', r.item));
-    headMain.appendChild(el('span', 'sk-stock-card-sub',
-      'Opening ' + r.morningStock
-      + (Number(r.additions) ? ' + brought in ' + r.additions : '')
-      + ' · Closing ' + (r.eveningStock == null ? '—' : r.eveningStock)
-      + (checks.ok ? '' : ' · ⚠ check')));
-    head.appendChild(headMain);
-    head.appendChild(el('span', 'sk-stock-card-figure',
-      sold == null ? '—' : sold + ' sold' + (sales != null ? ' · ' + formatMoney(sales) : '')));
-    head.appendChild(el('span', 'sk-stock-card-chev', '›'));
-    card.appendChild(head);
-    const body = el('div', 'sk-stock-card-body');
-    body.style.display = 'none';
-    body.append(
-      figureRow('Opening stock', String(r.morningStock)),
-      ...(Number(r.additions) ? [figureRow('Brought in', String(r.additions))] : []),
-      figureRow('Closing stock', r.eveningStock == null ? '—' : String(r.eveningStock)),
-      figureRow('Sold', String(sold == null ? '—' : sold)),
-      figureRow('Sales', sales == null ? '—' : formatMoney(sales), 'total'));
-    if (checks.soldDiff) body.appendChild(figureRow('⚠ Sold check: ' + (checks.soldDiff > 0 ? checks.soldDiff + ' more sold than stock movement' : (-checks.soldDiff) + ' less sold than stock movement'), null, 'warn'));
-    if (checks.salesDiff) body.appendChild(figureRow('⚠ Sales check: ' + formatMoney(Math.abs(checks.salesDiff)) + (checks.salesDiff > 0 ? ' more than sold × price' : ' less than sold × price'), null, 'warn'));
-    if (r.notes) body.appendChild(el('div', 'sk-figure-note', 'Notes: ' + r.notes));
-    const actions = el('div', 'sk-btn-row');
-    const editBtn = el('button', 'btn', 'Edit');
-    editBtn.type = 'button';
-    editBtn.addEventListener('click', () => openForm(r, card));
-    const delBtn = el('button', 'btn-text btn-text-danger', 'Delete');
-    delBtn.type = 'button';
-    delBtn.addEventListener('click', async () => {
-      if (!confirm('Delete the stock record for ' + r.item + ' on ' + formatDateDisplay(r.date) + '?')) return;
-      await db.StockDay.remove(r.id);
-      navigate('stock');
+    const onHand = closing != null && !Number.isNaN(closing) ? closing : expectedClosing;
+    const status = stockStatus(onHand, lowBenchmark(row.good));
+    row.flagEl.textContent = status.key === 'low' || status.key === 'out' ? status.label : '';
+    row.flagEl.className = 'sk-bulk-price sk-bulk-price--' + status.key;
+    row.computed = { opening, brought, closing, countedSold, sold, sales, diff };
+    refreshTotals();
+  }
+  function refreshTotals() {
+    let opening = 0, brought = 0, sold = 0, closing = 0, sales = 0, diffUnits = 0, diffValue = 0;
+    let hasDiff = false;
+    for (const r of rows) {
+      const c = r.computed || {};
+      if (c.opening != null && !Number.isNaN(c.opening)) opening += c.opening;
+      brought += c.brought || 0;
+      sold += c.sold || 0;
+      if (c.closing != null && !Number.isNaN(c.closing)) closing += c.closing;
+      else if (c.opening != null && !Number.isNaN(c.opening)) {
+        closing += c.opening + (c.brought || 0) - r.entrySold;
+      }
+      sales += c.sales || 0;
+      if (c.diff != null && c.diff !== 0) {
+        hasDiff = true; diffUnits += c.diff;
+        if (r.price != null) diffValue += Math.abs(c.diff) * r.price;
+      }
+    }
+    const discountTotal = rows.reduce((sum, r) => sum + (r.entryDiscount || 0), 0);
+    tfoot.innerHTML = '';
+    const tr = document.createElement('tr');
+    tr.className = 'sk-stock-total-row';
+    const vals = ['Total', ...(showYesterday ? [''] : []), String(opening),
+      String(brought), String(sold), String(closing), formatMoney(sales),
+      hasDiff ? (diffUnits > 0 ? '+' : diffUnits < 0 ? '−' : '') + Math.abs(diffUnits)
+        + ' · ' + formatMoney(diffValue) : '0'];
+    vals.forEach((v, i) => {
+      const td = el('td', i === 0 ? null : 'sk-bulk-figure'
+        + (i === vals.length - 1 && hasDiff ? ' sk-stock-diff--bad' : ''), v);
+      tr.appendChild(td);
     });
-    actions.append(editBtn, delBtn);
-    body.appendChild(actions);
-    card.appendChild(body);
-    head.addEventListener('click', () => {
-      const open = body.style.display === 'none';
-      body.style.display = open ? '' : 'none';
-      head.setAttribute('aria-expanded', String(open));
-      card.classList.toggle('sk-stock-card--open', open);
+    tfoot.appendChild(tr);
+    // Gross first, discounts, then net — in the Sales column, at the
+    // bottom of the table where totals belong.
+    const moneyRows = [
+      ['Gross sales', formatMoney(sales), ''],
+      ...(discountTotal > 0 ? [['Discounts', '−' + formatMoney(discountTotal), 'sk-stock-diff--bad']] : []),
+      ['Net sales', formatMoney(sales - discountTotal), 'sk-stock-net'],
+    ];
+    for (const [label, value, cls] of moneyRows) {
+      const mtr = document.createElement('tr');
+      mtr.className = 'sk-stock-money-row';
+      const labelTd = el('td', null, label);
+      labelTd.colSpan = vals.length - 2;
+      labelTd.style.textAlign = 'right';
+      mtr.append(labelTd, el('td', 'sk-bulk-figure ' + cls, value), el('td', null, ''));
+      tfoot.appendChild(mtr);
+    }
+  }
+
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    row.tr = tr;
+    const itemWrap = el('div', 'sk-bulk-item');
+    itemWrap.appendChild(el('div', 'sk-stock-name', row.name));
+    row.flagEl = el('div', 'sk-bulk-price', '');
+    itemWrap.appendChild(row.flagEl);
+    tr.appendChild(cell(itemWrap));
+    if (showYesterday) {
+      tr.appendChild(cell(el('span', 'sk-bulk-figure',
+        row.yesterday == null ? '—' : String(row.yesterday))));
+    }
+    row.openingInput = numInput(
+      row.record ? row.record.morningStock : row.yesterday, row.name + ' opening');
+    row.openingInput.disabled = row.openingConfirmed && !editOpening;
+    tr.appendChild(cell(row.openingInput));
+    row.broughtInput = numInput(
+      row.record && row.record.additions ? row.record.additions : null,
+      row.name + ' brought in');
+    row.broughtInput.disabled = row.closingConfirmed && !editClosing && !editOpening;
+    tr.appendChild(cell(row.broughtInput));
+    row.soldCell = el('span', 'sk-bulk-figure', '0');
+    tr.appendChild(cell(row.soldCell));
+    row.closingInput = numInput(
+      row.record && row.record.eveningStock != null ? row.record.eveningStock
+        : closingDraft[row.name], row.name + ' closing');
+    row.closingInput.disabled = !row.openingConfirmed && !editOpening
+      || (row.closingConfirmed && !editClosing);
+    tr.appendChild(cell(row.closingInput));
+    row.salesCell = el('span', 'sk-bulk-figure', '—');
+    tr.appendChild(cell(row.salesCell));
+    row.diffCell = el('span', 'sk-bulk-figure sk-stock-diff', '—');
+    tr.appendChild(cell(row.diffCell));
+    tbody.appendChild(tr);
+    for (const input of [row.openingInput, row.broughtInput, row.closingInput]) {
+      input.addEventListener('input', () => { refreshRow(row); saveClosingDraft(); });
+    }
+    // Brought in saves itself once opening is confirmed, so the table
+    // the entries update is always the saved table.
+    row.broughtInput.addEventListener('change', async () => {
+      if (!row.record || row.closingConfirmed) return;
+      const brought = parse(row.broughtInput);
+      if (brought != null && (Number.isNaN(brought) || brought < 0)) {
+        showProblems([row.name + ': brought in must be a number, 0 or more.']);
+        return;
+      }
+      showProblems([]);
+      await db.StockDay.update(row.record.id, { additions: brought || 0 });
+      row.record.additions = brought || 0;
     });
-    viewEl.appendChild(card);
+  }
+  for (const row of rows) refreshRow(row);
+
+  const saveRow = async (row, fields) => {
+    if (row.record) {
+      await db.StockDay.update(row.record.id, fields);
+      Object.assign(row.record, fields);
+    } else {
+      const dupe = (await db.StockDay.list({ date }))
+        .find((s) => normName(s.item) === normName(row.name));
+      if (dupe) {
+        await db.StockDay.update(dupe.id, fields);
+        row.record = { ...dupe, ...fields };
+      } else {
+        const id = await db.StockDay.add({ date, item: row.name, notes: null, ...fields });
+        row.record = { id, date, item: row.name, notes: null, ...fields };
+      }
+    }
+  };
+  const validateCounts = (row, c, { closing = false } = {}) => {
+    const problems = [];
+    if (c.opening == null || Number.isNaN(c.opening) || c.opening < 0) {
+      problems.push(row.name + ': opening must be a number, 0 or more.');
+    }
+    if (Number.isNaN(c.brought) || c.brought < 0) {
+      problems.push(row.name + ': brought in must be a number, 0 or more.');
+    }
+    if (closing) {
+      if (c.closing == null || Number.isNaN(c.closing) || c.closing < 0) {
+        problems.push(row.name + ': enter the closing count.');
+      } else if (c.opening != null && c.closing > c.opening + c.brought) {
+        problems.push(row.name + ': closing is more than opening plus brought in. '
+          + 'Enter what was brought in, or check the count.');
+      }
+      if (row.price == null) {
+        problems.push(row.name + ': no selling price in Owner goods.');
+      }
+    }
+    return problems;
+  };
+
+  const btnRow = el('div', 'sk-btn-row');
+  viewEl.appendChild(btnRow);
+
+  if (editOpening || showYesterday || !anyOpeningConfirmed) {
+    const confirmOpeningBtn = el('button', 'btn btn-primary', 'Confirm opening');
+    confirmOpeningBtn.type = 'button';
+    confirmOpeningBtn.addEventListener('click', async () => {
+      const problems = [], toSave = [];
+      for (const row of rows) {
+        const c = row.computed;
+        const touched = row.openingInput.value.trim() !== ''
+          || row.broughtInput.value.trim() !== '' || row.yesterday != null
+          || row.openingConfirmed;
+        if (!touched) continue;
+        const p = validateCounts(row, c);
+        if (p.length) { problems.push(...p); continue; }
+        toSave.push({ row, fields: {
+          morningStock: c.opening, additions: c.brought || 0,
+          eveningStock: row.record ? row.record.eveningStock : null,
+          sold: row.closingConfirmed && c.countedSold != null ? c.countedSold
+            : row.record ? row.record.sold : null,
+          unitPrice: row.price,
+          salesAmount: row.closingConfirmed && c.countedSold != null && row.price != null
+            ? c.countedSold * row.price
+            : row.record ? row.record.salesAmount : null,
+        } });
+      }
+      if (!toSave.length && !problems.length) {
+        problems.push('Enter opening stock for at least one good.');
+      }
+      if (problems.length) { showProblems(problems); return; }
+      confirmOpeningBtn.disabled = true;
+      try {
+        for (const { row, fields } of toSave) await saveRow(row, fields);
+      } catch (err) {
+        confirmOpeningBtn.disabled = false;
+        showProblems([String(err && err.message ? err.message : err)]);
+        return;
+      }
+      // Opening confirmed: the Yesterday column disappears.
+      navigate('stock', { date });
+    });
+    btnRow.appendChild(confirmOpeningBtn);
+  } if (anyOpeningConfirmed && !editOpening) {
+    const editOpeningBtn = el('button', 'btn', 'Edit opening');
+    editOpeningBtn.type = 'button';
+    editOpeningBtn.addEventListener('click', () =>
+      navigate('stock', { date, editOpening: true }));
+    btnRow.appendChild(editOpeningBtn);
+  }
+
+  if (anyOpeningConfirmed && !editOpening) {
+    if (!allClosingConfirmed || editClosing) {
+      const confirmClosingBtn = el('button', 'btn btn-primary', 'Confirm closing');
+      confirmClosingBtn.type = 'button';
+      confirmClosingBtn.addEventListener('click', async () => {
+        const problems = [], toSave = [];
+        for (const row of rows) {
+          if (!row.openingConfirmed) continue;
+          const c = row.computed;
+          const p = validateCounts(row, c, { closing: true });
+          if (p.length) { problems.push(...p); continue; }
+          toSave.push({ row, fields: {
+            morningStock: c.opening, additions: c.brought || 0,
+            eveningStock: c.closing, sold: c.countedSold,
+            unitPrice: row.price, salesAmount: c.countedSold * row.price,
+          } });
+        }
+        if (problems.length) { showProblems(problems); return; }
+        confirmClosingBtn.disabled = true;
+        try {
+          for (const { row, fields } of toSave) await saveRow(row, fields);
+        } catch (err) {
+          confirmClosingBtn.disabled = false;
+          showProblems([String(err && err.message ? err.message : err)]);
+          return;
+        }
+        try { window.localStorage.removeItem(draftKey); } catch (_) {}
+        navigate('stock', { date });
+      });
+      btnRow.appendChild(confirmClosingBtn);
+    }
+    if (anyClosingConfirmed && !editClosing) {
+      const editClosingBtn = el('button', 'btn', 'Edit closing');
+      editClosingBtn.type = 'button';
+      editClosingBtn.addEventListener('click', () =>
+        navigate('stock', { date, editClosing: true }));
+      btnRow.appendChild(editClosingBtn);
+    }
   }
 }
 
@@ -3853,183 +4142,6 @@ function makeToggleRow(labelText, initialOn = false, onChange = null) {
   button.addEventListener('click', () => setOn(!on));
   row.appendChild(button);
   return { row, button, isOn: () => on, setOn };
-}
-
-async function makeStockForm({ record = null, onCancel, onSaved }) {
-  const editing = record != null;
-  const form = document.createElement('form');
-  form.className = 'sk-form';
-  form.noValidate = true;
-  const errorBox = el('div', 'sk-form-errors sk-error-box');
-  errorBox.setAttribute('role', 'alert');
-  errorBox.style.display = 'none';
-  form.appendChild(errorBox);
-  if (editing) form.appendChild(el('div', 'sk-detail-title', 'Edit stock record — ' + record.item));
-
-  const fields = {};
-  const addField = (key, labelText, type = 'text', inputmode = null) => {
-    const input = document.createElement('input');
-    input.type = type;
-    if (inputmode) input.setAttribute('inputmode', inputmode);
-    input.className = 'sk-input';
-    const label = document.createElement('label');
-    label.className = 'sk-form-label';
-    label.appendChild(document.createTextNode(labelText));
-    label.appendChild(input);
-    form.appendChild(label);
-    fields[key] = input;
-    return input;
-  };
-  addField('date', 'Date', 'date').value = editing ? record.date : todayISO();
-  // Item names are locked to the Owner goods list: choose, never type, so
-  // stock can never mismatch the catalogue by a spelling edit.
-  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const itemLabel = el('label', 'sk-form-label');
-  itemLabel.appendChild(document.createTextNode('Item'));
-  const itemSelect = document.createElement('select');
-  itemSelect.className = 'sk-input';
-  const names = goods.map(g => g.name);
-  if (editing && record.item && !names.includes(record.item)) names.unshift(record.item);
-  itemSelect.appendChild(new Option(names.length ? 'Choose a good' : 'No goods yet', ''));
-  for (const name of names) itemSelect.appendChild(new Option(name, name));
-  itemSelect.value = editing ? record.item : '';
-  itemLabel.appendChild(itemSelect);
-  form.appendChild(itemLabel);
-  fields.item = itemSelect;
-  if (!goods.length && !editing) form.appendChild(el('p', 'sk-muted-line', 'No goods yet.'));
-  addField('morningStock', 'Opening Stock', 'text', 'decimal').value = editing ? String(record.morningStock) : '';
-  // Brought in is rare: hidden behind Restock today, morning/evening only
-  // by default. Editing a record that has it starts with the toggle on.
-  const restock = makeToggleRow('Restock today', editing && Number(record.additions) > 0, (on) => {
-    fields.additions.closest('label').style.display = on ? '' : 'none';
-    if (!on) fields.additions.value = '';
-    refresh();
-  });
-  form.appendChild(restock.row);
-  addField('additions', 'Brought in (new stock today)', 'text', 'decimal').value = editing && record.additions ? String(record.additions) : '';
-  fields.additions.closest('label').style.display = restock.isOn() ? '' : 'none';
-  addField('eveningStock', 'Closing Stock', 'text', 'decimal').value = editing && record.eveningStock != null ? String(record.eveningStock) : '';
-  addField('unitPrice', 'Unit Price', 'text', 'decimal').value = editing && record.unitPrice != null ? String(record.unitPrice) : '';
-  addField('notes', 'Notes').value = editing ? (record.notes || '') : '';
-
-  // Sold and Sales are auto-calculated, never typed:
-  //   sold  = morning stock + additions − evening stock
-  //   sales = sold × unit price (price stays editable)
-  const soldLine = el('div', 'sk-muted-line');
-  const salesLine = el('div', 'sk-muted-line');
-  form.append(soldLine, salesLine);
-  const checkLine = el('div', 'sk-muted-line');
-  form.appendChild(checkLine);
-
-  const numOrNull = (input) => input.value.trim() === '' ? null : looseNum(input.value.trim());
-  const computed = () => {
-    const morning = numOrNull(fields.morningStock);
-    const additions = numOrNull(fields.additions) || 0;
-    const evening = numOrNull(fields.eveningStock);
-    const price = numOrNull(fields.unitPrice);
-    const sold = (morning != null && evening != null && !Number.isNaN(morning) && !Number.isNaN(evening) && !Number.isNaN(additions))
-      ? morning + additions - evening : null;
-    const sales = (sold != null && price != null && !Number.isNaN(price)) ? sold * price : null;
-    return { morning, additions, evening, price, sold, sales };
-  };
-  function refresh() {
-    const c = computed();
-    soldLine.textContent = 'Sold: ' + (c.sold == null ? '— (enter opening and closing stock)' : c.sold);
-    salesLine.textContent = 'Sales: ' + (c.sales == null ? '— (enter unit price)' : formatMoney(c.sales));
-    checkLine.textContent = (c.sold != null && c.sold < 0)
-      ? '⚠ Closing stock is more than opening. Check the counts, or turn on Restock today if new stock arrived.'
-      : (c.sold != null && c.sales != null ? 'Balanced ✓' : '');
-  }
-  for (const input of Object.values(fields)) input.addEventListener('input', refresh);
-  // Selling price fills from the owner's price list when the item matches a
-  // good. Cost price is never read here: workers see stock and sales only.
-  let priceTouched = editing && record.unitPrice != null;
-  fields.unitPrice.addEventListener('input', () => { priceTouched = true; });
-  fields.item.addEventListener('change', async () => {
-    if (priceTouched) return;
-    const name = fields.item.value.trim().toLowerCase();
-    if (!name) return;
-    const goods = await db.Good.list();
-    const good = goods.find(g => String(g.name).trim().toLowerCase() === name);
-    if (good && !priceTouched) { fields.unitPrice.value = String(good.sellingPrice); refresh(); }
-  });
-  refresh();
-
-  const btns = el('div', 'sk-btn-row');
-  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : 'Save Stock Record');
-  saveBtn.type = 'submit';
-  const cancelBtn = el('button', 'btn', 'Cancel');
-  cancelBtn.type = 'button';
-  cancelBtn.addEventListener('click', () => onCancel());
-  btns.append(saveBtn, cancelBtn);
-  form.appendChild(btns);
-
-  const collectStock = () => Object.fromEntries(
-    Object.entries(fields).map(([k, i]) => [k, i.value]));
-  const initialStock = collectStock();
-  const draft = attachAutosave(form, {
-    key: editing ? 'edit-stock-' + record.id : 'add-stock',
-    collect: () => ({ ...collectStock(), restock: restock.isOn() }),
-    apply: (state) => {
-      for (const [k, input] of Object.entries(fields)) {
-        if (state[k] != null) input.value = String(state[k]);
-      }
-      if (state.restock) {
-        restock.setOn(true, false);
-        fields.additions.closest('label').style.display = '';
-      }
-      priceTouched = !!fields.unitPrice.value;
-      refresh();
-    },
-    isEmpty: (state) => {
-      const { restock: _r, ...rest } = state;
-      return JSON.stringify(rest) === JSON.stringify(initialStock) && !state.restock;
-    },
-  });
-  form.appendChild(draft.noteEl);
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const problems = [];
-    const item = fields.item.value.trim();
-    if (!item) problems.push('Choose a good from the Owner list.');
-    const values = {};
-    for (const key of ['morningStock', 'additions', 'eveningStock', 'unitPrice']) {
-      const v = numOrNull(fields[key]);
-      if (v != null && (Number.isNaN(v) || v < 0)) problems.push(key + ' must be a number, 0 or more.');
-      values[key] = v;
-    }
-    if (values.morningStock == null) problems.push('Opening stock is required.');
-    if (values.eveningStock != null && values.unitPrice == null) problems.push('Unit price is required so sales can be calculated.');
-    const c = computed();
-    if (c.sold != null && c.sold < 0) problems.push('Closing stock is more than opening. Check the counts, or turn on Restock today if new stock arrived.');
-    if (problems.length) {
-      errorBox.innerHTML = '';
-      problems.forEach(p => errorBox.appendChild(el('div', null, p)));
-      errorBox.style.display = '';
-      return;
-    }
-    const data = {
-      date: fields.date.value || todayISO(), item,
-      morningStock: values.morningStock, additions: values.additions || 0, eveningStock: values.eveningStock,
-      sold: c.sold, unitPrice: values.unitPrice, salesAmount: c.sales,
-      notes: fields.notes.value.trim() || null,
-    };
-    saveBtn.disabled = true;
-    try {
-      if (editing) await db.StockDay.update(record.id, data);
-      else await db.StockDay.add(data);
-    } catch (err) {
-      saveBtn.disabled = false;
-      errorBox.innerHTML = '';
-      errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
-      errorBox.style.display = '';
-      return;
-    }
-    draft.clear();
-    onSaved();
-  });
-  return form;
 }
 
 // ---------------------------------------------------------------------------
@@ -4062,7 +4174,8 @@ function ownerRangeBounds() {
 // ---------------------------------------------------------------------------
 
 async function renderExpensesView(params = {}) {
-  viewEl.appendChild(viewHeader('Expenses', () => nav.backTo('entries'), '← Entries'));
+  const expensesBack = parentBack('expenses', params);
+  viewEl.appendChild(viewHeader('Expenses', expensesBack.back, expensesBack.label));
   const expenses = (await db.Expense.list())
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
   const today = todayISO();
@@ -4253,10 +4366,10 @@ async function renderExpensesView(params = {}) {
   };
   expDateInput.addEventListener('change', () => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(expDateInput.value)) {
-      navigate('expenses', { date: expDateInput.value });
+      navigate('expenses', { ...params, date: expDateInput.value });
     }
   });
-  expAllBtn.addEventListener('click', () => navigate('expenses', { date: expenseDate, allDates: !expenseAll }));
+  expAllBtn.addEventListener('click', () => navigate('expenses', { ...params, date: expenseDate, allDates: !expenseAll }));
   paintExpAll();
   expDateRow.append(expDateLabel, expDateInput, expAllBtn);
   viewEl.appendChild(expDateRow);
@@ -4489,16 +4602,16 @@ async function renderOwnerView() {
     profitCard.append(
       figureGroup('Sales', [
         figureRow('Gross sales', formatMoney(totalSales)),
-        figureRow('Discounts given', '−' + formatMoney(discountsGiven), discountsGiven > 0 ? 'negative' : ''),
+        figureRow('Discounts', '−' + formatMoney(discountsGiven), discountsGiven > 0 ? 'negative' : ''),
         figureRow('Net sales', formatMoney(netSales), 'total'),
         figureRow('Units sold', String(totalSold)),
       ]),
       figureGroup('Costs', [
-        figureRow('Cost of goods sold', '−' + formatMoney(totalCost), totalCost > 0 ? 'negative' : ''),
+        figureRow('Cost', '−' + formatMoney(totalCost), totalCost > 0 ? 'negative' : ''),
         figureRow('Expenses', '−' + formatMoney(ownerExpenses), ownerExpenses > 0 ? 'negative' : ''),
       ]),
       figureGroup('Profit', [
-        figureRow('Profit after discounts', formatMoney(profitAfterDiscount), moneyTone(profitAfterDiscount)),
+        figureRow('Profit', formatMoney(profitAfterDiscount), moneyTone(profitAfterDiscount)),
         figureRow('Delivery charges', formatMoney(deliveryCharges), deliveryCharges > 0 ? 'positive' : ''),
         figureRow('Profit after expenses', formatMoney(profitAfterExpenses), 'hero ' + moneyTone(profitAfterExpenses)),
       ]));
@@ -4513,7 +4626,7 @@ async function renderOwnerView() {
       byOrder.get(key).push(r);
     }
     const discCard = el('section', 'sk-detail-notes');
-    discCard.appendChild(el('div', 'sk-detail-title', 'Discounts given — ' + range.label));
+    discCard.appendChild(el('div', 'sk-detail-title', 'Discounts — ' + range.label));
     const orders = [...byOrder.values()].sort((a, b) =>
       String(b[0].date || '').localeCompare(String(a[0].date || '')) || (b[0].id - a[0].id));
     for (const lines of orders) {
@@ -4538,7 +4651,7 @@ async function renderOwnerView() {
       expenses: db.Expense ? await db.Expense.list() : [],
       from: range.from, to: range.to,
     });
-    viewEl.appendChild(reconciliationCard(rec, 'Reconciliation — ' + range.label, {
+    viewEl.appendChild(reconciliationCard(rec, 'Money — ' + range.label, {
       profit: { cost: totalCost, profit: profitAfterDiscount,
         delivery: deliveryCharges, expenses: ownerExpenses,
         excludedSales: knownSales < totalSales ? totalSales - knownSales : 0 },
@@ -4577,7 +4690,7 @@ async function renderOwnerView() {
           ? formatMoney((Number(row.g.sellingPrice) || 0) - (Number(row.g.costPrice) || 0)) : '—' },
       { label: 'Sold', value: String(row.sold) },
       { label: 'Sales', value: formatMoney(row.sales) },
-      { label: 'Cost of goods sold', value: row.costKnown ? formatMoney(row.cost) : '—' },
+      { label: 'Cost', value: row.costKnown ? formatMoney(row.cost) : '—' },
       { label: 'Profit', value: row.costKnown
           ? formatMoney(row.profit) + (row.margin != null ? ' (' + row.margin.toFixed(1) + '%)' : '')
           : 'Set cost to see it', cls: 'sk-stat--hero' },
@@ -4939,348 +5052,8 @@ function makeGoodsBulkTable({ goods = [], onSaved }) {
 }
 
 
-// ---------------------------------------------------------------------------
-// Goods catalogue (worker-visible selling prices) + bulk entry.
-// Cost price never renders here; it lives in the Owner section only.
-// A good added by a worker carries costPrice 0 = "owner has not set it yet".
-// ---------------------------------------------------------------------------
-
 const normName = (x) => String(x || '').trim().toLowerCase();
 
-
-/** Stock Take: every good on one screen for one date, in two phases.
- *  Opening stock first (carried from the last closing count); once saved,
- *  the take becomes closing stock with opening locked — editable again
- *  through Edit opening stock. Sold and sales calculate themselves.
- *  Names and prices locked from Owner; Save writes every row. */
-async function makeBulkStockForm({ onCancel, onSaved }) {
-  const goods = (await db.Good.list()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const allStock = await db.StockDay.list();
-  const form = document.createElement('form');
-  form.className = 'sk-form'; form.noValidate = true;
-  const errorBox = el('div', 'sk-form-errors sk-error-box');
-  errorBox.setAttribute('role', 'alert'); errorBox.style.display = 'none';
-  form.appendChild(errorBox);
-
-  const dateLabel = el('label', 'sk-form-label');
-  dateLabel.appendChild(document.createTextNode('Date'));
-  const dateIn = document.createElement('input');
-  dateIn.type = 'date'; dateIn.className = 'sk-input';
-  dateIn.value = todayISO();
-  dateLabel.appendChild(dateIn);
-  form.appendChild(dateLabel);
-  const phaseTitle = el('div', 'sk-detail-title', 'Opening stock');
-  form.appendChild(phaseTitle);
-  const phaseNote = el('p', 'sk-muted-line', '');
-  form.appendChild(phaseNote);
-  const restock = makeToggleRow('Restock today', false, () => applyRestock());
-  form.appendChild(restock.row);
-  const editOpeningBtn = el('button', 'btn', 'Edit opening stock');
-  editOpeningBtn.type = 'button';
-  editOpeningBtn.style.display = 'none';
-  form.appendChild(editOpeningBtn);
-  let phase = 'opening'; // 'opening' until opening is saved, then 'closing'
-  let editOpening = false;
-  let saveBtn = null;
-
-  const scroll = el('div', 'sk-bulk-scroll');
-  const table = document.createElement('table');
-  table.className = 'sk-bulk-table';
-  const thead = document.createElement('thead');
-  const hrow = document.createElement('tr');
-  for (const h of ['Item', 'Opening', 'Brought in', 'Closing', 'Sold', 'Sales']) {
-    const th = el('th', h === 'Brought in' ? 'sk-restock-col'
-      : ['Closing', 'Sold', 'Sales'].includes(h) ? 'sk-closing-col' : null, h);
-    hrow.appendChild(th);
-  }
-  thead.appendChild(hrow);
-  table.appendChild(thead);
-  const tbody = document.createElement('tbody');
-  table.appendChild(tbody);
-  scroll.appendChild(table);
-  form.appendChild(scroll);
-
-  const totalsLine = el('div', 'sk-muted-line');
-  totalsLine.style.cssText = 'font-weight:700';
-  form.appendChild(totalsLine);
-
-  const rows = [];
-  const numIn = (value, width) => {
-    const input = document.createElement('input');
-    input.type = 'text'; input.setAttribute('inputmode', 'decimal');
-    input.className = 'sk-input';
-    input.style.cssText = 'width:' + width + 'px';
-    if (value != null && value !== '') input.value = String(value);
-    return input;
-  };
-  const cell = (node) => {
-    const td = document.createElement('td');
-    td.appendChild(node);
-    return td;
-  };
-
-  function refreshRow(r) {
-    const morning = r.morning.value.trim() === '' ? null : looseNum(r.morning.value);
-    const additions = r.additions.value.trim() === '' ? 0 : looseNum(r.additions.value);
-    const evening = r.evening.value.trim() === '' ? null : looseNum(r.evening.value);
-    const price = r.priceValue != null && !Number.isNaN(Number(r.priceValue)) ? Number(r.priceValue) : null;
-    const sold = (morning != null && evening != null && !Number.isNaN(morning) && !Number.isNaN(additions) && !Number.isNaN(evening))
-      ? morning + additions - evening : null;
-    const sales = (sold != null && price != null && !Number.isNaN(price)) ? sold * price : null;
-    r.soldCell.textContent = sold == null ? '—' : String(sold);
-    r.salesCell.textContent = sales == null ? '—' : formatMoney(sales);
-    r.tr.style.background = (sold != null && sold < 0) ? 'rgba(200,40,40,0.08)' : '';
-    r.computed = { morning, additions, evening, price, sold, sales };
-    let tSold = 0, tSales = 0;
-    for (const x of rows) {
-      if (x.computed && x.computed.sold != null && x.computed.sold > 0) tSold += x.computed.sold;
-      if (x.computed && x.computed.sales != null && x.computed.sales > 0) tSales += x.computed.sales;
-    }
-    totalsLine.textContent = 'Totals — Sold: ' + tSold + ' · Sales: ' + formatMoney(tSales);
-  }
-
-  function applyRestock() {
-    const on = restock.isOn();
-    table.classList.toggle('sk-no-restock', !on);
-    for (const c of form.querySelectorAll('.sk-restock-col')) c.style.display = on ? '' : 'none';
-  }
-
-  function addRow({ item = '', record = null, morning = null, price = null } = {}) {
-    const tr = document.createElement('tr');
-    // Names locked read-only from Owner: no typing, no mismatch.
-    const itemName = record ? record.item : item;
-    const nameEl = el('div', 'sk-stock-name', itemName);
-    const cataloguePrice = () => {
-      const g = goods.find(x => normName(x.name) === normName(itemName));
-      return g ? Number(g.sellingPrice) : null;
-    };
-    const priceLine = el('div', 'sk-bulk-price');
-    const itemWrap = el('div', 'sk-bulk-item');
-    itemWrap.append(nameEl, priceLine);
-    const r = {
-      tr, recordId: record ? record.id : null, itemName, priceLine,
-      morning: numIn(record ? record.morningStock : morning, 72),
-      additions: numIn(record && record.additions ? record.additions : null, 72),
-      evening: numIn(record ? record.eveningStock : null, 72),
-      // Selling price is fetched from the Goods catalogue, never typed here.
-      // An existing record keeps its saved price only if the good has left
-      // the catalogue.
-      priceValue: cataloguePrice() ?? (record && record.unitPrice != null ? Number(record.unitPrice) : price),
-      soldCell: el('span', 'sk-bulk-figure', '—'), salesCell: el('span', 'sk-bulk-figure', '—'),
-      computed: null,
-    };
-    const paintPrice = () => {
-      const fromCatalogue = cataloguePrice();
-      if (fromCatalogue != null) r.priceValue = fromCatalogue;
-      const good = goods.find(x => normName(x.name) === normName(itemName));
-      const eveningNow = r.evening && r.evening.value.trim() !== '' ? looseNum(r.evening.value) : null;
-      const flag = eveningNow != null && !Number.isNaN(eveningNow)
-        ? stockStatus(eveningNow, lowBenchmark(good)) : null;
-      priceLine.textContent = (r.priceValue != null && !Number.isNaN(Number(r.priceValue))
-        ? formatMoney(Number(r.priceValue)) + ' each'
-        : 'No selling price in Owner goods')
-        + (flag && flag.key !== 'available' ? ' · ' + flag.label : '');
-      priceLine.className = 'sk-bulk-price' + (flag ? ' sk-bulk-price--' + flag.key : '');
-    };
-    r.paintPrice = paintPrice;
-    const additionsCell = cell(r.additions);
-    additionsCell.className = 'sk-restock-col';
-    const eveningCell = cell(r.evening); eveningCell.className = 'sk-closing-col';
-    const soldCell = cell(r.soldCell); soldCell.className = 'sk-closing-col';
-    const salesCell = cell(r.salesCell); salesCell.className = 'sk-closing-col';
-    tr.append(cell(itemWrap), cell(r.morning), additionsCell, eveningCell, soldCell, salesCell);
-    tbody.appendChild(tr);
-    rows.push(r);
-    for (const input of [r.morning, r.additions, r.evening]) {
-      input.addEventListener('input', () => { paintPrice(); refreshRow(r); });
-    }
-    paintPrice();
-    refreshRow(r);
-    return r;
-  }
-
-  function applyPhase() {
-    const closing = phase === 'closing';
-    phaseTitle.textContent = closing ? 'Closing stock' : 'Opening stock';
-    phaseNote.textContent = closing
-      ? 'Opening stock is locked from the take. Fill closing stock for every good; sold and sales calculate themselves.'
-      : 'Fill opening stock for every good, then save. The take then becomes closing stock. Leave a row empty to skip it.';
-    editOpeningBtn.style.display = closing ? '' : 'none';
-    editOpeningBtn.textContent = editOpening ? 'Done editing opening' : 'Edit opening stock';
-    for (const c of form.querySelectorAll('.sk-closing-col')) {
-      c.style.display = closing ? '' : 'none';
-    }
-    table.classList.toggle('sk-opening-only', !closing);
-    totalsLine.style.display = closing ? '' : 'none';
-    for (const r of rows) {
-      r.morning.disabled = closing && !editOpening;
-      r.evening.disabled = !closing;
-    }
-    if (saveBtn) saveBtn.textContent = closing ? 'Save Closing Stock' : 'Save Opening Stock';
-    applyRestock();
-  }
-  editOpeningBtn.addEventListener('click', () => {
-    editOpening = !editOpening;
-    applyPhase();
-    if (editOpening && rows.length) rows[0].morning.focus();
-  });
-
-  function buildRows() {
-    tbody.innerHTML = '';
-    rows.length = 0;
-    const date = dateIn.value || todayISO();
-    const thatDay = allStock.filter(s => s.date === date);
-    const seen = new Set();
-    for (const g of goods) {
-      seen.add(normName(g.name));
-      const record = thatDay.find(s => normName(s.item) === normName(g.name)) || null;
-      let morning = null;
-      if (!record) {
-        const prior = allStock
-          .filter(s => normName(s.item) === normName(g.name) && String(s.date) < date && s.eveningStock != null)
-          .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id))[0];
-        if (prior) morning = prior.eveningStock;
-      }
-      addRow({ item: g.name, record, morning, price: g.sellingPrice });
-    }
-    for (const s of thatDay) {
-      if (!seen.has(normName(s.item))) addRow({ record: s });
-    }
-    if (!rows.length) {
-      const tr = document.createElement('tr');
-      const td = el('td', 'sk-muted-line', 'No goods yet.');
-      td.colSpan = 6;
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-    }
-    if (thatDay.some(s2 => Number(s2.additions) > 0)) restock.setOn(true, false);
-    // Opening already saved for this date: this take is the closing one.
-    phase = thatDay.some(s2 => s2.morningStock != null) ? 'closing' : 'opening';
-    editOpening = false;
-    applyPhase();
-  }
-  buildRows();
-  // Draft autosave, kept per date: switching date and coming back, or
-  // leaving mid-count, restores exactly what was typed for that date.
-  const baselineByDate = {};
-  const rowsSnapshot = () => Object.fromEntries(rows.map(r =>
-    [r.itemName, [r.morning.value, r.additions.value, r.evening.value]]));
-  baselineByDate[dateIn.value] = rowsSnapshot();
-  let otherDates = {};
-  const collectBulk = () => ({
-    date: dateIn.value,
-    byDate: {
-      ...otherDates,
-      [dateIn.value]: { restock: restock.isOn(), rows: rowsSnapshot() },
-    },
-  });
-  const applyBulkDate = (dateState) => {
-    if (!dateState) return;
-    for (const r of rows) {
-      const saved = dateState.rows && dateState.rows[r.itemName];
-      if (!saved) continue;
-      [r.morning, r.additions, r.evening].forEach((input, i) => {
-        if (saved[i] != null) input.value = String(saved[i]);
-      });
-      r.paintPrice();
-      refreshRow(r);
-    }
-    if (dateState.restock) { restock.setOn(true, false); applyRestock(); }
-  };
-  const draft = attachAutosave(form, {
-    key: 'bulk-stock',
-    collect: collectBulk,
-    apply: (state) => {
-      otherDates = { ...(state.byDate || {}) };
-      if (state.date && state.date !== dateIn.value) {
-        dateIn.value = state.date;
-        buildRows();
-        baselineByDate[dateIn.value] = rowsSnapshot();
-      }
-      applyBulkDate(otherDates[dateIn.value]);
-      delete otherDates[dateIn.value];
-    },
-    isEmpty: (state) => Object.entries(state.byDate || {}).every(([date, ds]) =>
-      baselineByDate[date]
-      && JSON.stringify(ds.rows) === JSON.stringify(baselineByDate[date])
-      && !ds.restock),
-  });
-  form.appendChild(draft.noteEl);
-  dateIn.addEventListener('change', () => {
-    draft.saveNow(); // keep the date being left
-    const saved = loadDraft('bulk-stock');
-    otherDates = { ...((saved && saved.byDate) || {}) };
-    buildRows();
-    if (!baselineByDate[dateIn.value]) baselineByDate[dateIn.value] = rowsSnapshot();
-    applyBulkDate(otherDates[dateIn.value]);
-    delete otherDates[dateIn.value];
-  });
-
-
-  const btns = el('div', 'sk-btn-row');
-  saveBtn = el('button', 'btn btn-primary', 'Save Opening Stock'); saveBtn.type = 'submit';
-  const cancelBtn = el('button', 'btn', 'Cancel'); cancelBtn.type = 'button';
-  cancelBtn.addEventListener('click', () => onCancel());
-  btns.append(saveBtn, cancelBtn);
-  form.appendChild(btns);
-  applyPhase();
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const date = dateIn.value || todayISO();
-    const problems = [];
-    const toSave = [];
-    for (const r of rows) {
-      const item = r.itemName;
-      const c = r.computed || {};
-      const touched = [r.morning, r.additions, r.evening].some(i => i.value.trim() !== '');
-      if (!item && !touched) continue;
-      if (!item) { problems.push('A row has counts but no item name.'); continue; }
-      if (!touched && !r.recordId) continue; // catalogue row not counted today
-      if (c.morning == null || Number.isNaN(c.morning) || c.morning < 0) { problems.push(item + ': opening stock is required.'); continue; }
-      if ([c.additions, c.evening, c.price].some(v => v != null && (Number.isNaN(v) || v < 0))) { problems.push(item + ': counts must be numbers, 0 or more.'); continue; }
-      if (phase === 'closing' && c.evening != null && c.price == null) { problems.push(item + ': no selling price in the Owner goods list, so sales cannot be calculated. Add it in Owner first.'); continue; }
-      if (phase === 'closing' && c.sold != null && c.sold < 0) { problems.push(item + ': closing is more than opening. Check the counts, or turn on Restock today if new stock arrived.'); continue; }
-      toSave.push({ r, data: phase === 'opening'
-        ? { date, item, morningStock: c.morning, additions: c.additions || 0,
-            eveningStock: null, sold: null, unitPrice: c.price, salesAmount: null,
-            notes: null }
-        : { date, item, morningStock: c.morning, additions: c.additions || 0,
-            eveningStock: c.evening, sold: c.sold, unitPrice: c.price,
-            salesAmount: c.sales, notes: null } });
-    }
-    if (!toSave.length && !problems.length) problems.push('Nothing to save yet. Fill opening stock for at least one good.');
-    if (problems.length) {
-      errorBox.innerHTML = '';
-      problems.forEach(p => errorBox.appendChild(el('div', null, p)));
-      errorBox.style.display = '';
-      errorBox.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    saveBtn.disabled = true;
-    try {
-      for (const { r, data } of toSave) {
-        if (r.recordId) {
-          const existing = allStock.find(s => s.id === r.recordId);
-          await db.StockDay.update(r.recordId, { ...data, notes: existing ? existing.notes : null });
-        } else {
-          const dupe = (await db.StockDay.list({ date })).find(s => normName(s.item) === normName(data.item));
-          if (dupe) await db.StockDay.update(dupe.id, { ...data, notes: dupe.notes });
-          else await db.StockDay.add(data);
-        }
-      }
-    } catch (err) {
-      saveBtn.disabled = false;
-      errorBox.innerHTML = '';
-      errorBox.appendChild(el('div', null, String(err && err.message ? err.message : err)));
-      errorBox.style.display = '';
-      return;
-    }
-    draft.clear();
-    onSaved();
-  });
-  return form;
-}
 
 // ---------------------------------------------------------------------------
 // Debtors — hero surface (balance cards, not a table)
@@ -5493,7 +5266,7 @@ async function renderOwingView() {
       card.appendChild(el('div', 'balance-card__name', personName(row)));
       const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(-row.balance)); card.appendChild(amt);
       card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${formatDateDisplay(row.aheadSince)}` : ''));
-      card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
+      card.addEventListener('click', () => navigate('customer', { customerId: row.id, from: 'owing' }));
       advanceHolder.appendChild(card);
     }
   }
@@ -5527,7 +5300,7 @@ async function renderOwingView() {
       if (row.daysOwing != null) card.appendChild(el('div', 'balance-card__sub', `${row.daysOwing} day${row.daysOwing === 1 ? '' : 's'} owing`));
 
       // Tap opens the customer detail view
-      card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
+      card.addEventListener('click', () => navigate('customer', { customerId: row.id, from: 'owing' }));
       cardsHolder.appendChild(card);
     }
     if (totalRows > rowsToShow.length) {
@@ -5850,8 +5623,8 @@ async function dailyReportSections(iso, rows, opts = {}) {
       block.setAttribute('role', 'button');
       block.tabIndex = 0;
       const open = () => r.customer
-        ? navigate('customer', { customerId: r.customer })
-        : navigate('entries', { date: iso });
+        ? navigate('customer', { customerId: r.customer, from: 'records', date: iso })
+        : navigate('entries', { date: iso, from: 'records' });
       block.addEventListener('click', open);
       block.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       entriesCard.appendChild(block);
@@ -5911,7 +5684,7 @@ async function dailyReportSections(iso, rows, opts = {}) {
       row.style.cursor = 'pointer';
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
-      const open = () => navigate('customer', { customerId: d.id });
+      const open = () => navigate('customer', { customerId: d.id, from: 'records', date: iso });
       row.addEventListener('click', open);
       row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       debtorsCard.appendChild(row);
@@ -6000,16 +5773,16 @@ async function renderRecordsView(params = {}) {
     const r = s.recon;
     const tbl = printTable(['Measure', 'Amount'], [
       ['Gross sales', formatMoney(r.grossSales)],
-      ...(r.discount>0?[['Discounts given', '−' + formatMoney(r.discount)]]:[]),
+      ...(r.discount>0?[['Discounts', '−' + formatMoney(r.discount)]]:[]),
       ['Net sales', formatMoney(r.netSales)],
-      ['Net credit given', formatMoney(r.netCredit)],
+      ['Credit', formatMoney(r.netCredit)],
       ...((r.deliveryCharges||0)>0?[['Delivery charges', formatMoney(r.deliveryCharges)]]:[]),
       ...(r.countedShortfall > 0
-        ? [['⚠ Counted stock below recorded entry sales by', formatMoney(r.countedShortfall)]] : []),
-      ['Payments received — cash', formatMoney(r.paymentsCash)],
-      ['Payments received — transfer', formatMoney(r.paymentsTransfer)],
-      ...(r.paymentsUnsplit > 0 ? [['Payments received — unsplit', formatMoney(r.paymentsUnsplit)]] : []),
-      ['Payments received', formatMoney(s.paid)],
+        ? [['⚠ Stock below entries', formatMoney(r.countedShortfall)]] : []),
+      ['Cash payments', formatMoney(r.paymentsCash)],
+      ['Transfer payments', formatMoney(r.paymentsTransfer)],
+      ...(r.paymentsUnsplit > 0 ? [['Unsplit payments', formatMoney(r.paymentsUnsplit)]] : []),
+      ['Payments', formatMoney(s.paid)],
       ...(r.depositsTakenCash>0?[['Bottle deposits taken — cash', formatMoney(r.depositsTakenCash)]]:[]),
       ...(r.depositsTakenTransfer>0?[['Bottle deposits taken — transfer', formatMoney(r.depositsTakenTransfer)]]:[]),
       ...(r.depositsTaken>0?[['Bottle deposits taken', formatMoney(r.depositsTaken)]]:[]),
@@ -6020,18 +5793,18 @@ async function renderRecordsView(params = {}) {
       ...((r.expensesCash||0)>0?[['Expenses paid out — cash', '−' + formatMoney(r.expensesCash)]]:[]),
       ...((r.expensesTransfer||0)>0?[['Expenses paid out — transfer', '−' + formatMoney(r.expensesTransfer)]]:[]),
       ...((r.expensesUnsplit || 0) > 0 ? [['Expenses paid out — unsplit', '−' + formatMoney(r.expensesUnsplit)]] : []),
-      ...((r.expensesTotal||0)>0?[['Expenses paid out', '−' + formatMoney(r.expensesTotal)]]:[]),
+      ...((r.expensesTotal||0)>0?[['Expenses', '−' + formatMoney(r.expensesTotal)]]:[]),
       ['Net cash', formatMoney(r.netCash)],
       ['Net transfer', formatMoney(r.netTransfer)],
       ['Expected money in', formatMoney(r.expectedMoneyIn)],
-      ['Change in total outstanding', signedMoney(s.change)],
-      ...(s.advances>0?[['Advances given', formatMoney(s.advances)]]:[]),
+      ['Outstanding change', signedMoney(s.change)],
+      ...(s.advances>0?[['Advances', formatMoney(s.advances)]]:[]),
       ...(s.bottles.bottlesOwed > 0 ? [['Bottles owed', String(s.bottles.bottlesOwed)
         + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')]] : []),
       ...((s.bottles.cratesOwed || 0) > 0 ? [['Crates owed', String(s.bottles.cratesOwed)
         + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')]] : []),
       ...(s.bottles.depositsHeld > 0 ? [['Deposits held', formatMoney(s.bottles.depositsHeld)]] : []),
-      ...(r.stockChecksFlagged ? [['⚠ Stock checks flagged', String(r.stockChecksFlagged)]] : []),
+      ...(r.stockChecksFlagged ? [['⚠ Stock checks', String(r.stockChecksFlagged)]] : []),
     ], { numeric: [1] });
     tbl.classList.add('sk-report-summary-table');
     summaryHolder.innerHTML = '';
@@ -6040,45 +5813,45 @@ async function renderRecordsView(params = {}) {
     card.append(
       figureGroup('Sales', [
         figureRow('Gross sales', formatMoney(r.grossSales)),
-        r.discount > 0 ? figureRow('Discounts given', '−' + formatMoney(r.discount), 'negative') : null,
+        r.discount > 0 ? figureRow('Discounts', '−' + formatMoney(r.discount), 'negative') : null,
         figureRow('Net sales', formatMoney(r.netSales), 'total'),
-        figureRow('Net credit given', formatMoney(r.netCredit), r.netCredit > 0 ? 'negative' : ''),
+        figureRow('Credit', formatMoney(r.netCredit), r.netCredit > 0 ? 'negative' : ''),
         (r.deliveryCharges || 0) > 0 ? figureRow('Delivery charges', formatMoney(r.deliveryCharges), 'positive') : null,
         r.countedShortfall > 0
-          ? figureRow('⚠ Counted stock below recorded entry sales by ' + formatMoney(r.countedShortfall), null, 'warn') : null,
+          ? figureRow('⚠ Stock below entries: ' + formatMoney(r.countedShortfall), null, 'warn') : null,
       ]),
       figureGroup('Money in', [
-        figureRow('Payments, cash', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
-        figureRow('Payments, transfer', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
-        r.paymentsUnsplit > 0 ? figureRow('Payments, unsplit', formatMoney(r.paymentsUnsplit), 'positive') : null,
-        figureRow('Payments received', formatMoney(s.paid), 'total' + (s.paid > 0 ? ' positive' : '')),
-        r.depositsTakenCash > 0 ? figureRow('Deposits taken, cash', formatMoney(r.depositsTakenCash), 'positive') : null,
-        r.depositsTakenTransfer > 0 ? figureRow('Deposits taken, transfer', formatMoney(r.depositsTakenTransfer), 'positive') : null,
-        r.depositsTaken > 0 ? figureRow('Deposits taken', formatMoney(r.depositsTaken), 'total positive') : null,
-        r.refundsCash > 0 ? figureRow('Refunds paid, cash', '−' + formatMoney(r.refundsCash), 'negative') : null,
-        r.refundsTransfer > 0 ? figureRow('Refunds paid, transfer', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
-        r.refunds > 0 ? figureRow('Refunds paid', '−' + formatMoney(r.refunds), 'total negative') : null,
+        figureRow('Cash payments', formatMoney(r.paymentsCash), r.paymentsCash > 0 ? 'positive' : ''),
+        figureRow('Transfer payments', formatMoney(r.paymentsTransfer), r.paymentsTransfer > 0 ? 'positive' : ''),
+        r.paymentsUnsplit > 0 ? figureRow('Unsplit payments', formatMoney(r.paymentsUnsplit), 'positive') : null,
+        figureRow('Payments', formatMoney(s.paid), 'total' + (s.paid > 0 ? ' positive' : '')),
+        r.depositsTakenCash > 0 ? figureRow('Cash deposits', formatMoney(r.depositsTakenCash), 'positive') : null,
+        r.depositsTakenTransfer > 0 ? figureRow('Transfer deposits', formatMoney(r.depositsTakenTransfer), 'positive') : null,
+        r.depositsTaken > 0 ? figureRow('Deposits', formatMoney(r.depositsTaken), 'total positive') : null,
+        r.refundsCash > 0 ? figureRow('Cash refunds', '−' + formatMoney(r.refundsCash), 'negative') : null,
+        r.refundsTransfer > 0 ? figureRow('Transfer refunds', '−' + formatMoney(r.refundsTransfer), 'negative') : null,
+        r.refunds > 0 ? figureRow('Refunds', '−' + formatMoney(r.refunds), 'total negative') : null,
         figureRow('Net cash', formatMoney(r.netCash), moneyTone(r.netCash)),
         figureRow('Net transfer', formatMoney(r.netTransfer), moneyTone(r.netTransfer)),
         figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero ' + moneyTone(r.expectedMoneyIn)),
       ]),
       ...((r.expensesTotal || 0) > 0 ? [figureGroup('Expenses', [
         ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'negative'))),
-        (r.expensesCash || 0) > 0 ? figureRow('Paid out — cash', '−' + formatMoney(r.expensesCash), 'negative') : null,
-        (r.expensesTransfer || 0) > 0 ? figureRow('Paid out — transfer', '−' + formatMoney(r.expensesTransfer), 'negative') : null,
-        (r.expensesUnsplit || 0) > 0 ? figureRow('Paid out — unsplit', '−' + formatMoney(r.expensesUnsplit)) : null,
-        figureRow('Expenses paid out', '−' + formatMoney(r.expensesTotal), 'total negative'),
+        (r.expensesCash || 0) > 0 ? figureRow('Cash expenses', '−' + formatMoney(r.expensesCash), 'negative') : null,
+        (r.expensesTransfer || 0) > 0 ? figureRow('Transfer expenses', '−' + formatMoney(r.expensesTransfer), 'negative') : null,
+        (r.expensesUnsplit || 0) > 0 ? figureRow('Unsplit expenses', '−' + formatMoney(r.expensesUnsplit)) : null,
+        figureRow('Expenses', '−' + formatMoney(r.expensesTotal), 'total negative'),
       ])] : []),
-      figureGroup('Outstanding and bottles', [
-        figureRow('Change in total outstanding', signedMoney(s.change), s.change > 0 ? 'negative' : s.change < 0 ? 'positive' : ''),
-        s.advances > 0 ? figureRow('Advances given', formatMoney(s.advances), 'positive') : null,
+      figureGroup('Outstanding', [
+        figureRow('Outstanding change', signedMoney(s.change), s.change > 0 ? 'negative' : s.change < 0 ? 'positive' : ''),
+        s.advances > 0 ? figureRow('Advances', formatMoney(s.advances), 'positive') : null,
         figureRow('Outstanding', formatMoney(s.outAfter), 'total' + (s.outAfter > 0 ? ' negative' : '')),
         s.bottles.bottlesOwed > 0 ? figureRow('Bottles owed', String(s.bottles.bottlesOwed)
           + (s.bottles.overdue ? ' (' + s.bottles.overdue + ' overdue)' : '')) : null,
         (s.bottles.cratesOwed || 0) > 0 ? figureRow('Crates owed', String(s.bottles.cratesOwed)
           + (s.bottles.overdueCrates ? ' (' + s.bottles.overdueCrates + ' overdue)' : '')) : null,
         s.bottles.depositsHeld > 0 ? figureRow('Deposits held', formatMoney(s.bottles.depositsHeld), 'total') : null,
-        r.stockChecksFlagged ? figureRow('⚠ Stock checks flagged: ' + r.stockChecksFlagged, null, 'warn') : null,
+        r.stockChecksFlagged ? figureRow('⚠ Stock checks: ' + r.stockChecksFlagged, null, 'warn') : null,
       ]));
     summaryHolder.appendChild(card);
     const entriesTitle = el('h2', 'sk-period-title', 'Entries — ' + periodText);
@@ -6102,9 +5875,9 @@ async function renderRecordsView(params = {}) {
         for (const row of orderMoneyRows(r)) cardEl.appendChild(row);
       }
       if (r.overdue) cardEl.classList.add('balance-card--overdue');
-      const open = () => r.type === 'expense' ? navigate('expenses')
-        : r.customer ? navigate('customer', { customerId: r.customer })
-        : navigate('entries', { date: r.date });
+      const open = () => r.type === 'expense' ? navigate('expenses', { from: 'records', date: r.date })
+        : r.customer ? navigate('customer', { customerId: r.customer, from: 'records', date: r.date })
+        : navigate('entries', { date: r.date, from: 'records' });
       cardEl.addEventListener('click', open);
       cardEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       summaryHolder.appendChild(cardEl);
@@ -6187,13 +5960,14 @@ const autoBackup = createAutoBackup({
 const theme = createTheme(schema);
 const lock = createLock({ app: schema.app, db, schema });
 
-function renderSettingsView() {
-  viewEl.appendChild(viewHeader('Settings', () => nav.backTo('home'), '← Home'));
+function renderSettingsView(params = {}) {
+  const pb = parentBack('settings', params);
+  viewEl.appendChild(viewHeader('Settings', pb.back, pb.label));
   viewEl.appendChild(el('h2', null, 'Owner details (invoice)'));
   viewEl.appendChild(profile.renderProfileForm({
     onSaved: () => {
-      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
-      navigate('settings');
+      mountProfileHeader();
+      navigate('settings', params);
     },
   }));
   viewEl.appendChild(createSettings({
@@ -6205,12 +5979,12 @@ function renderSettingsView() {
     autoBackup,
     onRestored: () => {
       setCurrency(profile.load().currency || 'NGN');
-      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+      mountProfileHeader();
       navigate('customers');
     },
     onCurrencyChanged: () => {
-      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
-      navigate('settings');
+      mountProfileHeader();
+      navigate('settings', params);
     },
   }));
 }
@@ -6221,7 +5995,7 @@ function renderSettingsView() {
 
 async function startApp(landOnSettings = false) {
   setCurrency(profile.load().currency || 'NGN');
-  profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+  mountProfileHeader();
   await migratePersonNames(db, schema);
   const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
   autoBackup.start();

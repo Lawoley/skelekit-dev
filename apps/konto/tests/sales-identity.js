@@ -55,7 +55,7 @@ const today = iso(new Date());
 
 async function goHome() {
   for (let i = 0; i < 6 && !view.querySelector('.sk-home'); i++) {
-    const b = $$('button').find(x => ['← Home', '← Back'].includes(x.textContent.trim()));
+    const b = $$('button').find(x => ['← Home', '← Back', '← Customers', '← Entries', '← Records', '← Debtors'].includes(x.textContent.trim()));
     if (!b) break;
     click(b);
     await sleep(250);
@@ -84,9 +84,11 @@ report('Credit Today recorded goods net, delivery excluded',
 report('Paid Today does not reduce sales', stat('Paid Today') === '₦5,000');
 
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => view.textContent.includes('Available stock'), 'stock view');
-report('Stock Sales today / Sold today same identity',
-  view.textContent.includes('₦18,600') && /2 Sold today/.test(view.textContent.replace(/\s+/g, ' ')),
+await until(() => view.querySelector('table.sk-stock-table'), 'stock view');
+report('stock table gross first, discounts, then net at bottom',
+  view.textContent.includes('Gross sales') && view.textContent.includes('₦19,400')
+  && view.textContent.includes('Discounts') && view.textContent.includes('₦800')
+  && view.textContent.includes('Net sales') && view.textContent.includes('₦18,600'),
   view.textContent.replace(/\s+/g, ' ').slice(0, 300));
 
 await goHome();
@@ -95,15 +97,15 @@ await until(() => view.textContent.includes('Expected money in'), 'reports');
 let rep = view.textContent.replace(/\s+/g, ' ');
 report('reconciliation gross 19,400 - discount 800 = net 18,600',
   rep.includes('Gross sales') && rep.includes('₦19,400')
-  && rep.includes('Discounts given') && rep.includes('₦800')
+  && rep.includes('Discounts') && rep.includes('₦800')
   && rep.includes('Net sales') && rep.includes('₦18,600')
-  && !rep.includes('below recorded entry sales'), rep.slice(0, 700));
+  && !rep.includes('Stock below entries'), rep.slice(0, 700));
 
 // Evening count 7: counted sold 3 (one walk-in), gross 29,100, net 28,300.
 await db.StockDay.update(stockId, { eveningStock: 7, sold: 3, salesAmount: 29100 });
 await goHome();
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => view.textContent.includes('Available stock'), 'stock again');
+await until(() => view.querySelector('table.sk-stock-table'), 'stock again');
 await goHome();
 report('evening count raises Sales Today with walk-in, no double count',
   stat('Sales Today') === '₦28,300', stat('Sales Today'));
@@ -111,7 +113,7 @@ report('evening count raises Sales Today with walk-in, no double count',
 // Evening count 9: counted sold 1, net 8,900 below recorded 18,600.
 await db.StockDay.update(stockId, { eveningStock: 9, sold: 1, salesAmount: 9700 });
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
-await until(() => view.textContent.includes('Available stock'), 'stock variance');
+await until(() => view.querySelector('table.sk-stock-table'), 'stock variance');
 await goHome();
 report('low evening count never erases recorded sales',
   stat('Sales Today') === '₦18,600', stat('Sales Today'));
@@ -119,7 +121,7 @@ click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'reports variance');
 rep = view.textContent.replace(/\s+/g, ' ');
 report('counted shortfall flagged openly, gross/discount/net still reconcile',
-  rep.includes('below recorded entry sales') && rep.includes('₦9,700')
+  rep.includes('Stock below entries') && rep.includes('₦9,700')
   && rep.includes('Gross sales') && rep.includes('₦19,400') && rep.includes('Net sales'),
   rep.slice(0, 700));
 

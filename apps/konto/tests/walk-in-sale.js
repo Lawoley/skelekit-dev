@@ -149,9 +149,9 @@ report('outstanding unchanged by walk-in', view.textContent.includes('18,600'));
 
 // Stock: available drops by credit 2 + walk-in 1 = 7 on hand.
 click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Stock')));
-await until(() => view.textContent.includes('Available stock'), 'stock book');
-report('available stock counts walk-in goods out (7 on hand)',
-  view.textContent.includes('7 on hand'), view.textContent.slice(0, 400));
+await until(() => view.querySelector('table.sk-stock-table'), 'stock book');
+report('stock table counts walk-in goods out (expected closing 7)',
+  view.querySelector('input[aria-label$="closing"]').placeholder === '7', view.textContent.slice(0, 400));
 
 // Reports reconciliation: gross 29,100 - discount 1,000 = net 28,100;
 // net credit 18,600; walk-in 9,500; immediate 9,500; expected money
