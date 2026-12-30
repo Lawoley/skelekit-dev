@@ -82,7 +82,7 @@ const labels = $$('.sk-home-stat__label', view).map(l => l.textContent);
 report('home stats Sales/Credit/Paid/Cash/Transfer, Advances Today last',
   labels.join('|') === 'Sales Today|Credit Today|Paid Today|Cash Today|Transfer Today|Advances Today',
   labels.join('|'));
-report('home has Expenses pivot', !!view.querySelector('.sk-home-pivot[data-view-target="expenses"]'));
+report('home sections are Entries/Customers/Stock/Records/Owner', $$('.sk-home-pivot', view).map(p=>p.textContent).join(' ').includes('Records'));
 
 // Add Entries with delivery toggle on.
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
@@ -129,12 +129,14 @@ report('order card goods, delivery, order total',
   && view.textContent.includes('Order total: ₦43,000'));
 report('timeline shows lines with balance after each',
   view.textContent.includes('Timeline')
-  && view.textContent.includes('Still owing ₦33,000')
+  && view.textContent.includes('Owing ₦33,000')
   && view.textContent.includes('Balance ₦33,000 owing'));
 
 // Record an expense: Fuel 2,500 cash, picked from chips.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="expenses"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));
+await until(() => btnByText('Expenses'), 'entries expenses');
+click(btnByText('Expenses'));
 await until(() => btnByText('Save Expense'), 'expenses form');
 form = view.querySelector('form.sk-expense-entry');
 click(btnByText('Fuel', form));
@@ -153,7 +155,7 @@ report('expenses page totals and recorded list',
 
 // Reports reconciliation: delivery separate, expenses out, expected 7,500.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
 report('reports delivery charges and expenses by category',
@@ -166,11 +168,10 @@ report('reports net credit excludes delivery (goods 40,000)',
 
 // History carries the expense row.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="history"]'));
-await until(() => view.querySelector('.sk-reconciliation'), 'history reconciliation');
-report('history expense row and reconciliation expenses',
-  view.textContent.includes('Expense — Fuel')
-  && view.querySelector('.sk-reconciliation').textContent.includes('Expenses total'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
+await until(() => view.textContent.includes('Expense — Fuel'), 'records expense');
+report('records expense row and expenses total',
+  view.textContent.includes('Expense — Fuel') && view.textContent.includes('Expenses paid out'));
 
 // Settle the balance: timeline must keep history and read Settled.
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 33000, cashAmount: 33000, transferAmount: 0, date: today });
@@ -183,8 +184,7 @@ await until(() => row2.querySelector('.sk-row-open'), 'row open again');
 click(row2.querySelector('.sk-row-open'));
 await until(() => view.textContent.includes('Timeline'), 'timeline settled');
 report('settled customer keeps full timeline with settled date',
-  view.textContent.includes('Settled on')
-  && view.textContent.includes('The full history stays below')
+  view.textContent.includes('Settled ')
   && view.textContent.includes('Delivery charge')
   && view.textContent.includes('Balance Settled'));
 

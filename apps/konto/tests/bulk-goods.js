@@ -63,7 +63,7 @@ await db.StockDay.add({ date: daysAgo(60), item: 'Rice', morningStock: 20, addit
 localStorage.setItem('konto-low-stock-global', '100'); // old global level must be ignored and cleared
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home');
-report('Add Entries subscript does not say credit', !view.textContent.includes('Goods out on credit') && view.textContent.includes('Goods out to a customer'));
+report('home sections plain, no credit subscript', !view.textContent.includes('Goods out on credit'));
 report('no Goods entry on home; goods live in Owner', !view.querySelector('.sk-home-pivot[data-view-target="goods"]'));
 
 // Fill 35 goods in the Owner bulk table, behind the PIN. No paste format.
@@ -295,17 +295,23 @@ await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '0803 123 4
 await db.Customer.add({ firstName: 'Musa', lastName: 'Bello', phone: '0705 987 6543' });
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home pay');
-click(view.querySelector('.sk-home-pivot[data-view-target="recordPayment"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));
+await until(() => btnByText('Record Payment'), 'entries');
+click(btnByText('Record Payment'));
 await until(() => document.querySelector('#view form.sk-form'), 'payment view');
 report('no paste payments, boxes only', !view.querySelector('textarea') && !view.textContent.includes('Paste'));
-click($$('button').find(b => /Home/.test(b.textContent)));
-await until(() => view.querySelector('.sk-home'), 'home reports');
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click($$('button').find(b => /Back|Home/.test(b.textContent)));
+await until(() => btnByText('← Home'), 'entries after payment');
+click(btnByText('← Home'));
+await until(() => view.querySelector('.sk-home'), 'home records');
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Net credit given'), 'reports wording');
 report('reports says Net credit given, not Goods out', !view.textContent.includes('Goods out'));
 click($$('button').find(b => /Home/.test(b.textContent)));
 await until(() => view.querySelector('.sk-home'), 'home entries');
-click(view.querySelector('.sk-home-pivot[data-view-target="addEntries"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));
+await until(() => btnByText('Add Entries'), 'entries');
+click(btnByText('Add Entries'));
 await until(() => view.querySelector('.sk-batch-row input'), 'add entries');
 await sleep(200);
 const itemIn = view.querySelector('.sk-batch-row input');

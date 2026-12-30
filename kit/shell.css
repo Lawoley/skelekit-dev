@@ -851,6 +851,16 @@ p + p { margin-top: var(--space-3); }
   color: var(--color-accent);    /* emerald #00A651 — the payment green */
 }
 
+/* History cards: money in green, money out red, an order total neutral
+   (its due inside carries the red, its paid the green). */
+.balance-card--positive .balance-card__amount { color: var(--color-accent); }
+.balance-card--negative .balance-card__amount { color: var(--color-danger); }
+.balance-card--neutral .balance-card__amount { color: var(--color-text); }
+.balance-card--history .sk-figure-row { padding: 6px 0 0; border-top: 0; }
+.sk-daily-entry { padding: 4px 0 8px; border-top: 1px solid var(--color-border-subtle); }
+.sk-daily-entry:first-of-type { border-top: 0; }
+.sk-daily-entry .sk-figure-row { border-top: 0; padding: 4px 0; }
+
 .balance-card__sub {
   font-size: 0.85rem;
   color: var(--color-text-secondary);
@@ -2922,3 +2932,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-due-bar__value { min-width: 0; flex: 0 1 auto; }
   .sk-due-bar > div:first-child { min-width: 0; }
 }
+
+.sk-kpi-date{display:flex;gap:10px;align-items:stretch;margin:0 0 12px}
+.sk-kpi-date .sk-segmented{flex:1;margin:0}
+.sk-kpi-date .sk-input{flex:1;min-width:0}

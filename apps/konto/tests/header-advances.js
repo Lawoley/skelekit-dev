@@ -2,9 +2,9 @@
  * apps/konto/tests/header-advances.js
  *
  * Stage I — the Konto header carries a second figure beside Total
- * Outstanding: Customer Advances, the total of every balance past zero.
- *   - it is the all-time figure, not repeated on the Home card, and equals the Who Owes Me
- *     view's "Total in advance" line (one source of truth);
+ * Outstanding: Advances, the total of every balance past zero.
+ *   - it is the all-time figure, not repeated on the Home card, and equals the Debtors
+ *     view's "Total advances" line (one source of truth);
  *   - it sits in the header's own palette (no red or green on the blue);
  *   - the slim bar keeps the outstanding figure only (the stylesheet hides
  *     the second figure when the header is collapsed);
@@ -74,9 +74,9 @@ await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 
 const second = document.querySelector('.app-hero__second');
-report('the header carries a Customer Advances figure', !!second && txt('.app-hero__second-label') === 'Customer Advances');
+report('the header carries a Advances figure', !!second && txt('.app-hero__second-label') === 'Advances');
 report('it totals every advance balance (3,000 + 2,500 = 5,500)', txt('.app-hero__second-value').replace(/\D/g, '') === '5500', txt('.app-hero__second-value'));
-report('Total Outstanding stays the first figure, ₦5,000', txt('.app-hero__headline-label') === 'Total Outstanding' && txt('.app-hero__headline-value').replace(/\D/g, '') === '5000');
+report('Outstanding stays the first figure, ₦5,000', txt('.app-hero__headline-label') === 'Outstanding' && txt('.app-hero__headline-value').replace(/\D/g, '') === '5000');
 report('the second figure is inside the same header', !!document.querySelector('.app-header .app-hero__second'));
 // Part 1 re-point: the slim bar is now its own sticky element, so the check
 // reads the DOM instead of the retired .is-collapsed CSS rules. It asserts the
@@ -94,13 +94,16 @@ report('the Home card no longer repeats the all-time advance total (its cell is 
   ![...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Total in Advance'))
   && [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Advances Today')));
 
-// Who Owes Me: the Advance Payments total is the same figure.
-const owingBtn = [...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Who Owes Me'));
-owingBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+// Debtors: the Advances total is the same figure.
+[...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Customers'))
+  .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Debtors'), 'customers');
+[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Debtors')
+  .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await until(() => document.querySelector('.sk-section-switch'), 'owing view');
 await sleep(100);
-const owingTotal = [...document.querySelectorAll('.sk-section-total')].map(e => e.textContent).find(t => t.startsWith('Total in advance'));
-report('the Who Owes Me "Total in advance" line shows the same amount', !!owingTotal && owingTotal.replace(/\D/g, '') === '5500', owingTotal);
+const owingTotal = [...document.querySelectorAll('.sk-section-totals .sk-stat')].map(e => e.textContent).find(t => t.includes('Total advances'));
+report('the Debtors "Total advances" line shows the same amount', !!owingTotal && owingTotal.replace(/\D/g, '') === '5500', owingTotal);
 
 // Palette: the header figures draw no red or green.
 const css = readFileSync(join(appDir, '..', '..', 'kit', 'shell.css'), 'utf8');

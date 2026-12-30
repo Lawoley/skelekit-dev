@@ -4,8 +4,8 @@
  * Phase 33 — tap audit for the Konto surfaces the orders suite does
  * not already click end to end (jsdom + fake-indexeddb):
  *   (a) a Customers row opens that customer's page;
- *   (b) a Who Owes Me card opens the debtor's page;
- *   (c) an Advance Payments card opens that customer's page;
+ *   (b) a Debtors card opens the debtor's page;
+ *   (c) an Advances card opens that customer's page;
  *   (d) a legacy single Entry row in the Entries list opens its
  *       "Edit Entry" form (grouped order cards, their lines, the Paid
  *       line and the Edit action are covered by orders.js).
@@ -102,7 +102,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -125,6 +126,11 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
@@ -145,24 +151,24 @@ async function onCustomerPage(name) {
   report('(a) Tapping a Customers row opens that customer\u2019s page', true);
 }
 
-// (b) Who Owes Me card -> debtor's page
+// (b) Debtors card -> debtor's page
 {
   await tab('owing');
   await until(() => [...view.querySelectorAll('.balance-card')].some(c => c.textContent.includes('Dan Debtor')),
     'owing cards render');
   [...view.querySelectorAll('.balance-card')].find(c => c.textContent.includes('Dan Debtor')).click();
   await onCustomerPage('Dan Debtor');
-  report('(b) Tapping a Who Owes Me card opens the debtor\u2019s page', true);
+  report('(b) Tapping a Debtors card opens the debtor\u2019s page', true);
 }
 
-// (c) Advance Payments card -> that customer's page
+// (c) Advances card -> that customer's page
 {
   await tab('owing');
   await until(() => [...view.querySelectorAll('.sk-advance-card')].some(c => c.textContent.includes('James Abiola')),
     'advance cards render');
   [...view.querySelectorAll('.sk-advance-card')].find(c => c.textContent.includes('James Abiola')).click();
   await onCustomerPage('James Abiola');
-  report('(c) Tapping an Advance Payments card opens that customer\u2019s page', true);
+  report('(c) Tapping an Advances card opens that customer\u2019s page', true);
 }
 
 // (d) Legacy single Entry row -> its Edit Entry form

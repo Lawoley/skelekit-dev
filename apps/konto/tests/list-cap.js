@@ -5,8 +5,8 @@
  * (+50 per tap) until the full list shows. The cap is a display cap only:
  *   - customers list: 50 rows, +50 per tap, search reaches past the first 50,
  *     sort resets to 50, the summary strip keeps the full count;
- *   - Who Owes Me: the debts and the Advance Payments each show 50 with their
- *     own control, "Total owed" and "Total in advance" stay the full sums,
+ *   - Debtors: the debts and the Advances each show 50 with their
+ *     own control, "Total owed" and "Total advances" stay the full sums,
  *     search reaches past 50 in both, each sort resets its own section to 50;
  *   - History: the period's rows show 50, the totals stay the full sums, a
  *     new period resets to 50;
@@ -125,7 +125,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -148,6 +149,11 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 // Phase 39: entry dates now render in human form ("1 Dec 2026") — text-matching
@@ -205,18 +211,18 @@ type(cSearch, '');
 await until(() => $$('.sk-list-row').length === 50, 'clearing search resets to 50');
 check('customers: clearing the search resets to 50', $$('.sk-list-row').length === 50);
 
-// --- B: Who Owes Me ---------------------------------------------------------
+// --- B: Debtors ---------------------------------------------------------
 await tab('owing');
 await until(() => $$('.sk-advance-card').length > 0, 'owing view');
 const owingCards = () => $$('.balance-card').filter(c => !c.classList.contains('sk-advance-card'));
 const advCards = () => $$('.sk-advance-card');
-const strips = () => $$('.sk-section-total').map(s => s.textContent);
+const strips = () => $$('.sk-section-totals .sk-stat').map(s => s.textContent);
 check('owing: exactly 50 debts rendered of 60', owingCards().length === 50);
 check('advance: exactly 50 advances rendered of 60', advCards().length === 50);
 check('owing: Showing 50 of 60 on both sections', $$('.sk-owing-count').map(c => c.textContent.trim()).join() === 'Showing 50 of 60' && $$('.sk-advance-count').map(c => c.textContent.trim()).join() === 'Showing 50 of 60');
 check('owing: the advance control is the shared Show More control', !!document.querySelector('.sk-advance-more.sk-list-more') && document.querySelector('.sk-advance-more').textContent === 'Show More');
 check('owing: "Total owed" is the full sum', strips()[0].includes(moneyText(owedTotal)));
-check('advance: "Total in advance" is the full sum', strips()[1].includes(moneyText(advTotal)));
+check('advance: "Total advances" is the full sum', strips()[1].includes(moneyText(advTotal)));
 click(document.querySelector('.sk-advance-more'));
 await until(() => advCards().length === 60, 'advance 60');
 check('advance: Show More adds the rest', advCards().length === 60 && !document.querySelector('.sk-advance-more'));

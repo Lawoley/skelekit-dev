@@ -148,7 +148,7 @@ click($$('button', view).find(b => b.textContent.trim() === '← Home'));
 await until(() => view.querySelector('.sk-home'), 'home from entries');
 
 // Reports reconciliation: every figure.
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'reports');
 text = view.textContent.replace(/\s+/g, ' ');
 for (const [name, needle] of [

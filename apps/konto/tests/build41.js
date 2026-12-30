@@ -94,7 +94,7 @@ await sleep(250);
 
 // --- Item 19: History -------------------------------------------------------
 {
-  [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('History')).click();
+  [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Records')).click();
   await until(() => view().textContent.includes('Credit given'), 'history view');
   let t = view().textContent.replace(/\s+/g, ' ');
   report('Day view (today): only today\u2019s credit and payment, with totals',
@@ -116,14 +116,14 @@ await sleep(250);
   t = view().textContent.replace(/\s+/g, ' ');
   report('Picking a November date looks back at November (credit 15,000, payments 5,000)',
     t.includes('Credit given: ₦15,000') && t.includes('Payments received: ₦5,000'), t.slice(0, 300));
-  btn('Print History').click();
+  btn('Print Records').click();
   await sleep(200);
   const doc = view().querySelector('.sk-print-doc');
   report('the period prints in the daily-summary discipline',
     !!doc && doc.textContent.includes('Sugar 10kg') && doc.textContent.includes('Credit given'), doc ? '' : 'no print doc');
   // Stage C print standard
   report('the History print meets the print standard: letterhead, title, details naming the period, standard table, totals block, footer',
-    !!doc && !!doc.querySelector('.sk-letterhead') && doc.querySelector('.sk-print-title')?.textContent === 'History'
+    !!doc && !!doc.querySelector('.sk-letterhead') && doc.querySelector('.sk-print-title')?.textContent === 'Records'
     && [...doc.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent).includes('Period')
     && !!doc.querySelector('table.sk-pd-table thead th') && !!doc.querySelector('.sk-pd-totals')
     && /^Konto · Generated /.test(doc.querySelector('.sk-pd-foot')?.textContent || ''),

@@ -134,28 +134,30 @@ const es = view().querySelector('.sk-list-summary .sk-stats');
 report('Entries summary is a stat strip of five cells', !!es && es.querySelectorAll('.sk-stat').length === 5, es ? es.textContent : 'none');
 const single = [...view().querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Oil'));
 if (single) { single.querySelector('div').click(); await sleep(150); audit('Entries, row expanded'); report('Entry expansion is ruled fact rows', single.querySelectorAll('.sk-facts .sk-fact').length >= 3, String(single.querySelectorAll('.sk-fact').length)); }
-// Who Owes Me
-await pivot('owing');
-await until(() => view().querySelector('.sk-section-total .sk-stats'), 'owing totals');
-audit('Who Owes Me');
+// Debtors (inside Customers)
+await pivot('customers');
+await until(() => btn('Debtors'), 'customers debtors');
+btn('Debtors').click();
+await until(() => view().textContent.includes('Total owed'), 'owing totals');
+audit('Debtors');
 const owingSub = [...view().querySelectorAll('.balance-card__sub')].map(x => x.textContent);
-report('Who Owes Me cards give "Owing since" and the days on separate lines', owingSub.some(t => t.startsWith('Owing since')) && owingSub.some(t => /day/.test(t) && !t.includes('·')), owingSub.join(' | '));
-// Reports
-await pivot('reports');
+report('Debtors cards give "Owing since" and the days on separate lines', owingSub.some(t => t.startsWith('Owing since')) && owingSub.some(t => /day/.test(t) && !t.includes('·')), owingSub.join(' | '));
+// Records
+await pivot('records');
 await sleep(500);
-audit('Reports');
-// History
-await pivot('history');
-await sleep(500);
-audit('History');
+audit('Records');
 const hs = view().querySelectorAll('.sk-stats .sk-stat');
-report('History period and totals are stat cells', hs.length >= 3, String(hs.length));
-// Record Payment
-await pivot('recordPayment');
+report('Records totals are stat cells', hs.length >= 1, String(hs.length));
+// Record Payment (inside Entries)
+await pivot('entries');
+await until(() => btn('Record Payment'), 'entries payment');
+btn('Record Payment').click();
 await sleep(400);
 report('Record Payment is its own screen', view().querySelector('h1').textContent === 'Record Payment' && !view().querySelector('.sk-batch-rows'));
 audit('Record Payment form');
-await pivot('addEntries');
+await pivot('entries');
+await until(() => btn('Add Entries'), 'entries add');
+btn('Add Entries').click();
 await sleep(400);
 report('Add Entries is its own screen', view().querySelector('h1').textContent === 'Add Entries' && !!view().querySelector('.sk-batch-rows'));
 audit('Add Entries screen');

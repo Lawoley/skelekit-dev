@@ -146,22 +146,22 @@ report('goods entry saved as usual', (await db.Entry.list()).some(e => e.kind ==
 
 // Reports front: bottles owed + deposits held beside money owed.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.querySelector('.sk-reports-front'), 'reports front');
 const front = view.querySelector('.sk-reports-front').textContent.replace(/\s+/g, ' ');
 report('reports front money/bottles/deposits side by side',
-  front.includes('Money owed') && front.includes('₦37,000')
+  front.includes('Total owed') && front.includes('₦37,000')
   && front.includes('Bottles owed') && front.includes('16 (4 overdue)')
   && front.includes('Crates owed') && front.includes('4 (2 overdue)')
   && front.includes('Deposits held') && front.includes('₦7,000'), front);
-await until(() => view.textContent.includes('Bottles owed at period end'), 'period summary bottles');
+await until(() => view.textContent.includes('Bottles owed'), 'period summary bottles');
 report('period summary carries bottles, crates + deposits held',
-  view.textContent.includes('Crates owed at period end')
-  && view.textContent.includes('Deposits held at period end'));
+  view.textContent.includes('Crates owed')
+  && view.textContent.includes('Deposits held'));
 
 // History: today shows deposit + return; 10 days ago shows overdue record.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="history"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Bottle deposit — Adaeze Obi'), 'history today');
 report('history shows deposit out and return today',
   view.textContent.includes('12 bottles out, 2 crates out') && view.textContent.includes('Bottles/crates returned — Adaeze Obi') && view.textContent.includes('2 bottles returned, 1 crates returned'));

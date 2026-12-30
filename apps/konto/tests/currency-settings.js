@@ -167,7 +167,7 @@ report('the order card re-renders in $', view.textContent.includes('Total for go
 report('the WhatsApp reminder re-renders in $', waHref().includes('$70,000'));
 // The statement too.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => document.querySelector('#view .sk-ref-picker-button'), 'report chooser');
 click(document.querySelector('#view .sk-ref-picker-button'));
 type(document.querySelector('#view .sk-ref-picker-search'), 'currency case');

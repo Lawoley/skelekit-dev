@@ -133,7 +133,7 @@ reports:
     filter: "date = today"
     totals: "total credit given today; total payments received today; number of entries today"
   - name: defaulterList
-    title: "Who owes me"
+    title: "Debtors"
     source: Customer
     filter: "balance > 0"
     order: "oldest unpaid entry first"
@@ -160,5 +160,5 @@ reports:
 - **Stock book:** one StockDay record per item per day — morning stock, evening stock, sold, sales amount. Checks are computed at read time, never stored: sold is auto-calculated as morning plus additions minus evening, and sales is auto-calculated as sold times the editable unit price; neither is typed. A legacy record that disagrees is flagged, never silently corrected.
 - **Owner section:** cost price and selling price per good, and the profit audit, live behind a separate owner PIN (salted hash on the device, never in the backup). Workers see stock and sales only, never cost or profit. The owner section locks the moment it is left.
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.
-- The defaulter view is the trader's most-used screen: who owes, how much, and for how long.
+- Debtors is the trader's most-used screen: who owes, how much, and for how long.
 - The currency is the owner's setting, not part of the schema: the Naira (NGN, ₦) is the default, and the app renders every `money` value with the configured currency symbol. A book holds one currency, and amounts are plain numbers with no conversion.

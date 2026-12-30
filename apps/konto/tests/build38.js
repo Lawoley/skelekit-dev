@@ -216,8 +216,8 @@ async function menuLabels(row) {
   await until(() => view.querySelector('h1')?.textContent === 'Customers', 'back at customers');
   const homeBtn = [...view.querySelectorAll('button')].find(b => b.textContent.trim() === '← Home');
   homeBtn.click();
-  await until(() => document.querySelector('.sk-home-pivot[data-view-target="reports"]'), 'home with reports pivot');
-  document.querySelector('.sk-home-pivot[data-view-target="reports"]').click();
+  await until(() => document.querySelector('.sk-home-pivot[data-view-target="records"]'), 'home with reports pivot');
+  document.querySelector('.sk-home-pivot[data-view-target="records"]').click();
   await until(() => view.textContent.includes('Customer statement'), 'reports view');
   // The statement picker is one control; its names sit behind it until it is tapped.
   await until(() => view.querySelector('.sk-ref-picker-button'), 'statement picker control');

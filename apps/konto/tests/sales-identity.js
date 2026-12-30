@@ -85,12 +85,12 @@ report('Paid Today does not reduce sales', stat('Paid Today') === '₦5,000');
 
 click(view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 await until(() => view.textContent.includes('Available stock'), 'stock view');
-report('Stock Book Sales today / Sold today same identity',
+report('Stock Sales today / Sold today same identity',
   view.textContent.includes('₦18,600') && /2 Sold today/.test(view.textContent.replace(/\s+/g, ' ')),
   view.textContent.replace(/\s+/g, ' ').slice(0, 300));
 
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'reports');
 let rep = view.textContent.replace(/\s+/g, ' ');
 report('reconciliation gross 19,400 - discount 800 = net 18,600',
@@ -115,7 +115,7 @@ await until(() => view.textContent.includes('Available stock'), 'stock variance'
 await goHome();
 report('low evening count never erases recorded sales',
   stat('Sales Today') === '₦18,600', stat('Sales Today'));
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.textContent.includes('Expected money in'), 'reports variance');
 rep = view.textContent.replace(/\s+/g, ' ');
 report('counted shortfall flagged openly, gross/discount/net still reconcile',

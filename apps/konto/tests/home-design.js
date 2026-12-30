@@ -11,7 +11,7 @@
  *     letter-spacing merged into the first digit).
  *   - Phase 35: the header is the hero — the greeting carries the
  *     identity (hidden when unset, with the setup prompt offered), and
- *     the headline figure (Total Outstanding) lives in the hero; the
+ *     the headline figure (Outstanding) lives in the hero; the
  *     panel holds the remaining stats.
  *   - The header profile disc owns the top right on every view:
  *     neutral mark when no profile is set, the owner's initials when
@@ -141,9 +141,9 @@ function moneyParts(el) {
   const dig = el.querySelector('.money__digits');
   return { sym, dig, ok: !!sym && !!dig && sym.textContent === '₦' && !dig.contains(sym) };
 }
-report('the hero headline is Total Outstanding, with the owing line under it',
-  document.querySelector('.app-hero__headline-label').textContent === 'Total Outstanding'
-  && document.querySelector('.app-hero__headline-sub').textContent === '1 customer owing');
+report('the hero headline is Outstanding, with the owing line under it',
+  document.querySelector('.app-hero__headline-label').textContent === 'Outstanding'
+  && document.querySelector('.app-hero__headline-sub').textContent === '1 debtor');
 const out = moneyParts(document.querySelector('.app-hero__headline-value'));
 report('₦550,000 renders with the ₦ in its own span, apart from the digits',
   out.ok && out.dig.textContent === '550,000',
@@ -163,13 +163,13 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Entries', 'Who Owes Me', 'Reports', 'History', 'Stock Book', 'Expenses', 'Owner']),
+    === JSON.stringify(['Entries', 'Customers', 'Stock', 'Records', 'Owner']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot (Profile lives in the header)',
   !pivots.some(p => p.dataset.viewTarget === 'profile'));
 
 // --- Every spoke returns Home ------------------------------------------------------
-for (const [label, view_] of [['Customers', 'customers'], ['Who Owes Me', 'owing'], ['Reports', 'reports']]) {
+for (const [label, view_] of [['Customers', 'customers'], ['Records', 'records']]) {
   click(pivots.find(p => p.dataset.viewTarget === view_));
   await until(() => btnByText('← Home'), label + ' view');
   report(`${label} exposes a '← Home' return`, true);
@@ -179,16 +179,20 @@ for (const [label, view_] of [['Customers', 'customers'], ['Who Owes Me', 'owing
 report('every section returns to Home', true);
 
 // --- The Record Payment pivot opens the payment form --------------------------------
-click(pivots.find(p => p.dataset.viewTarget === 'recordPayment'));
+click(pivots.find(p => p.dataset.viewTarget === 'entries'));
+await until(() => btnByText('Record Payment'), 'entries actions');
+click(btnByText('Record Payment'));
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Record Payment' && view.querySelector('form.sk-form'), 'payment screen from Home pivot');
 report('the Record Payment pivot lands on its own screen, headed Record Payment, holding the payment form and no item rows',
   view.querySelector('h1').textContent === 'Record Payment' && !view.querySelector('.sk-batch-rows'));
-click(btnByText('← Home'));
-await until(() => view.querySelector('.sk-home'), 'home after payment pivot (first)');
-click(pivots.find(p => p.dataset.viewTarget === 'addEntries'));
+click(btnByText('← Back'));
+await until(() => btnByText('Add Entries'), 'entries again');
+click(btnByText('Add Entries'));
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Add Entries' && view.querySelector('.sk-batch-rows'), 'goods screen from Home pivot');
 report('the Add Entries pivot lands on its own screen, headed Add Entries, holding the goods form and no payment form',
   view.querySelector('h1').textContent === 'Add Entries' && !$$('h2', view).some(h => h.textContent === 'Record Payment'));
+click(btnByText('← Back'));
+await until(() => btnByText('← Home'), 'entries after add');
 click(btnByText('← Home'));
 await until(() => view.querySelector('.sk-home'), 'home after payment pivot');
 

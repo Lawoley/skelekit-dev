@@ -11,9 +11,9 @@
  *   - Statement: amounts print signed (+ credit / − payment, matching the
  *     customer's page), an Outstanding column walks the entries (a
  *     negative cell reads "₦… advance"), and the footer uses the same words.
- *   - Who Owes Me is a pair of opposed sections: Who Owes Me (debts, with
- *     a "Total owed" line) and Advance Payments (advances, green, with a
- *     "Total in advance" line). Membership (payment-only and overpaid
+ *   - Debtors is a pair of opposed sections: Debtors (debts, with
+ *     a "Total owed" line) and Advances (advances, green, with a
+ *     "Total advances" line). Membership (payment-only and overpaid
  *     customers in, debtors and zero-balance out), biggest first, the
  *     since date, the view's search covering both sections, and a debtor
  *     moving sections when he pays past zero.
@@ -114,7 +114,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -137,6 +138,11 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 const viewText = () => document.querySelector('#view').textContent;
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
@@ -214,7 +220,7 @@ check('debtor header is the plain outstanding figure, no advance wording', !view
 // ---------------------------------------------------------------------------
 
 async function openStatement(name) {
-  await tab('reports');
+  await tab('records');
   await until(() => document.querySelector('#view .sk-ref-picker-button'), 'report chooser renders');
   click(document.querySelector('#view .sk-ref-picker-button'));
   const search = document.querySelector('#view .sk-ref-picker-search');
@@ -260,61 +266,61 @@ check('the overpayment footer is label-only too',
   oText.includes('Advance: ₦50,000') && !oText.includes('Ola Over Balance') && !oText.includes('Ola Over Last Activity'));
 
 // ---------------------------------------------------------------------------
-// D — The two opposed sections: Who Owes Me and Advance Payments
+// D — The two opposed sections: Debtors and Advances
 // ---------------------------------------------------------------------------
 
 const owingCards = () => $$('.balance-card').filter(c => !c.closest('.sk-advance-cards'));
 const advanceCards = () => $$('.sk-advance-cards .balance-card');
 await tab('owing');
 await until(() => owingCards().some(c => c.textContent.includes('Dan Debtor')), 'owing view renders');
-check('the debtor is under Who Owes Me', true);
-check('James is NOT under Who Owes Me', !owingCards().some(c => c.textContent.includes('James Abiola')));
-check('both debtors are under Who Owes Me',
+check('the debtor is under Debtors', true);
+check('James is NOT under Debtors', !owingCards().some(c => c.textContent.includes('James Abiola')));
+check('both debtors are under Debtors',
   owingCards().some(c => c.textContent.includes('Musa Debtor')));
-check('the Who Owes Me heading is NOT printed twice (Phase 31: the view title is the heading)',
+check('the Debtors heading is NOT printed twice (Phase 31: the view title is the heading)',
   !document.querySelector('.sk-owing-heading'));
 check('the owed total sums every debtor', viewText().includes('Total owed: ₦50,000'));
 const advOption = document.querySelector('.sk-section-switch__option[data-section="advance"]');
-check('the Advance Payments section is named in the switch', !!advOption && advOption.textContent.trim() === 'Advance Payments');
-check('the Advance Payments name is printed once (the switch carries it; no second heading)', !document.querySelector('.sk-advance-heading'));
-check('the advance total sums every advance', viewText().includes('Total in advance: ₦1,050,000'));
+check('the Advances section is named in the switch', !!advOption && advOption.textContent.trim() === 'Advances');
+check('the Advances name is printed once (the switch carries it; no second heading)', !document.querySelector('.sk-advance-heading'));
+check('the advance total sums every advance', viewText().includes('Total advances: ₦1,050,000'));
 const adv = advanceCards().map(c => c.textContent);
 const jamesCard = adv.find(t => t.includes('James Abiola')) || '';
-check('James is under Advance Payments with amount and since date',
+check('James is under Advances with amount and since date',
   jamesCard.includes('₦1,000,000') && jamesCard.includes('Advance since 2 Dec 2026'));
 check('the advance card never uses the retired wording', !/with us/i.test(jamesCard));
 const jamesCardEl = advanceCards().find(c => c.textContent.includes('James Abiola'));
 check('the advance card carries the green modifier and a plain amount element',
   !!jamesCardEl && jamesCardEl.classList.contains('balance-card--advance')
   && !!jamesCardEl.querySelector('.balance-card__amount'));
-check('Ola is under Advance Payments with ₦50,000', (adv.find(t => t.includes('Ola Over')) || '').includes('₦50,000'));
-check('biggest amount first in Advance Payments',
+check('Ola is under Advances with ₦50,000', (adv.find(t => t.includes('Ola Over')) || '').includes('₦50,000'));
+check('biggest amount first in Advances',
   adv.findIndex(t => t.includes('James Abiola')) < adv.findIndex(t => t.includes('Ola Over')));
 check('a zero-balance customer is in neither section',
   !owingCards().some(c => c.textContent.includes('Zara Zero')) && !adv.some(t => t.includes('Zara Zero')));
-check('the debtor is not in Advance Payments', !adv.some(t => t.includes('Dan Debtor')));
+check('the debtor is not in Advances', !adv.some(t => t.includes('Dan Debtor')));
 
 // Each section has its own search (a switch holds the two sections).
 const search = document.querySelector('.sk-advance-search');
 type(search, 'over');
-await until(() => advanceCards().length === 1, 'the Advance Payments search filters Advance Payments');
-check('the Advance Payments search matches by name',
+await until(() => advanceCards().length === 1, 'the Advances search filters Advances');
+check('the Advances search matches by name',
   advanceCards()[0].textContent.includes('Ola Over'));
-check('the Advance Payments search does not narrow Who Owes Me', owingCards().length === 2);
+check('the Advances search does not narrow Debtors', owingCards().length === 2);
 type(search, '');
-await until(() => advanceCards().length === 2, 'clearing the search restores Advance Payments');
+await until(() => advanceCards().length === 2, 'clearing the search restores Advances');
 
 // Dan pays past zero: he moves sections, and both totals follow.
 await db.Entry.add({ customer: dan, kind: 'payment', item: 'Payment', amount: 25000, date: '2026-12-02' });
 await tab('customers');
 await until(() => rowFor('Dan Debtor'), 'list again');
 await tab('owing');
-await until(() => advanceCards().some(c => c.textContent.includes('Dan Debtor')), 'Dan moves to Advance Payments');
-check('paying past zero moves the debtor to Advance Payments',
+await until(() => advanceCards().some(c => c.textContent.includes('Dan Debtor')), 'Dan moves to Advances');
+check('paying past zero moves the debtor to Advances',
   (advanceCards().find(c => c.textContent.includes('Dan Debtor')) || { textContent: '' }).textContent.includes('₦5,000')
   && !owingCards().some(c => c.textContent.includes('Dan Debtor')));
 check('the totals follow the move',
-  viewText().includes('Total owed: ₦30,000') && viewText().includes('Total in advance: ₦1,055,000'));
+  viewText().includes('Total owed: ₦30,000') && viewText().includes('Total advances: ₦1,055,000'));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);

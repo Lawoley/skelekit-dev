@@ -124,7 +124,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -147,13 +148,18 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 async function openPicker(picker, what) {
   click(picker.querySelector('.sk-ref-picker-button'));
   await until(() => picker.querySelector('.sk-ref-picker-option'), what);
 }
 const optionTexts = picker => $$('.sk-ref-picker-option', picker).map(b => b.textContent.trim());
-const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+const rowTitles = () => $$('.sk-list-row .sk-row-title, .sk-list-row .sk-entry-customer').map(t => t.textContent.trim());
 
 // ---------------------------------------------------------------------------
 // Seed — 35 customers (zero-padded names sort in numeric order)
@@ -200,7 +206,9 @@ await until(() => document.querySelector('.sk-home'), 'home on boot');
 
 await tab('entries');
 await until(() => document.querySelector('.sk-ref-picker'), 'entries view renders with the filter picker');
+await new Promise(r => setTimeout(r, 300));
 click([...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'All dates'));
+await new Promise(r => setTimeout(r, 300));
 const filter = document.querySelector('.sk-ref-picker');
 await openPicker(filter, 'filter options load');
 const pinned = filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned');
@@ -373,7 +381,7 @@ const newEntries = await db.Entry.list({ customer: newCust.id });
 check('E(c) saving persists the entry under the new customer',
   newEntries.length === 2 && newEntries.reduce((t, e) => t + Number(e.amount), 0) === 3600 + 1600);
 
-// (e) a real customer: Customers list, search, Who Owes Me
+// (e) a real customer: Customers list, search, Debtors
 await tab('home');
 await tab('customers');
 await until(() => $$('.sk-list-row').length > 0, 'E customers list');
@@ -389,7 +397,7 @@ await tab('home');
 await tab('owing');
 await until(() => document.querySelector('.sk-owing-search'), 'E owing view');
 await until(() => document.querySelector('#view').textContent.includes('Zainab Newcomer'), 'E owing lists her').catch(() => {});
-check('E(e) the new customer is in Who Owes Me', document.querySelector('#view').textContent.includes('Zainab Newcomer'));
+check('E(e) the new customer is in Debtors', document.querySelector('#view').textContent.includes('Zainab Newcomer'));
 
 // (f) Record Payment: same option, cancel and return behaviour
 await tab('home');

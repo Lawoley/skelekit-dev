@@ -90,7 +90,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -113,6 +114,11 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 const pivot = (label) => [...view.querySelectorAll('.sk-home-pivot')]
   .find(b => (b.querySelector('.sk-home-pivot__label') || b).textContent.trim() === label);
@@ -131,11 +137,11 @@ report('and the setup prompt row is offered',
 // --- Figures ---
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label);
-report('Total Outstanding is ₦4,000 (5,000 taken − 1,000 paid) — the hero headline',
-  document.querySelector('.app-hero__headline-label').textContent === 'Total Outstanding'
+report('Outstanding is ₦4,000 (5,000 taken − 1,000 paid) — the hero headline',
+  document.querySelector('.app-hero__headline-label').textContent === 'Outstanding'
   && document.querySelector('.app-hero__headline-value').textContent === '₦4,000');
 report('its sub-line counts the debtors',
-  document.querySelector('.app-hero__headline-sub').textContent === '1 customer owing');
+  document.querySelector('.app-hero__headline-sub').textContent === '1 debtor');
 report('the card no longer repeats the all-time advance total (it lives on the hero)', !stat('Total in Advance'));
 report('Advances Today is ₦0 (the ₦2,000 advance was taken on an earlier date; the hero keeps it)',
   stat('Advances Today').querySelector('.sk-home-stat__value').textContent === '₦0'
@@ -155,26 +161,30 @@ report('the Customers pivot lands on the Customers view', true);
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home again');
-pivot('Who Owes Me').click();
+pivot('Customers').click();
+await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Debtors'), 'customers debtors');
+[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Debtors').click();
 await until(() => view.textContent.includes('Total owed:'), 'owing view');
-report('the Who Owes Me pivot lands on Who Owes Me', true);
-report('Home’s outstanding equals the Who Owes Me total',
+report('Debtors inside Customers lands on Debtors', true);
+report('Home’s outstanding equals the Debtors total',
   view.textContent.includes('Total owed: ₦4,000'));
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');
-pivot('Add Entries').click();
+pivot('Entries').click();
+await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Entries'), 'entries add');
+[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Entries').click();
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Add Entries' && view.querySelector('.sk-batch-rows'),
   'goods screen');
-report('the Add Entries pivot lands on the Add Entries screen, with the goods form and no payment screen',
+report('Add Entries inside Entries lands on the Add Entries screen, with the goods form and no payment screen',
   view.querySelector('h1').textContent === 'Add Entries' && !!view.querySelector('.sk-batch-rows'));
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a fourth time');
-pivot('Reports').click();
-await until(() => !view.querySelector('.sk-home'), 'reports view');
-report('the Reports pivot lands on Reports', true);
-report('Backup no longer lives in Reports (Phase 37: its one home is Settings)',
+pivot('Records').click();
+await until(() => !view.querySelector('.sk-home'), 'records view');
+report('the Records pivot lands on Records', true);
+report('Backup no longer lives in Records (Phase 37: its one home is Settings)',
   !view.textContent.includes('Download Backup'));
 
 // --- The Profile view, from the header disc's menu: fill it in later ---

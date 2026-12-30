@@ -216,7 +216,7 @@ export const schema = {
     },
     {
       "name": "defaulterList",
-      "title": "Who owes me",
+      "title": "Debtors",
       "source": "Customer",
       "filter": "balance > 0",
       "order": "oldest unpaid entry first",

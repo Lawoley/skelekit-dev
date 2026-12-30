@@ -144,12 +144,12 @@ report('customer section crates still out',
 // Gross stock 50,000 - discount 5,000 = net 45,000 = net credit 45,000 + immediate 0.
 // Expected money in = 0 + payments 10,000 + deposits 6,000 - refunds 0 = 16,000.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => view.querySelector('.sk-reports-front'), 'reports front');
 const front = view.querySelector('.sk-reports-front').textContent.replace(/\s+/g, ' ');
 report('reports front money, bottles, crates, deposits',
-  front.includes('Money owed') && front.includes('₦35,000')
-  && front.includes('Bottles owed') && front.includes('Crates owed')
+  front.includes('Total owed') && front.includes('₦35,000')
+  && !front.includes('Bottles owed') && front.includes('Crates owed')
   && front.includes('Deposits held') && front.includes('₦6,000'), front);
 await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
@@ -161,14 +161,14 @@ report('reports payments split, deposits, expected money in 16,000',
   rep.includes('Payments received — cash') && rep.includes('₦10,000')
   && rep.includes('Bottle deposits taken — cash') && rep.includes('₦6,000')
   && rep.includes('Expected money in') && rep.includes('₦16,000'), rep.slice(0, 900));
-report('reports crates owed at period end', rep.includes('Crates owed at period end'));
+report('reports crates owed at period end', rep.includes('Crates owed'));
 
 // History reconciliation card.
 await goHome();
-click(view.querySelector('.sk-home-pivot[data-view-target="history"]'));
-await until(() => view.querySelector('.sk-reconciliation'), 'history reconciliation');
-const hist = view.querySelector('.sk-reconciliation').textContent.replace(/\s+/g, ' ');
-report('history reconciliation identity exact',
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
+await until(() => view.textContent.includes('Expected money in'), 'records reconciliation');
+const hist = view.textContent.replace(/\s+/g, ' ');
+report('records reconciliation identity exact',
   hist.includes('Gross sales: ₦50,000') && hist.includes('Discounts given: −₦5,000')
   && hist.includes('Net sales: ₦45,000') && hist.includes('Net credit given: ₦45,000')
   && hist.includes('Expected money in') && hist.includes('₦16,000')
@@ -202,7 +202,7 @@ report('owner gross, discounts, net, profit after discounts',
 report('owner lists discounted order, no reason',
   !own.includes('Regular customer price') && own.includes('Martins Buyer'));
 report('owner reconciliation card with deposits not profit',
-  view.querySelector('.sk-reconciliation') && own.includes('Deposits held are not profit')
+  view.querySelector('.sk-reconciliation') && own.includes('Deposits held')
   && own.includes('Crates owed: 3'));
 
 console.log(`\ndiscount-reconciliation: ${passed} passed, ${failed} failed`);

@@ -107,7 +107,8 @@ async function tab(view) {
   // views walk their '← Back' chain, which terminates at Home).
   // Waits are 15s, not 1.5s: with 2,000 customers and 500 entries seeded,
   // Home's stats take ~1.8s to render under jsdom (Phase 40b root cause).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -130,6 +131,11 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
 
@@ -183,11 +189,11 @@ check('empty entries: a plain no-records line', viewText().includes('No Entry re
 checkClean('empty entries');
 
 await tab('owing');
-await until(() => viewText().includes('Nobody owes you'), 'empty owing view');
-check('empty owing: the settled message shows', viewText().includes('Nobody owes you. Every debt is settled.'));
-check('empty owing: both totals read zero above the switch, and Advance Payments says so too',
-  /Total owed: ₦0/.test(viewText()) && /Total in advance: ₦0/.test(viewText())
-  && viewText().includes('Nobody is ahead. No customer has paid in advance.'));
+await until(() => viewText().includes('No debtors'), 'empty owing view');
+check('empty owing: the settled message shows', viewText().includes('No debtors.'));
+check('empty owing: both totals read zero above the switch, and Advances says so too',
+  /Total owed: ₦0/.test(viewText()) && /Total advances: ₦0/.test(viewText())
+  && viewText().includes('No advances.'));
 checkClean('empty owing');
 
 await tab('reports');
@@ -290,7 +296,7 @@ await tab('owing');
 await until(() => viewText().includes('Total owed'), 'owing totals');
 check('owing total is the sum of the debtors (₦1,000,000,000)',
   viewText().includes('Total owed: ₦1,000,000,000'));
-check('advance total is ₦1', viewText().includes('Total in advance: ₦1'));
+check('advance total is ₦1', viewText().includes('Total advances: ₦1'));
 check('the ₦1 debtor is present with his figure', viewText().includes('Outstanding') || viewText().includes('₦1'));
 check('one day owing reads "1 day", never "1 days"',
   !viewText().includes('1 days') && viewText().includes('1 day'));

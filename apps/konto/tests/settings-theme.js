@@ -190,7 +190,7 @@ report('reopening Settings shows the persisted theme in the control', themeSelec
 // --- Backup lives nowhere else ---------------------------------------------------------
 click($$('#view button').find(b => b.textContent.trim() === '← Home'));
 await until(() => view.querySelector('.sk-home'), 'home again');
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
 await until(() => !view.querySelector('.sk-home'), 'reports view');
 report('the Reports view no longer carries Backup', !view.textContent.includes('Download Backup'));
 

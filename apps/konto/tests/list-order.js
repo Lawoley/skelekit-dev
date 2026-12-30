@@ -12,7 +12,7 @@
  *   - Entries (global): newest date first by default; Oldest reverses.
  *     The entry form's Customer dropdown is alphabetical.
  *   - A customer's own entry list: newest first; Biggest Amount switch.
- *   - Who Owes Me: default Biggest; Oldest Debt keeps the defaulter
+ *   - Debtors: default Biggest; Oldest Debt keeps the defaulter
  *     order (oldest unpaid first); search narrows within that order.
  *   - Reports chooser (search-first): no names until you type, matches
  *     only, capped at 30 with an overflow line; tapping a match produces
@@ -134,7 +134,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
-  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const target = { reports: 'records', history: 'records', owing: 'customers', recordPayment: 'entries', addEntries: 'entries', expenses: 'entries' }[view] || view;
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${target}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
   await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
@@ -157,13 +158,18 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  const inner = { owing: 'Debtors', recordPayment: 'Record Payment', addEntries: 'Add Entries', expenses: 'Expenses' }[view];
+  if (inner) {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === inner), inner);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === inner).click();
+  }
 }
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 // Phase 39: entry dates now render in human form ("1 Dec 2026") — text-matching
 // checks use the display form; stored/seeded dates stay ISO.
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const daysAgoDisplay = (n) => { const d = new Date(Date.now() - n * 864e5); return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+const rowTitles = () => $$('.sk-list-row .sk-row-title, .sk-list-row .sk-entry-customer').map(t => t.textContent.trim());
 
 // ---------------------------------------------------------------------------
 // Seed — customers out of order, entries on distinct dates
@@ -243,6 +249,9 @@ check('clearing search restores all customers', rowTitles().length === 3);
 // ---------------------------------------------------------------------------
 
 await tab('entries');
+await until(() => btnByText('All dates'), 'entries date');
+await new Promise(r => setTimeout(r, 300));
+click(btnByText('All dates'));
 await until(() => rowTitles().length === 4, 'entries list renders');
 check('entries default order is newest date first, each row naming its customer',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
@@ -281,7 +290,7 @@ check('Biggest Amount puts the ₦9,000 credit first',
   detailRows()[0].textContent.includes(daysAgoDisplay(10)) && detailRows()[1].textContent.includes(daysAgoDisplay(2)));
 
 // ---------------------------------------------------------------------------
-// D — Who Owes Me: default Biggest, Oldest Debt order, search within order
+// D — Debtors: default Biggest, Oldest Debt order, search within order
 // ---------------------------------------------------------------------------
 
 await tab('owing');
@@ -298,7 +307,7 @@ check('Oldest Debt keeps the defaulter order (oldest unpaid first)',
 
 check('owing sort button reads "Sort by: Oldest Debt ▾" after choosing', sortButtonText() === 'Sort by: Oldest Debt ▾');
 {
-  // Part 15: the Advance Payments section now carries its own control, so the
+  // Part 15: the Advances section now carries its own control, so the
   // tick is read from the owing control alone (the first .sk-sort-control).
   const opts = openSortMenu($$('.sk-sort-control')[0]);
   const ticked = opts.filter(o => o.textContent.startsWith('✓'));
@@ -431,7 +440,7 @@ await until(() => $$('.sk-list-row').length === 50, 'clearing search returns to 
 check('clearing search renders 50 rows again', $$('.sk-list-row').length === 50);
 
 // ---------------------------------------------------------------------------
-// G — Who Owes Me: the Advance Payments section has its own Sort by
+// G — Debtors: the Advances section has its own Sort by
 // ---------------------------------------------------------------------------
 
 {

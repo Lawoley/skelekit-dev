@@ -65,11 +65,11 @@ report('no Walk-in pivot on Home', !pivot('Walk-in'));
 
 // Forward steps: Home -> Stock -> Home -> Reports. Swipe back from
 // Reports must land Home (its parent), not Stock (previously visited).
-click(pivot('Stock Book'));
+click(pivot('Stock'));
 await until(() => view.textContent.includes('Available stock'), 'stock');
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home after stock');
-click(pivot('Reports'));
+click(pivot('Records'));
 await until(() => view.textContent.includes('Expected money in'), 'reports');
 dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'swipe back to parent home');

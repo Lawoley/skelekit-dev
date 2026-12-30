@@ -80,8 +80,8 @@ report('picking yesterday shows its entries with walk-in name', text.includes('I
 // Reports Daily for yesterday.
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home again');
-click(view.querySelector('.sk-home-pivot[data-view-target="reports"]'));
-await until(() => view.textContent.includes('Daily Summary'), 'reports');
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
+await until(() => view.textContent.includes('Records —'), 'records');
 const repDate = view.querySelector('input[aria-label="Date"]');
 repDate.value = yesterday;
 repDate.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -90,9 +90,54 @@ text = view.textContent.replace(/\s+/g, ' ');
 report('daily summary sales one figure, no walk-in/immediate sections',
   text.includes('Net sales: ₦30,000') && !text.includes('Walk-in sales:') && !text.includes('Immediate sales'), text.slice(0, 600));
 report('daily entries for yesterday named', text.includes('Entries —') && text.includes('Iya Tobi') && text.includes('Ada'));
+{
+  const blocks = $$('.balance-card--history', view);
+  const iya = blocks.filter(b => b.textContent.includes('Iya Tobi'));
+  const adaBlock = blocks.find(b => b.textContent.includes('Ada'));
+  report('records: one order card, payment inside, settled',
+    iya.length === 1 && iya[0].textContent.includes('Paid') && iya[0].textContent.includes('Settled')
+    && !text.includes('Payment — Iya Tobi'), blocks.map(b => b.textContent.replace(/\s+/g, ' ')).join(' | '));
+  report('records: paid green, due red',
+    !!iya[0].querySelector('.sk-figure-row--positive')
+    && !!adaBlock.querySelector('.sk-figure-row--negative')
+    && adaBlock.textContent.includes('Payment due'));
+}
 report('daily stock for yesterday', text.includes('Stock —') && text.includes('Goldberg') && text.includes('Opening 10') && text.includes('Closing 7'));
 report('debtors at end of yesterday ignore today payment',
   text.includes('Debtors at end of') && text.includes('Ada: ₦20,000') && text.includes('Total owed: ₦20,000'), text.slice(text.indexOf('Debtors'), text.indexOf('Debtors') + 200));
+
+// History yesterday: same one-card rule, order neutral, paid green.
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home for history');
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
+await until(() => view.textContent.includes('Records —'), 'records');
+{
+  const histDate = view.querySelector('input[aria-label="Date"]');
+  histDate.value = yesterday;
+  histDate.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await until(() => view.textContent.includes('Iya Tobi'), 'records yesterday');
+  const cards = $$('.balance-card--history', view);
+  const iya = cards.filter(c => c.textContent.includes('Iya Tobi'));
+  const adaCard = cards.find(c => c.textContent.includes('Ada'));
+  report('records: one order card, payment inside, no separate payment card',
+    iya.length === 1 && iya[0].textContent.includes('Paid') && iya[0].textContent.includes('Settled')
+    && !cards.some(c => c.textContent.includes('Payment — Iya Tobi')),
+    cards.map(c => c.textContent.replace(/\s+/g, ' ')).join(' | '));
+  report('records: order neutral, paid green, due red',
+    iya[0].classList.contains('balance-card--neutral')
+    && !!iya[0].querySelector('.sk-figure-row--positive')
+    && !!adaCard.querySelector('.sk-figure-row--negative'));
+}
+click(btnByText('← Home', view));
+await until(() => view.querySelector('.sk-home'), 'home again for reports');
+click(view.querySelector('.sk-home-pivot[data-view-target="records"]'));
+await until(() => view.textContent.includes('Records —'), 'records again');
+{
+  const d = view.querySelector('input[aria-label="Date"]');
+  d.value = yesterday;
+  d.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await until(() => view.textContent.includes('Iya Tobi') && view.textContent.includes('Trace cash'), 'daily yesterday again');
+}
 
 // Trace yesterday's cash from the daily report.
 click(btnStarts('Trace cash', view));
@@ -100,8 +145,8 @@ await until(() => view.textContent.includes('Payments counted'), 'yesterday cash
 text = view.textContent.replace(/\s+/g, ' ');
 report('yesterday cash trace names walk-in and headline',
   text.includes('Iya Tobi') && text.includes('9,500') && text.includes('Cash that day'), text.slice(0, 500));
-click(btnByText('← Reports', view));
-await until(() => view.textContent.includes('Daily Summary'), 'back to reports');
+click(btnByText('← Records', view));
+await until(() => view.textContent.includes('Records —'), 'back to records');
 report('trace back returns to same daily report date',
   view.querySelector('input[aria-label="Date"]').value === yesterday);
 

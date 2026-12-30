@@ -89,12 +89,12 @@ const cashCell = $$('.sk-home-stat', view).find(c =>
   c.querySelector('.sk-home-stat__label')?.textContent === 'Cash Today');
 report('Cash Today is a real tappable button offering trace', cashCell.tagName === 'BUTTON' && stat('Cash Today').includes('tap to trace'), cashCell.tagName);
 click(cashCell);
-await until(() => view.textContent.includes('Not counted in Cash Today'), 'cash trace');
+await until(() => view.textContent.includes('Payments counted'), 'cash trace');
 const trace = view.textContent.replace(/\s+/g, ' ');
 report('trace lists counted payments and headline',
   trace.includes('Cash Buyer') && trace.includes('7,000'), trace.slice(0, 500));
-report('trace names tomorrow-dated cash as not counted',
-  trace.includes('dated the day after') && trace.includes('2,700'), trace.slice(0, 800));
+report('trace has no Not counted section and no tomorrow cash',
+  !trace.includes('Not counted') && !trace.includes('2,700'), trace.slice(0, 800));
 report('trace register net reconciles', trace.includes('Register net, cash') && trace.includes('9,500'), trace.slice(0, 800));
 dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'home after trace back');

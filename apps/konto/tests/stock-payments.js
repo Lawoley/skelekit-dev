@@ -93,7 +93,7 @@ const idA = await db.Customer.add({ firstName: 'Stock', lastName: 'Alpha', phone
 await db.Entry.add({ customer: idA, kind: 'credit', item: 'Rice', quantity: 2, unitPrice: 5000, amount: 10000, date: todayISO() });
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
-report('home carries Stock Book pivot', !!view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
+report('home carries Stock pivot', !!view.querySelector('.sk-home-pivot[data-view-target="stock"]'));
 report('debtor balance starts at credit total', await balanceOf(idA) === 10000);
 
 // Split payment through the real form: cash + transfer together.

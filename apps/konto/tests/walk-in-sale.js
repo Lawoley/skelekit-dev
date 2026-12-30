@@ -71,7 +71,9 @@ report('before walk-in: Sales Today 18,600, Credit Today 18,600',
 // No Walk-in pivot on Home: it lives inside Add Entries as a switch.
 report('no Walk-in Sale pivot on Home',
   !$$('.sk-home-pivot', view).some(b => b.textContent.includes('Walk-in')));
-click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Add Entries')));
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Entries')));
+await until(() => btnByText('Add Entries', view), 'entries');
+click(btnByText('Add Entries', view));
 await until(() => btnByText('Walk-in', view), 'add entries switch');
 click(btnByText('Walk-in', view));
 await until(() => view.textContent.includes('no customer needed'), 'walk-in form');
@@ -145,8 +147,8 @@ report('Paid/Cash/Transfer include walk-in money, Advances stay 0',
   [stat('Paid Today'), stat('Cash Today'), stat('Transfer Today'), stat('Advances Today')].join(' / '));
 report('outstanding unchanged by walk-in', view.textContent.includes('18,600'));
 
-// Stock Book: available drops by credit 2 + walk-in 1 = 7 on hand.
-click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Stock Book')));
+// Stock: available drops by credit 2 + walk-in 1 = 7 on hand.
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Stock')));
 await until(() => view.textContent.includes('Available stock'), 'stock book');
 report('available stock counts walk-in goods out (7 on hand)',
   view.textContent.includes('7 on hand'), view.textContent.slice(0, 400));
@@ -156,7 +158,7 @@ report('available stock counts walk-in goods out (7 on hand)',
 // 9,500 once (payment), never double-counted.
 click(btnByText('← Home', view));
 await until(() => view.querySelector('.sk-home'), 'home third');
-click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Reports')));
+click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Records')));
 await until(() => view.textContent.includes('Expected money in'), 'reports');
 const rep = view.textContent;
 report('reconciliation gross/discount/net, sales one figure, no walk-in/immediate sections',
