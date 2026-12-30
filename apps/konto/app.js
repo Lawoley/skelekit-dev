@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.24 · 29 Dec 2026';
+const BUILD = 'v2.25 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -670,6 +670,7 @@ async function renderView(viewName, params = {}) {
     case 'history':     return renderHistoryView();
     case 'stock':       return renderStockView(params);
     case 'expenses':    return renderExpensesView(params);
+    case 'cashTrace':   return renderCashTraceView(params);
     case 'goods':       return renderOwnerView(params); // goods and prices live in Owner only
     case 'owner':       return renderOwnerView(params);
     default:            return renderHomeView();
@@ -752,6 +753,108 @@ async function advancesToday(day) {
   return Math.max(0, totalsFromEnriched(asList(after)).advanceTotal - totalsFromEnriched(asList(before)).advanceTotal);
 }
 
+
+/**
+ * Cash / Transfer Today trace: every record behind the Home figure, so a
+ * book-versus-Konto difference can be found line by line. Headline is the
+ * channel part of today's payment entries only. Deposits, refunds and
+ * expenses move the register but are not payments, so they sit below it
+ * and land on register net. Cash dated yesterday or tomorrow, the other
+ * channel's part, and any unsplit remainder are named as not counted:
+ * a payment saved with the wrong date or split shows up there, not lost.
+ */
+async function renderCashTraceView(params = {}) {
+  const mode = params.mode === 'transfer' ? 'transfer' : 'cash';
+  const other = mode === 'cash' ? 'transfer' : 'cash';
+  const label = mode === 'cash' ? 'Cash' : 'Transfer';
+  const today = todayISO();
+  const shift = (days) => {
+    const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() + days);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+      + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const [customers, entries, deposits, expenses] = await Promise.all([
+    db.Customer.list(), db.Entry.list(), db.BottleDeposit.list(),
+    db.Expense ? db.Expense.list() : Promise.resolve([])]);
+  const nameOf = (id) => {
+    const c = customers.find((x) => x.id === id);
+    return c ? personName(c) : 'Walk-in sale';
+  };
+  const money = computeReconciliation({ entries, deposits, expenses, from: today, to: today });
+  const headline = mode === 'cash' ? money.paymentsCash : money.paymentsTransfer;
+  const net = mode === 'cash' ? money.netCash : money.netTransfer;
+  const depIn = mode === 'cash' ? money.depositsTakenCash : money.depositsTakenTransfer;
+  const refunds = mode === 'cash' ? money.refundsCash : money.refundsTransfer;
+  const expOut = mode === 'cash' ? money.expensesCash : money.expensesTransfer;
+
+  const payRows = [], notCounted = [];
+  for (const e of entries) {
+    if (e.kind !== 'payment') continue;
+    const day = entryDay(e), parts = paymentSplitParts(e);
+    const mine = parts[mode], theirs = parts[other];
+    const who = nameOf(e.customer) + (e.orderNo ? ' · Order #' + e.orderNo : '');
+    if (day === today) {
+      if (mine > 0) payRows.push(figureRow(who, formatMoney(mine)
+        + (theirs > 0 ? ' (' + other + ' ' + formatMoney(theirs) + ' counted under '
+          + (other === 'cash' ? 'Cash' : 'Transfer') + ' Today)' : ''), 'positive'));
+      else if (theirs > 0) notCounted.push(figureRow(who + ' — paid by ' + other + ' today',
+        formatMoney(theirs)));
+      if (parts.unsplit > 0) notCounted.push(figureRow(
+        who + ' — no cash/transfer split recorded for this part', formatMoney(parts.unsplit), 'warn'));
+    } else if ((day === shift(-1) || day === shift(1)) && mine > 0) {
+      notCounted.push(figureRow(who + ' — dated ' + (day === shift(-1) ? 'yesterday' : 'tomorrow')
+        + ' (' + day + ')', formatMoney(mine), 'warn'));
+    }
+  }
+  const depRows = deposits.filter((d) => String(d.date || '').slice(0, 10) === today
+    && (Number(mode === 'cash' ? d.depositCash : d.depositTransfer) || 0) > 0)
+    .map((d) => figureRow('Bottle deposit — ' + nameOf(d.customer),
+      formatMoney(Number(mode === 'cash' ? d.depositCash : d.depositTransfer) || 0), 'positive'));
+  const refundRows = [];
+  for (const d of deposits) {
+    const log = bottleReturnLog(d);
+    const rows = log.length ? log.filter((x) => String(x.date || '').slice(0, 10) === today)
+      : (String(d.returnedDate || '').slice(0, 10) === today
+        ? [{ cash: d.refundCash, transfer: d.refundTransfer }] : []);
+    for (const x of rows) {
+      const amt = Number(x[mode]) || 0;
+      if (amt > 0) refundRows.push(figureRow('Bottle refund — ' + nameOf(d.customer),
+        '−' + formatMoney(amt), 'negative'));
+    }
+  }
+  const expRows = expenses.filter((x) => String(x.date
+    || (x.createdAt ? String(x.createdAt).slice(0, 10) : '')).slice(0, 10) === today
+    && (Number(mode === 'cash' ? x.cashAmount : x.transferAmount) || 0) > 0)
+    .map((x) => figureRow('Expense — ' + (x.category || 'Other'),
+      '−' + formatMoney(Number(mode === 'cash' ? x.cashAmount : x.transferAmount) || 0), 'negative'));
+
+  const card = el('section', 'sk-detail-notes sk-figure-card');
+  card.appendChild(el('div', 'sk-detail-title', label + ' Today — ' + today));
+  card.appendChild(figureGroup('Payments counted', [
+    ...(payRows.length ? payRows : [el('div', 'sk-figure-note', 'No ' + mode + ' payments dated today.')]),
+    figureRow(label + ' Today', formatMoney(headline), 'hero ' + moneyTone(headline)),
+    el('div', 'sk-figure-note', 'Exactly the ' + mode + ' part of payment entries dated today. '
+      + 'A payment dated another day, or split to ' + other + ', is not in this figure.'),
+  ]));
+  card.appendChild(figureGroup('Register movement', [
+    figureRow('Payments, ' + mode, formatMoney(headline), moneyTone(headline)),
+    ...(depRows.length ? depRows : [figureRow('Bottle deposits taken, ' + mode, formatMoney(depIn))]),
+    ...(refundRows.length ? refundRows : [figureRow('Bottle refunds paid, ' + mode, '−' + formatMoney(refunds))]),
+    ...(expRows.length ? expRows : [figureRow('Expenses paid out, ' + mode, '−' + formatMoney(expOut))]),
+    figureRow('Register net, ' + mode, formatMoney(net), 'total ' + moneyTone(net)),
+    el('div', 'sk-figure-note', 'What the register should have gained in ' + mode
+      + ' today: payments + deposits − refunds − expenses.'),
+  ]));
+  if (notCounted.length) {
+    card.appendChild(figureGroup('Not counted in ' + label + ' Today', [
+      ...notCounted,
+      el('div', 'sk-figure-note', 'If the written book and Konto disagree, check these first: '
+        + 'wrong date on the entry, or the split entered under the other channel.'),
+    ]));
+  }
+  viewEl.appendChild(card);
+}
+
 async function renderHomeView() {
   const customers = await db.Customer.list();
   const enrichedAll = [];
@@ -776,7 +879,7 @@ async function renderHomeView() {
   const paidToday = money.paymentsTotal;
   const cashToday = money.paymentsCash, transferToday = money.paymentsTransfer;
   const registerSub = (net, headline) =>
-    net !== headline ? 'register net ' + formatMoney(net) : null;
+    (net !== headline ? 'register net ' + formatMoney(net) + ' · ' : '') + 'tap to trace';
   // Sales Today is net after discount, live from entries; the evening
   // stock count can only raise it (walk-in sales), never zero it.
   const identity = salesIdentity({
@@ -799,9 +902,11 @@ async function renderHomeView() {
     { label: 'Credit Today', value: moneyNode(creditToday), tone: creditToday > 0 ? 'negative' : '' },
     { label: 'Paid Today', value: moneyNode(paidToday), tone: paidToday > 0 ? 'positive' : '' },
     { label: 'Cash Today', value: moneyNode(cashToday), tone: cashToday > 0 ? 'positive' : '',
-      sub: registerSub(money.netCash, cashToday), subTone: moneyTone(money.netCash) },
+      sub: registerSub(money.netCash, cashToday), subTone: moneyTone(money.netCash),
+      onClick: () => navigate('cashTrace', { mode: 'cash' }) },
     { label: 'Transfer Today', value: moneyNode(transferToday), tone: transferToday > 0 ? 'positive' : '',
-      sub: registerSub(money.netTransfer, transferToday), subTone: moneyTone(money.netTransfer) },
+      sub: registerSub(money.netTransfer, transferToday), subTone: moneyTone(money.netTransfer),
+      onClick: () => navigate('cashTrace', { mode: 'transfer' }) },
     { label: 'Advances Today', value: moneyNode(advanceToday), tone: advanceToday > 0 ? 'positive' : '' },
   ];
   const pivots = [

@@ -1,5 +1,5 @@
 // Konto service worker — single-file shell. Records live in IndexedDB, never cached here.
-const CACHE = 'konto-shell-v30';
+const CACHE = 'konto-shell-v31';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

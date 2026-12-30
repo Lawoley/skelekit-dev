@@ -10,7 +10,7 @@
  * 4,000 cash, today expense 2,000 (1,500 cash / 500 transfer).
  * Cash Today 7,000, Transfer Today 3,000, Paid Today 10,000.
  * Register net cash 7,000 + 4,000 - 1,500 = 9,500; transfer 2,500.
- * Entries: cash today 7,000, cash shown 14,000.
+ * Entries: cash today 7,000, cash shown 16,700 (incl. tomorrow-dated 2,700).
  * Run: node apps/konto/tests/cash-today.js
  */
 try { await import('fake-indexeddb/auto'); } catch (_) { console.error('needs fake-indexeddb'); process.exit(2); }
@@ -56,11 +56,13 @@ const { db } = await import('../generated/db.js');
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = iso(new Date());
 const yesterday = iso(new Date(Date.now() - 86400000));
+const tomorrow = iso(new Date(Date.now() + 86400000));
 
 const custId = await db.Customer.add({ firstName: 'Cash', lastName: 'Buyer' });
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 8000, cashAmount: 5000, transferAmount: 3000, date: today });
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 2000, date: today });
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 7000, cashAmount: 7000, transferAmount: 0, date: yesterday });
+await db.Entry.add({ customer: custId, kind: 'payment', amount: 2700, cashAmount: 2700, transferAmount: 0, date: tomorrow });
 await db.BottleDeposit.add({ customer: custId, date: today, bottlesOut: 4, bottlesReturned: 0,
   depositCash: 4000, depositTransfer: 0 });
 await db.Expense.add({ date: today, category: 'Fuel', amount: 2000, cashAmount: 1500, transferAmount: 500 });
@@ -82,11 +84,25 @@ report('register net cash under Cash Today (deposits - expenses)',
 report('register net transfer under Transfer Today',
   stat('Transfer Today').includes('register net') && stat('Transfer Today').includes('2,500'), stat('Transfer Today'));
 
+const cashCell = $$('.sk-home-stat', view).find(c =>
+  c.querySelector('.sk-home-stat__label')?.textContent === 'Cash Today');
+report('Cash Today offers tap to trace', stat('Cash Today').includes('tap to trace'), stat('Cash Today'));
+click(cashCell);
+await until(() => view.textContent.includes('Not counted in Cash Today'), 'cash trace');
+const trace = view.textContent.replace(/\s+/g, ' ');
+report('trace lists counted payments and headline',
+  trace.includes('Cash Buyer') && trace.includes('7,000'), trace.slice(0, 500));
+report('trace names tomorrow-dated cash as not counted',
+  trace.includes('dated tomorrow') && trace.includes('2,700'), trace.slice(0, 800));
+report('trace register net reconciles', trace.includes('Register net, cash') && trace.includes('9,500'), trace.slice(0, 800));
+dom.window.history.back();
+await until(() => view.querySelector('.sk-home'), 'home after trace back');
+
 click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));
 await until(() => view.textContent.includes('cash today'), 'entries summary');
 const text = view.textContent.replace(/\s+/g, ' ');
 report('entries summary states cash today beside cash shown',
-  text.includes('7,000 cash today') && text.includes('14,000 cash shown')
+  text.includes('7,000 cash today') && text.includes('16,700 cash shown')
   && text.includes('3,000 transfer today') && text.includes('3,000 transfer shown'), text.slice(0, 600));
 
 console.log(`\n${passed} passed, ${failed} failed`);

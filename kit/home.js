@@ -174,7 +174,15 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
     for (const s of stats) {
       const cell = document.createElement('div');
       cell.className = 'sk-home-stat' + (s.tone ? ' sk-home-stat--' + s.tone : '');
-      cell.setAttribute('role', 'group');
+      cell.setAttribute('role', s.onClick ? 'button' : 'group');
+      if (s.onClick) {
+        cell.tabIndex = 0;
+        cell.style.cursor = 'pointer';
+        cell.addEventListener('click', () => s.onClick());
+        cell.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.onClick(); }
+        });
+      }
       if (s.label) cell.setAttribute('aria-label', s.label);
       const value = document.createElement('div');
       value.className = 'sk-home-stat__value';
