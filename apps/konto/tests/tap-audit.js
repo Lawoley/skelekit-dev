@@ -168,6 +168,8 @@ async function onCustomerPage(name) {
 // (d) Legacy single Entry row -> its Edit Entry form
 {
   await tab('entries');
+  await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'All dates'), 'entries date filter');
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'All dates').click();
   await until(() => rowFor('Zara Zero'), 'entries list render');
   await menuAction(rowFor('Zara Zero'), 'Edit Entry');
   await until(() => {

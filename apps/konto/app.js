@@ -61,7 +61,7 @@ import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/pri
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'v2.25 · 30 Dec 2026';
+const BUILD = 'v2.26 · 30 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -117,6 +117,15 @@ function entryDay(e) {
 }
 /** Colour flag by money direction: in is green, out is red, zero plain. */
 const moneyTone = (x) => (Number(x) > 0 ? 'positive' : Number(x) < 0 ? 'negative' : '');
+/** A walk-in may carry a name for tracing; never required, never a customer. */
+const walkInNameOf = (r) => {
+  const rec = Array.isArray(r) ? r.find(x => x && x.walkInName && String(x.walkInName).trim()) : r;
+  return rec && rec.walkInName ? String(rec.walkInName).trim() : '';
+};
+/** Who an entry belongs to on screen: the customer, else the walk-in name. */
+const entryWho = (r, nameById) => r && r.customer
+  ? ((nameById && nameById.get(r.customer)) || 'Unknown customer')
+  : (walkInNameOf(r) || 'Walk-in sale');
 /** Cash/transfer split of a payment, for display. */
 function paymentSplitText(record) {
   if (!record || record.kind !== 'payment') return null;
@@ -141,7 +150,8 @@ function paymentSplitText(record) {
  *     the two are never added together (that would double-count entries).
  *   gross sales = net sales + discounts given, so gross / discount / net
  *     always reconcile on every surface that shows them.
- *   immediate sales = net sales - recorded sales (walk-ins, not on credit).
+ *   Sales is one figure: customer and walk-in goods together, never split
+ *   into sections on screen.
  * A counted figure below recorded sales is a variance (evening count,
  * prices or entries need checking), stated openly, never hidden. */
 function salesIdentity({ entries = [], stock = [], from, to }) {
@@ -185,9 +195,7 @@ function salesIdentity({ entries = [], stock = [], from, to }) {
     creditGross, creditNet, walkInNet, creditDeliveryCharges,
     countedGross: hasCounted ? countedGross : null, countedNet, countedUnits, hasCounted,
     grossSales: netSales + discount, netSales,
-    // Immediate = everything not on credit: recorded walk-in sales plus
-    // the unrecorded residual the evening count reveals. Only the
-    // residual's money is missing from payment records.
+    // Internal only, never a displayed section: sales not on credit.
     immediateSales: netSales - creditNet,
     unrecordedSales: netSales - recordedNet,
     unitsSold: Math.max(recordedUnits, countedUnits),
@@ -222,18 +230,18 @@ function stockChecks(r) {
  *   gross sales (recorded entries live; evening stock count can raise it)
  *   - discounts given on credit orders
  *   = net sales
- *   = net credit given + immediate (cash/transfer) sales not on credit
+ *   Sales is one figure on every surface; walk-in and customer goods are
+ *   never split into sections.
  * Money that should have come in over the period:
- *   immediate sales + payments received (cash/transfer, incl. old debts
- *   and Paid Now) + bottle deposits taken - bottle refunds - expenses.
+ *   sales the count revealed + payments received (cash/transfer, incl.
+ *   old debts and Paid Now) + bottle deposits taken - refunds - expenses.
  * Delivery charges are not stock: they sit on the order as their own
  * credit line, owed by the customer, stated separately and kept out of
  * goods credit so the stock identity still balances. Expenses are money
  * taken out of the register, stated by category.
- * Deposits held are a liability, never income or profit. Immediate sales
- * are the residual: their cash/transfer split is not recorded, so only the
- * recorded payment/deposit splits are stated. A negative residual means
- * credit given exceeds net stock sales and is flagged, never hidden. */
+ * Deposits held are a liability, never income or profit. Only recorded
+ * payment/deposit splits are stated. Credit exceeding net stock sales is
+ * flagged, never hidden. */
 function computeReconciliation({ entries = [], stock = [], deposits = [], expenses = [], from, to }) {
   const inRange = (d) => { const s = String(d || '').slice(0, 10); return s && s >= from && s <= to; };
   const identity = salesIdentity({ entries, stock, from, to });
@@ -323,8 +331,6 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Net credit given: ' + formatMoney(r.netCredit)
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
     'Delivery charges: ' + formatMoney(r.deliveryCharges || 0),
-    ...((r.walkInNet || 0) > 0 ? ['Walk-in sales (paid, no customer): ' + formatMoney(r.walkInNet)] : []),
-    'Immediate cash/transfer sales (not on credit): ' + formatMoney(r.immediateSales),
     ...(r.countedShortfall > 0
       ? ['⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
         + ' below recorded entry sales — closing count, prices or entries need checking'] : []),
@@ -345,7 +351,7 @@ function reconciliationLines(r, { profit = null } = {}) {
     'Expenses paid out, total: −' + formatMoney(r.expensesTotal || 0),
     'Net cash (payments + deposits − refunds − expenses, cash): ' + formatMoney(r.netCash),
     'Net transfer (payments + deposits − refunds − expenses, transfer): ' + formatMoney(r.netTransfer),
-    'Expected money in (unrecorded immediate sales + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
+    'Expected money in (sales the count revealed + payments + deposits − refunds − expenses): ' + formatMoney(r.expectedMoneyIn),
     'Bottles owed: ' + r.bottlesOwed + (r.overdueBottles ? ' (' + r.overdueBottles + ' overdue)' : ''),
     'Crates owed: ' + r.cratesOwed + (r.overdueCrates ? ' (' + r.overdueCrates + ' overdue)' : ''),
     'Deposits held: ' + formatMoney(r.depositsHeld) + ' (held for customers, not income)',
@@ -420,8 +426,6 @@ function reconciliationCard(r, title, opts = {}) {
       + (r.discount > 0 ? ' (gross ' + formatMoney(r.grossCredit) + ')' : ''),
       r.netCredit > 0 ? 'negative' : ''),
     figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0), (r.deliveryCharges || 0) > 0 ? 'positive' : ''),
-    (r.walkInNet || 0) > 0 ? figureRow('Walk-in sales', formatMoney(r.walkInNet), 'positive') : null,
-    figureRow('Immediate sales', formatMoney(r.immediateSales), moneyTone(r.immediateSales)),
     r.countedShortfall > 0
       ? figureRow('⚠ Counted stock sales are ' + formatMoney(r.countedShortfall)
           + ' below recorded entry sales — closing count, prices or entries need checking', null, 'warn')
@@ -441,7 +445,7 @@ function reconciliationCard(r, title, opts = {}) {
     figureRow('Net cash', formatMoney(r.netCash), moneyTone(r.netCash)),
     figureRow('Net transfer', formatMoney(r.netTransfer), moneyTone(r.netTransfer)),
     figureRow('Expected money in', formatMoney(r.expectedMoneyIn), 'hero ' + moneyTone(r.expectedMoneyIn)),
-    el('div', 'sk-figure-note', 'Unrecorded immediate sales + payments + deposits taken − refunds − expenses. Net cash and net transfer are the register movement; expected money in adds sales the count revealed but no entry recorded.'),
+    el('div', 'sk-figure-note', 'Sales the count revealed + payments + deposits taken − refunds − expenses. Net cash and net transfer are the register movement.'),
   ]));
   card.appendChild(figureGroup('Expenses', [
     ...((r.expensesByCategory || []).map(x => figureRow(x.category, '−' + formatMoney(x.amount), 'negative'))),
@@ -695,6 +699,10 @@ function kontoParentOf(view, params = {}) {
       return params.customerId
         ? { view: 'customer', params: { customerId: params.customerId } }
         : { view: 'home' };
+    case 'cashTrace':
+      return params.from === 'reports'
+        ? { view: 'reports', params: { date: params.date } }
+        : { view: 'home' };
     default:
       // customers, owing, reports, history, stock, expenses, owner,
       // profile, settings, setup: all sit directly under Home.
@@ -767,7 +775,15 @@ async function renderCashTraceView(params = {}) {
   const mode = params.mode === 'transfer' ? 'transfer' : 'cash';
   const other = mode === 'cash' ? 'transfer' : 'cash';
   const label = mode === 'cash' ? 'Cash' : 'Transfer';
-  const today = todayISO();
+  // Any day can be traced, not only today: the daily report opens the
+  // trace for its own date, so yesterday's cash is as checkable as today's.
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : todayISO();
+  const isToday = today === todayISO();
+  const dayWord = isToday ? 'Today' : formatDateDisplay(today);
+  viewEl.appendChild(viewHeader(label + ' trace',
+    () => nav.backTo(params.from === 'reports' ? 'reports' : 'home',
+      params.from === 'reports' ? { date: today } : {}),
+    params.from === 'reports' ? '← Reports' : '← Home'));
   const shift = (days) => {
     const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() + days);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
@@ -776,10 +792,8 @@ async function renderCashTraceView(params = {}) {
   const [customers, entries, deposits, expenses] = await Promise.all([
     db.Customer.list(), db.Entry.list(), db.BottleDeposit.list(),
     db.Expense ? db.Expense.list() : Promise.resolve([])]);
-  const nameOf = (id) => {
-    const c = customers.find((x) => x.id === id);
-    return c ? personName(c) : 'Walk-in sale';
-  };
+  const nameById = new Map(customers.map((c) => [c.id, personName(c)]));
+  const nameOf = (id) => nameById.get(id) || 'Walk-in sale';
   const money = computeReconciliation({ entries, deposits, expenses, from: today, to: today });
   const headline = mode === 'cash' ? money.paymentsCash : money.paymentsTransfer;
   const net = mode === 'cash' ? money.netCash : money.netTransfer;
@@ -792,18 +806,18 @@ async function renderCashTraceView(params = {}) {
     if (e.kind !== 'payment') continue;
     const day = entryDay(e), parts = paymentSplitParts(e);
     const mine = parts[mode], theirs = parts[other];
-    const who = nameOf(e.customer) + (e.orderNo ? ' · Order #' + e.orderNo : '');
+    const who = entryWho(e, nameById) + (e.orderNo ? ' · Order #' + e.orderNo : '');
     if (day === today) {
       if (mine > 0) payRows.push(figureRow(who, formatMoney(mine)
         + (theirs > 0 ? ' (' + other + ' ' + formatMoney(theirs) + ' counted under '
-          + (other === 'cash' ? 'Cash' : 'Transfer') + ' Today)' : ''), 'positive'));
-      else if (theirs > 0) notCounted.push(figureRow(who + ' — paid by ' + other + ' today',
+          + (other === 'cash' ? 'Cash' : 'Transfer') + ' ' + dayWord + ')' : ''), 'positive'));
+      else if (theirs > 0) notCounted.push(figureRow(who + ' — paid by ' + other + ' that day',
         formatMoney(theirs)));
       if (parts.unsplit > 0) notCounted.push(figureRow(
         who + ' — no cash/transfer split recorded for this part', formatMoney(parts.unsplit), 'warn'));
     } else if ((day === shift(-1) || day === shift(1)) && mine > 0) {
-      notCounted.push(figureRow(who + ' — dated ' + (day === shift(-1) ? 'yesterday' : 'tomorrow')
-        + ' (' + day + ')', formatMoney(mine), 'warn'));
+      notCounted.push(figureRow(who + ' — dated ' + (day === shift(-1) ? 'the day before' : 'the day after')
+        + ' (' + formatDateDisplay(day) + ')', formatMoney(mine), 'warn'));
     }
   }
   const depRows = deposits.filter((d) => String(d.date || '').slice(0, 10) === today
@@ -829,12 +843,13 @@ async function renderCashTraceView(params = {}) {
       '−' + formatMoney(Number(mode === 'cash' ? x.cashAmount : x.transferAmount) || 0), 'negative'));
 
   const card = el('section', 'sk-detail-notes sk-figure-card');
-  card.appendChild(el('div', 'sk-detail-title', label + ' Today — ' + today));
+  card.appendChild(el('div', 'sk-detail-title', label + ' — ' + historyRangeLabel(today, today)));
   card.appendChild(figureGroup('Payments counted', [
-    ...(payRows.length ? payRows : [el('div', 'sk-figure-note', 'No ' + mode + ' payments dated today.')]),
-    figureRow(label + ' Today', formatMoney(headline), 'hero ' + moneyTone(headline)),
-    el('div', 'sk-figure-note', 'Exactly the ' + mode + ' part of payment entries dated today. '
-      + 'A payment dated another day, or split to ' + other + ', is not in this figure.'),
+    ...(payRows.length ? payRows : [el('div', 'sk-figure-note', 'No ' + mode + ' payments dated ' + formatDateDisplay(today) + '.')]),
+    figureRow(label + (isToday ? ' Today' : ' that day'), formatMoney(headline), 'hero ' + moneyTone(headline)),
+    el('div', 'sk-figure-note', 'Exactly the ' + mode + ' part of payment entries dated '
+      + formatDateDisplay(today) + '. A payment dated another day, or split to '
+      + other + ', is not in this figure.'),
   ]));
   card.appendChild(figureGroup('Register movement', [
     figureRow('Payments, ' + mode, formatMoney(headline), moneyTone(headline)),
@@ -843,10 +858,10 @@ async function renderCashTraceView(params = {}) {
     ...(expRows.length ? expRows : [figureRow('Expenses paid out, ' + mode, '−' + formatMoney(expOut))]),
     figureRow('Register net, ' + mode, formatMoney(net), 'total ' + moneyTone(net)),
     el('div', 'sk-figure-note', 'What the register should have gained in ' + mode
-      + ' today: payments + deposits − refunds − expenses.'),
+      + ' that day: payments + deposits − refunds − expenses.'),
   ]));
   if (notCounted.length) {
-    card.appendChild(figureGroup('Not counted in ' + label + ' Today', [
+    card.appendChild(figureGroup('Not counted in ' + label + (isToday ? ' Today' : ' that day'), [
       ...notCounted,
       el('div', 'sk-figure-note', 'If the written book and Konto disagree, check these first: '
         + 'wrong date on the entry, or the split entered under the other channel.'),
@@ -1590,12 +1605,45 @@ async function renderEntriesView(params = {}) {
   selectRow.appendChild(picker);
   viewEl.appendChild(selectRow);
 
+  // Entries open on today: yesterday's entries do not show on a new day.
+  // Pick another date to see that day, or All dates for the whole book.
+  let selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : todayISO();
+  let allDates = !!params.allDates;
+  const dateRow = el('div', 'sk-filter-row');
+  dateRow.style.cssText = 'display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap;align-items:center;';
+  const dateLabel = el('label', null, 'Date:');
+  dateLabel.style.cssText = 'font-weight:600;';
+  const dateInput = el('input', 'sk-input');
+  dateInput.type = 'date';
+  dateInput.value = selectedDate;
+  dateInput.setAttribute('aria-label', 'Entries date');
+  dateInput.style.cssText = 'flex:1;min-width:160px;';
+  const allBtn = el('button', 'btn', 'All dates');
+  allBtn.type = 'button';
+  const paintAllBtn = () => {
+    allBtn.textContent = allDates ? 'Showing all dates' : 'All dates';
+    allBtn.setAttribute('aria-pressed', allDates ? 'true' : 'false');
+    dateInput.disabled = allDates;
+  };
+  dateInput.addEventListener('change', () => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) {
+      selectedDate = dateInput.value; allDates = false; paintAllBtn(); renderList();
+    }
+  });
+  allBtn.addEventListener('click', () => { allDates = !allDates; paintAllBtn(); renderList(); });
+  paintAllBtn();
+  dateRow.append(dateLabel, dateInput, allBtn);
+  viewEl.appendChild(dateRow);
+
   // --- Entries list container (re-rendered on filter change) ---
   const listHolder = el('div');
   viewEl.appendChild(listHolder);
 
   function currentFilter() {
-    return picker.value ? { customer: Number(picker.value) } : null;
+    const filter = {};
+    if (picker.value) filter.customer = Number(picker.value);
+    if (!allDates) filter.date = selectedDate;
+    return Object.keys(filter).length ? filter : null;
   }
 
   function renderList() {
@@ -1608,7 +1656,7 @@ async function renderEntriesView(params = {}) {
         : [record];
       const isWalkInOrder = records.some(r => r.kind === 'sale');
       const title = isWalkInOrder ? 'Edit Walk-in Sale' : record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
-      const BACK = () => navigate('entries', { customerId: params.customerId });
+      const BACK = () => navigate('entries', { customerId: params.customerId, date: selectedDate, allDates });
       const SAVED = BACK;
       const closeOverlay = async () => { if (await confirmDiscard()) { nav.setOverlayCloser(null); BACK(); } };
       const wrapCb = (fn) => () => { nav.setOverlayCloser(null); fn(); };
@@ -1639,7 +1687,7 @@ async function renderEntriesView(params = {}) {
     listHolder.appendChild(listFor('Entry', {
       summary: entriesSummary,
       searchFields: [
-        (r) => r.customer ? (customerNameById.get(r.customer) || '') : 'Walk-in sale',
+        (r) => entryWho(r, customerNameById), 'walkInName',
         'item', 'note', 'orderNo', 'date',
         (r) => r.kind === 'payment' ? 'payment paid' : r.kind === 'sale' ? 'walk-in sale' : 'credit order',
       ],
@@ -1653,12 +1701,12 @@ async function renderEntriesView(params = {}) {
       filter: currentFilter(),
     groupActions: (records, helpers) => { const credits = records.filter(r => isGoodsLine(r)); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => factList([record.customer ? (customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer)) : 'Walk-in sale — no customer', record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
+    expandContent: (record) => factList([record.customer ? (customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer)) : (walkInNameOf(record) ? 'Walk-in: ' + walkInNameOf(record) : 'Walk-in sale — no customer'), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount), discountText(record), paymentSplitText(record)]),
       onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
-      renderGroup: (records, helpers) => entryGroupContent(records, helpers, records[0].customer ? customerNameById.get(records[0].customer) : 'Walk-in sale', { back: () => navigate('entries') }),
-      renderItem: (record) => entryContent(record, record.customer ? customerNameById.get(record.customer) : 'Walk-in sale'),
+      renderGroup: (records, helpers) => entryGroupContent(records, helpers, entryWho(records[0], customerNameById), { back: () => navigate('entries', { date: selectedDate, allDates }) }),
+      renderItem: (record) => entryContent(record, entryWho(record, customerNameById)),
     }));
   }
   renderList();
@@ -1674,7 +1722,7 @@ function entryScreenExits(params) {
   const from = params && params.from;
   const customerId = params && params.customerId;
   if (from === 'customer' && customerId) return { back: () => nav.backTo('customer', { customerId }), backLabel: '← Back', saved: null };
-  const savedToEntries = (savedCustomerId) => navigate('entries', { customerId: savedCustomerId });
+  const savedToEntries = (savedCustomerId, savedDate) => navigate('entries', { customerId: savedCustomerId, date: savedDate || todayISO() });
   if (from === 'customers') return { back: () => nav.backTo('customers'), backLabel: '← Back', saved: savedToEntries };
   if (from === 'entries') return { back: () => nav.backTo('entries'), backLabel: '← Back', saved: savedToEntries };
   return { back: () => nav.backTo('home'), backLabel: '← Home', saved: savedToEntries };
@@ -1729,7 +1777,7 @@ async function renderAddEntriesView(params = {}) {
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     modeNote.textContent = walkIn
-      ? 'Walk-in sale: no customer needed. Goods, discount if any, and the money paid in full.'
+      ? 'Walk-in sale: no customer needed. Add a name if you want to trace this sale later. Goods, discount if any, and the money paid in full.'
       : (customer ? 'Customer: ' + personName(customer) : 'Goods out to a customer, on credit or paid now.');
   }
   function setMode(nextWalkIn) {
@@ -2227,15 +2275,20 @@ function entriesSummary(rows, { total, filtered }) {
   const groupCount = groupKeys.size;
   const out = [{ value: String(groupCount), label: plural(groupCount, 'entry', 'entries'), valueFirst: true }];
   const pos = (x) => x > 0 ? 'sk-stat--positive' : '';
+  // Sales is one figure: customer and walk-in goods together.
+  const netSales = gross - discount;
   if (discount > 0) out.push(
-    { value: formatMoney(gross), label: 'gross', valueFirst: true },
+    { value: formatMoney(gross), label: 'gross sales', valueFirst: true },
     { value: '−' + formatMoney(discount), label: 'discount', valueFirst: true, cls: 'sk-stat--negative' });
+  out.push({ value: formatMoney(netSales), label: discount > 0 ? 'net sales' : 'sales', valueFirst: true });
   if (delivery > 0) out.push({ value: formatMoney(delivery), label: 'delivery', valueFirst: true, cls: pos(delivery) });
   out.push({ value: formatMoney(credit), label: 'net credit', valueFirst: true,
     cls: credit > 0 ? 'sk-stat--negative' : '' });
-  out.push({ value: formatMoney(payments), label: beyondToday ? 'payments shown' : 'payments',
+  const daysShown = new Set(rows.map(r => entryDay(r)).filter(Boolean));
+  const oneDay = daysShown.size <= 1;
+  out.push({ value: formatMoney(payments), label: beyondToday && !oneDay ? 'payments shown' : 'payments',
     valueFirst: true, cls: pos(payments) });
-  if (beyondToday) out.push(
+  if (beyondToday && !oneDay) out.push(
     { value: formatMoney(cashToday), label: 'cash today', valueFirst: true, cls: pos(cashToday) },
     { value: formatMoney(transferToday), label: 'transfer today', valueFirst: true, cls: pos(transferToday) },
     { value: formatMoney(cash), label: 'cash shown', valueFirst: true, cls: pos(cash) },
@@ -2726,6 +2779,24 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
       customerPicker.style.pointerEvents = 'none';
     }
     form.appendChild(pickerWrap);
+  }
+
+  // Walk-in name: one box, never required, so a walk-in can be traced
+  // later without registering a customer.
+  let walkInNameInput = null;
+  if (isWalkIn) {
+    walkInNameInput = document.createElement('input');
+    walkInNameInput.type = 'text';
+    walkInNameInput.className = 'sk-input sk-walkin-name-input';
+    walkInNameInput.maxLength = 80;
+    walkInNameInput.setAttribute('autocomplete', 'off');
+    walkInNameInput.placeholder = 'Who is this walk-in?';
+    if (editing) walkInNameInput.value = walkInNameOf(editOrder);
+    const nameLabel = document.createElement('label');
+    nameLabel.className = 'sk-form-label';
+    nameLabel.appendChild(document.createTextNode('Name'));
+    nameLabel.appendChild(walkInNameInput);
+    form.appendChild(nameLabel);
   }
 
   const dateInput = document.createElement('input');
@@ -3227,6 +3298,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     if (bottleToggle) bottleToggle.bottleClear();
     if (deliveryToggle) deliveryToggle.deliveryReset();
     noteInput.value = editing ? orderNote(editOrder) : '';
+    if (walkInNameInput) walkInNameInput.value = editing ? walkInNameOf(editOrder) : '';
     if (paidCashInput) delete paidCashInput.dataset.touched;
     showErrors([]);
     updateSummary();
@@ -3304,6 +3376,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     paidTransfer: paidTransferInput ? paidTransferInput.value : '',
     paidTouched: !!(paidCashInput && paidCashInput.dataset.touched),
     note: noteInput.value,
+    walkInName: walkInNameInput ? walkInNameInput.value : (carried.walkInName || ''),
     deliveryOn: !!(deliveryToggle && deliveryToggle.deliveryOn()),
     delivery: deliveryInput ? deliveryInput.value : '',
     bottleOn: bottleToggle ? bottleToggle.bottleOn() : !!carried.bottleOn,
@@ -3331,6 +3404,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
       paidCashInput.updatePaidTotal();
     }
     noteInput.value = state.note || '';
+    if (walkInNameInput) walkInNameInput.value = state.walkInName || '';
     if (deliveryToggle) {
       const on = !!state.deliveryOn;
       deliveryToggle.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -3358,7 +3432,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
     const rowsBlank = (state.rows || []).every(r =>
       !String(r.item || '').trim() && !String(r.qty || '').trim()
       && !String(r.price || '').trim() && !String(r.discount || '').trim());
-    return rowsBlank && !state.paidCash && !state.paidTransfer && !String(state.note || '').trim()
+    return rowsBlank && !state.paidCash && !state.paidTransfer && !String(state.note || '').trim() && !String(state.walkInName || '').trim()
       && !state.deliveryOn && !state.bottleOn
       && String(state.customerId || '') === String(customerId || '')
       && state.date === initialCollected.date;
@@ -3502,7 +3576,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
         stamp = await nextOrderStamp(targetCustomerId);
       }
       for (const c of completed) {
-        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, note: noteInput.value.trim() || null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, grossAmount: c.grossAmount, discountAmount: c.discountAmount, discountPerUnit: c.discountPerUnit, discountReason: null, note: noteInput.value.trim() || null, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
       }
@@ -3510,7 +3584,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
         const fields = { customer: isWalkIn ? null : targetCustomerId, kind: isWalkIn ? 'sale' : 'credit', item: 'Delivery charge',
           quantity: 1, unitPrice: deliveryCharge, amount: deliveryCharge,
           grossAmount: deliveryCharge, discountAmount: 0, discountPerUnit: 0,
-          discountReason: null, deliveryAmount: deliveryCharge, note: noteInput.value.trim() || null,
+          discountReason: null, deliveryAmount: deliveryCharge, note: noteInput.value.trim() || null, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null,
           date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && originalDelivery) await db.Entry.update(originalDelivery.id, fields);
         else await db.Entry.add(fields);
@@ -3524,15 +3598,15 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
           // Goods-only edit: the payment record is not rewritten at all.
         } else if (paidNow > 0 && originalPayments.length) {
           const first = originalPayments[0];
-          await db.Entry.update(first.id, { amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+          await db.Entry.update(first.id, { amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
           for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
         } else if (paidNow > 0) {
-          await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+          await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
         } else {
           for (const pay of originalPayments) await db.Entry.remove(pay.id);
         }
       } else if (paidNow > 0) {
-        await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+        await db.Entry.add({ customer: isWalkIn ? null : targetCustomerId, kind: 'payment', amount: paidNow, cashAmount: paidCash, transferAmount: paidTransfer, walkInName: isWalkIn && walkInNameInput ? (walkInNameInput.value.trim() || null) : null, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (!editing && bottleToggle && bottleToggle.bottleOn()) {
         await db.BottleDeposit.add({ customer: targetCustomerId, date,
@@ -3555,8 +3629,8 @@ function makeBatchEntryForm({ customerId = null, customerName = null, walkIn = f
       return;
     }
     draft.clear();
-    if (onSaved) onSaved(isWalkIn ? null : targetCustomerId);
-    else if (isWalkIn) navigate('entries');
+    if (onSaved) onSaved(isWalkIn ? null : targetCustomerId, date);
+    else if (isWalkIn) navigate('entries', { date });
     else navigate('customer', { customerId: targetCustomerId });
   });
 
@@ -3676,8 +3750,8 @@ async function renderStockView(params = {}) {
   }
 
   // Proper reconciliation per day, same identity as Reports/History/Owner:
-  // gross stock sales - discounts = net sales = net credit given +
-  // immediate cash/transfer sales; expected money in adds payments received
+  // gross stock sales - discounts = net sales (one figure); expected
+  // money in adds payments received
   // and deposits taken, less refunds. Payments for old debts are money in,
   // never counted as today's sales.
   const deposits = await db.BottleDeposit.list();
@@ -3990,7 +4064,7 @@ function ownerRangeBounds() {
 // Reports and the reconciliation; Owner profit is after expenses.
 // ---------------------------------------------------------------------------
 
-async function renderExpensesView() {
+async function renderExpensesView(params = {}) {
   viewEl.appendChild(viewHeader('Expenses', () => nav.backTo('home'), '← Home'));
   const expenses = (await db.Expense.list())
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id));
@@ -4163,8 +4237,39 @@ async function renderExpensesView() {
     viewEl.appendChild(el('p', 'sk-muted-line', 'No expenses recorded yet.'));
     return;
   }
+  // The list opens on today, like Entries; pick a date or All dates.
+  let expenseDate = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : today;
+  let expenseAll = !!params.allDates;
+  const expDateRow = el('div', 'sk-filter-row');
+  expDateRow.style.cssText = 'display:flex;gap:10px;margin-bottom:6px;flex-wrap:wrap;align-items:center;';
+  const expDateLabel = el('label', null, 'Date:');
+  expDateLabel.style.cssText = 'font-weight:600;';
+  const expDateInput = el('input', 'sk-input');
+  expDateInput.type = 'date'; expDateInput.value = expenseDate;
+  expDateInput.setAttribute('aria-label', 'Expenses date');
+  expDateInput.style.cssText = 'flex:1;min-width:160px;';
+  const expAllBtn = el('button', 'btn', 'All dates'); expAllBtn.type = 'button';
+  const paintExpAll = () => {
+    expAllBtn.textContent = expenseAll ? 'Showing all dates' : 'All dates';
+    expAllBtn.setAttribute('aria-pressed', expenseAll ? 'true' : 'false');
+    expDateInput.disabled = expenseAll;
+  };
+  expDateInput.addEventListener('change', () => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(expDateInput.value)) {
+      navigate('expenses', { date: expDateInput.value });
+    }
+  });
+  expAllBtn.addEventListener('click', () => navigate('expenses', { date: expenseDate, allDates: !expenseAll }));
+  paintExpAll();
+  expDateRow.append(expDateLabel, expDateInput, expAllBtn);
+  viewEl.appendChild(expDateRow);
   viewEl.appendChild(el('h2', null, 'Recorded expenses'));
-  for (const x of expenses) {
+  const shownExpenses = expenseAll ? expenses
+    : expenses.filter(x => String(x.date || '').slice(0, 10) === expenseDate);
+  if (!shownExpenses.length) {
+    viewEl.appendChild(el('p', 'sk-muted-line', 'No expenses on ' + formatDateDisplay(expenseDate) + '.'));
+  }
+  for (const x of shownExpenses) {
     const card = el('section', 'sk-detail-notes sk-expense-card');
     const head = el('div', 'sk-good-card__head');
     head.appendChild(el('div', 'sk-detail-notes__label', x.category));
@@ -4420,7 +4525,7 @@ async function renderOwnerView() {
       const net = lines.reduce((s, r) => s + (Number(r.amount) || 0), 0) - orderDelivery(lines);
       const order = el('div', 'sk-discount-order');
       order.appendChild(el('div', 'sk-discount-order__head',
-        formatDateDisplay(first.date) + ' · ' + (nameById.get(first.customer) || 'Unknown customer')
+        formatDateDisplay(first.date) + ' · ' + entryWho(first, nameById)
         + (first.orderNo != null ? ' · Order #' + first.orderNo : '')));
       order.appendChild(statStrip([
         { label: 'Gross', value: formatMoney(orderGross(lines) - orderDelivery(lines)), valueFirst: true },
@@ -5544,7 +5649,7 @@ async function historyRows(from, to) {
     const amount = Number(e.amount) || 0;
     if (e.kind === 'payment') {
       paid += amount;
-      rows.push({ type: 'payment', date, id: e.id, customer: e.customer, name: e.customer ? (nameById.get(e.customer) || 'Unknown customer') : 'Walk-in sale', amount, details: 'Payment' });
+      rows.push({ type: 'payment', date, id: e.id, customer: e.customer, name: entryWho(e, nameById), amount, details: 'Payment' });
       continue;
     }
     if (e.kind === 'sale') walkIn += amount; else credit += amount;
@@ -5556,7 +5661,7 @@ async function historyRows(from, to) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ e, date });
     } else {
-      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: e.customer ? (nameById.get(e.customer) || 'Unknown customer') : 'Walk-in sale', amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + ', net ' + formatMoney(amount) : '') });
+      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: entryWho(e, nameById), amount, details: entryItemText(e, 'goods') + (entryDiscount(e) > 0 ? ' · gross ' + formatMoney(entryGross(e)) + ', discount −' + formatMoney(entryDiscount(e)) + ', net ' + formatMoney(amount) : '') });
     }
   }
   for (const list of groups.values()) {
@@ -5566,7 +5671,7 @@ async function historyRows(from, to) {
       date: list.reduce((m, x) => (x.date > m ? x.date : m), ''),
       id: Math.min(...list.map((x) => x.e.id)),
       customer: first.customer,
-      name: first.customer ? (nameById.get(first.customer) || 'Unknown customer') : 'Walk-in sale',
+      name: entryWho(first, nameById),
       amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
       details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', ')
         + (orderDiscount(list.map(x => x.e)) > 0
@@ -5686,9 +5791,9 @@ async function renderHistoryView() {
     totalsLine.textContent = '';
     totalsLine.appendChild(el('h2', 'sk-period-title', title));
     const histStats = [];
-    if (discount > 0) histStats.push({ label: 'Gross credit', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
-    histStats.push({ label: discount > 0 ? 'Net credit given' : 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
-    if (walkIn > 0) histStats.push({ label: 'Walk-in sales', value: formatMoney(walkIn) });
+    if (discount > 0) histStats.push({ label: 'Gross sales', value: formatMoney(gross) }, { label: 'Discounts given', value: formatMoney(discount) });
+    histStats.push({ label: discount > 0 ? 'Net sales' : 'Sales', value: formatMoney(gross - discount) },
+      { label: 'Net credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) });
     if (delivery > 0) histStats.push({ label: 'Delivery charges', value: formatMoney(delivery) });
     if (expenses > 0) histStats.push({ label: 'Expenses', value: formatMoney(expenses) });
     totalsLine.appendChild(statStrip(histStats));
@@ -5716,7 +5821,7 @@ async function renderHistoryView() {
       if (r.overdue) card.classList.add('sk-bottle-overdue-card');
       const open = () => r.type === 'expense'
         ? navigate('expenses')
-        : r.customer ? navigate('customer', { customerId: r.customer }) : navigate('entries');
+        : r.customer ? navigate('customer', { customerId: r.customer }) : navigate('entries', { date: r.date });
       card.addEventListener('click', open);
       card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
       listEl.appendChild(card);
@@ -5737,10 +5842,10 @@ async function renderHistoryView() {
         current.rows.map(r => [formatDateDisplay(r.date), r.name, r.details, formatMoney(r.amount)]),
         { numeric: [3] }),
       printTable(['Reconciliation', ''], reconciliationLines(current.recon).map(l => [l, ''])),
-      printTotals([...(current.discount > 0 ? [['Gross credit', formatMoney(current.gross)], ['Discounts given', formatMoney(current.discount)]] : []),
-        [current.discount > 0 ? 'Net credit given' : 'Credit given', formatMoney(current.credit)],
+      printTotals([...(current.discount > 0 ? [['Gross sales', formatMoney(current.gross)], ['Discounts given', formatMoney(current.discount)]] : []),
+        [current.discount > 0 ? 'Net sales' : 'Sales', formatMoney(current.gross - current.discount)],
+        ['Net credit given', formatMoney(current.credit)],
         ['Payments received', formatMoney(current.paid)],
-        ...((current.walkIn || 0) > 0 ? [['Walk-in sales', formatMoney(current.walkIn)]] : []),
         ...(current.delivery > 0 ? [['Delivery charges', formatMoney(current.delivery)]] : []),
         ...(current.expenses > 0 ? [['Expenses', formatMoney(current.expenses)]] : [])]),
     ]),
@@ -5817,7 +5922,116 @@ async function periodSummary(from, to) {
 
 const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
 
-async function renderReportsView() {
+
+/**
+ * The daily report for one picked date: that day's entries, that day's
+ * stock, and who owed what at the end of that day. Cash and transfer for
+ * the day trace line by line from here, yesterday included.
+ */
+async function dailyReportSections(iso, rows) {
+  const [customers, entries, stock] = await Promise.all([
+    db.Customer.list(), db.Entry.list(), db.StockDay.list({ date: iso })]);
+  const nameById = new Map(customers.map((c) => [c.id, personName(c)]));
+  const nodes = [], printTables = [];
+  const dayLabel = historyRangeLabel(iso, iso);
+
+  const traceRow = el('div', 'sk-btn-row sk-no-print');
+  for (const mode of ['cash', 'transfer']) {
+    const b = el('button', 'btn', 'Trace ' + mode + ' — ' + formatDateDisplay(iso));
+    b.type = 'button';
+    b.addEventListener('click', () => navigate('cashTrace', { mode, date: iso, from: 'reports' }));
+    traceRow.appendChild(b);
+  }
+  nodes.push(traceRow);
+
+  const entryRows = rows.filter(r => r.type === 'order' || r.type === 'entry' || r.type === 'payment');
+  const entriesCard = el('section', 'sk-detail-notes sk-figure-card');
+  entriesCard.appendChild(el('div', 'sk-detail-title', 'Entries — ' + dayLabel));
+  if (!entryRows.length) {
+    entriesCard.appendChild(el('div', 'sk-figure-note', 'No entries that day.'));
+  } else {
+    for (const r of entryRows) {
+      const row = figureRow(r.name + (r.details ? ' — ' + r.details : ''),
+        formatMoney(r.amount), r.type === 'payment' ? 'positive' : '');
+      row.style.cursor = 'pointer';
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      const open = () => r.customer
+        ? navigate('customer', { customerId: r.customer })
+        : navigate('entries', { date: iso });
+      row.addEventListener('click', open);
+      row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+      entriesCard.appendChild(row);
+    }
+  }
+  nodes.push(entriesCard);
+  printTables.push(printTable(['Entries — ' + dayLabel, 'Details', 'Amount'],
+    entryRows.map(r => [r.name, r.details, formatMoney(r.amount)]), { numeric: [2] }));
+
+  const stockCard = el('section', 'sk-detail-notes sk-figure-card');
+  stockCard.appendChild(el('div', 'sk-detail-title', 'Stock — ' + dayLabel));
+  const stockRows = [...stock].sort((a, b) => String(a.item).localeCompare(String(b.item)));
+  if (!stockRows.length) {
+    stockCard.appendChild(el('div', 'sk-figure-note', 'No stock taken that day.'));
+  } else {
+    for (const r of stockRows) {
+      const checks = stockChecks(r);
+      const sold = checks.expectedSold != null ? checks.expectedSold : r.sold;
+      const sales = checks.expectedSales != null ? checks.expectedSales : r.salesAmount;
+      const parts = ['Opening ' + r.morningStock];
+      if (Number(r.additions) > 0) parts.push('brought in ' + r.additions);
+      parts.push(r.eveningStock == null ? 'closing not taken' : 'Closing ' + r.eveningStock);
+      if (sold != null) parts.push('Sold ' + sold);
+      stockCard.appendChild(figureRow(r.item + ' — ' + parts.join(' · '),
+        sales != null ? formatMoney(sales) : null));
+    }
+  }
+  nodes.push(stockCard);
+  printTables.push(printTable(['Stock — ' + dayLabel, 'Opening', 'Brought in', 'Closing', 'Sold', 'Sales'],
+    stockRows.map(r => {
+      const checks = stockChecks(r);
+      const sold = checks.expectedSold != null ? checks.expectedSold : r.sold;
+      const sales = checks.expectedSales != null ? checks.expectedSales : r.salesAmount;
+      return [r.item, String(r.morningStock), String(Number(r.additions) || 0),
+        r.eveningStock == null ? 'not taken' : String(r.eveningStock),
+        sold == null ? '' : String(sold), sales == null ? '' : formatMoney(sales)];
+    }), { numeric: [1, 2, 3, 4, 5] }));
+
+  const balances = new Map();
+  for (const e of entries) {
+    if (!e.customer || (e.kind !== 'credit' && e.kind !== 'payment')) continue;
+    if (entryDay(e) > iso) continue;
+    const amt = Number(e.amount) || 0;
+    balances.set(e.customer, (balances.get(e.customer) || 0) + (e.kind === 'payment' ? -amt : amt));
+  }
+  const debtors = [...balances.entries()]
+    .filter(([, bal]) => bal > 0)
+    .map(([id, bal]) => ({ id, name: nameById.get(id) || 'Unknown customer', bal }))
+    .sort((a, b) => b.bal - a.bal || a.name.localeCompare(b.name));
+  const debtorsCard = el('section', 'sk-detail-notes sk-figure-card');
+  debtorsCard.appendChild(el('div', 'sk-detail-title', 'Debtors at end of ' + dayLabel));
+  if (!debtors.length) {
+    debtorsCard.appendChild(el('div', 'sk-figure-note', 'Nobody owed anything at the end of that day.'));
+  } else {
+    for (const d of debtors) {
+      const row = figureRow(d.name, formatMoney(d.bal), 'negative');
+      row.style.cursor = 'pointer';
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      const open = () => navigate('customer', { customerId: d.id });
+      row.addEventListener('click', open);
+      row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+      debtorsCard.appendChild(row);
+    }
+    debtorsCard.appendChild(figureRow('Total owed', formatMoney(debtors.reduce((sum, d) => sum + d.bal, 0)), 'total negative'));
+  }
+  nodes.push(debtorsCard);
+  printTables.push(printTable(['Debtors at end of ' + dayLabel, 'Owed'],
+    debtors.map(d => [d.name, formatMoney(d.bal)]), { numeric: [1] }));
+  return { nodes, printTables };
+}
+
+async function renderReportsView(params = {}) {
   const reportsHeader = viewHeader('Reports', () => nav.backTo('home'), '← Home');
   reportsHeader.classList.add('sk-no-print');
   viewEl.appendChild(reportsHeader);
@@ -5845,7 +6059,7 @@ async function renderReportsView() {
   let period = 'day';
   const dateInput = el('input', 'sk-input');
   dateInput.type = 'date';
-  dateInput.value = todayISO();
+  dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : todayISO();
   dateInput.setAttribute('aria-label', 'Date');
 
   const periodWrap = makeRangeControl(REPORT_PERIODS, period,
@@ -5874,7 +6088,9 @@ async function renderReportsView() {
   const summarySection = el('div', 'sk-report-summary-section');
   summarySection.append(summaryHolder);
 
+  let paintSeq = 0;
   async function paintSummary() {
+    const seq = ++paintSeq;
     const iso = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : todayISO();
     customRow.style.display = period === 'custom' ? '' : 'none';
     dateRow.style.display = period === 'custom' ? 'none' : '';
@@ -5886,17 +6102,15 @@ async function renderReportsView() {
     }
     const label = REPORT_PERIODS.find((p) => p.key === period).label;
     const s = await periodSummary(from, to);
+    if (seq !== paintSeq) return; // a newer date/period paint superseded this one
     const periodText = historyRangeLabel(from, to);
     const r = s.recon;
     const tbl = printTable(['Measure', 'Amount'], [
       ['Gross sales', formatMoney(r.grossSales)],
       ['Discounts given', '−' + formatMoney(r.discount)],
       ['Net sales', formatMoney(r.netSales)],
-      ['Gross credit given', formatMoney(r.grossCredit)],
       ['Net credit given', formatMoney(r.netCredit)],
       ['Delivery charges', formatMoney(r.deliveryCharges || 0)],
-      ...((r.walkInNet || 0) > 0 ? [['Walk-in sales (paid, no customer)', formatMoney(r.walkInNet)]] : []),
-      ['Immediate cash/transfer sales (not on credit)', formatMoney(r.immediateSales)],
       ...(r.countedShortfall > 0
         ? [['⚠ Counted stock below recorded entry sales by', formatMoney(r.countedShortfall)]] : []),
       ['Payments received — cash', formatMoney(r.paymentsCash)],
@@ -5935,11 +6149,8 @@ async function renderReportsView() {
         figureRow('Gross sales', formatMoney(r.grossSales)),
         figureRow('Discounts given', '−' + formatMoney(r.discount), r.discount > 0 ? 'negative' : ''),
         figureRow('Net sales', formatMoney(r.netSales), 'total'),
-        figureRow('Gross credit given', formatMoney(r.grossCredit)),
         figureRow('Net credit given', formatMoney(r.netCredit), r.netCredit > 0 ? 'negative' : ''),
         figureRow('Delivery charges', formatMoney(r.deliveryCharges || 0), (r.deliveryCharges || 0) > 0 ? 'positive' : ''),
-        (r.walkInNet || 0) > 0 ? figureRow('Walk-in sales', formatMoney(r.walkInNet), 'positive') : null,
-        figureRow('Immediate sales', formatMoney(r.immediateSales), moneyTone(r.immediateSales)),
         r.countedShortfall > 0
           ? figureRow('⚠ Counted stock below recorded entry sales by ' + formatMoney(r.countedShortfall), null, 'warn') : null,
       ]),
@@ -5977,11 +6188,18 @@ async function renderReportsView() {
         r.stockChecksFlagged ? figureRow('⚠ Stock checks flagged: ' + r.stockChecksFlagged, null, 'warn') : null,
       ]));
     summaryHolder.appendChild(card);
+    let dailyPrint = [];
+    if (period === 'day') {
+      const daily = await dailyReportSections(iso, s.rows);
+      if (seq !== paintSeq) return;
+      for (const node of daily.nodes) summaryHolder.appendChild(node);
+      dailyPrint = daily.printTables;
+    }
     const printDoc = buildPrintDoc(profile, 'Konto', label + ' Summary', [
       ['Period', periodText],
       ['Entries', String(s.rows.length)],
       ['Date', formatDateDisplay(todayISO())],
-    ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)],
+    ], [tbl, ...dailyPrint, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)],
         ['Bottles owed', String(s.bottles.bottlesOwed)],
         ['Crates owed', String(s.bottles.cratesOwed || 0)],
         ['Deposits held', formatMoney(s.bottles.depositsHeld)]])]);

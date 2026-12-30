@@ -172,7 +172,7 @@ for (const [who, paid] of [['Paid Bravo', null], ['Paid Charlie', ''], ['Paid Ch
   report(`B: Paid Now ${paid === null ? 'untouched' : JSON.stringify(paid)} writes goods only`,
     added.length === 1 && added[0].kind === 'credit' && added[0].amount === 1500 && !es.some(e => e.kind === 'payment'));
   const keys = Object.keys(added[0]).sort().join(',');
-  report('B: the credit has exactly the field set, note included', keys === ['amount','createdAt','customer','date','discountAmount','discountPerUnit','discountReason','grossAmount','id','item','kind','note','orderId','orderNo','quantity','unitPrice','updatedAt'].sort().join(','), keys);
+  report('B: the credit has exactly the field set, note included', keys === ['amount','createdAt','customer','date','discountAmount','discountPerUnit','discountReason','grossAmount','id','item','kind','note','orderId','walkInName','orderNo','quantity','unitPrice','updatedAt'].sort().join(','), keys);
 }
 report('B: Bravo owes the goods alone: 1500', (await balanceOf(idB)) === 1500);
 

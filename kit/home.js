@@ -172,17 +172,13 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
     if (stats.length === 3) panel.classList.add('sk-home-panel--trio');
     else if (stats.length % 2 === 1) panel.classList.add('sk-home-panel--lead');
     for (const s of stats) {
-      const cell = document.createElement('div');
-      cell.className = 'sk-home-stat' + (s.tone ? ' sk-home-stat--' + s.tone : '');
-      cell.setAttribute('role', s.onClick ? 'button' : 'group');
-      if (s.onClick) {
-        cell.tabIndex = 0;
-        cell.style.cursor = 'pointer';
-        cell.addEventListener('click', () => s.onClick());
-        cell.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.onClick(); }
-        });
-      }
+      // A tappable stat is a real button: a div with a click handler is
+      // not reliably tappable on phones (and invisible to assistive tech).
+      const cell = document.createElement(s.onClick ? 'button' : 'div');
+      if (s.onClick) cell.type = 'button';
+      cell.className = 'sk-home-stat' + (s.tone ? ' sk-home-stat--' + s.tone : '')
+        + (s.onClick ? ' sk-home-stat--tappable' : '');
+      if (s.onClick) cell.addEventListener('click', () => s.onClick());
       if (s.label) cell.setAttribute('aria-label', s.label);
       const value = document.createElement('div');
       value.className = 'sk-home-stat__value';

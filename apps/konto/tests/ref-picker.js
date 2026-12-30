@@ -200,6 +200,7 @@ await until(() => document.querySelector('.sk-home'), 'home on boot');
 
 await tab('entries');
 await until(() => document.querySelector('.sk-ref-picker'), 'entries view renders with the filter picker');
+click([...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'All dates'));
 const filter = document.querySelector('.sk-ref-picker');
 await openPicker(filter, 'filter options load');
 const pinned = filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned');

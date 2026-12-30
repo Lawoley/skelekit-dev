@@ -52,6 +52,7 @@ async function until(fn, what, timeout = 6000) {
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 function click(elm) { elm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); }
 const view = document.getElementById('view');
+const btnByText = (t, r=document) => [...r.querySelectorAll('button')].find(b => b.textContent.trim() === t);
 const { db } = await import('../generated/db.js');
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = iso(new Date());
@@ -86,24 +87,29 @@ report('register net transfer under Transfer Today',
 
 const cashCell = $$('.sk-home-stat', view).find(c =>
   c.querySelector('.sk-home-stat__label')?.textContent === 'Cash Today');
-report('Cash Today offers tap to trace', stat('Cash Today').includes('tap to trace'), stat('Cash Today'));
+report('Cash Today is a real tappable button offering trace', cashCell.tagName === 'BUTTON' && stat('Cash Today').includes('tap to trace'), cashCell.tagName);
 click(cashCell);
 await until(() => view.textContent.includes('Not counted in Cash Today'), 'cash trace');
 const trace = view.textContent.replace(/\s+/g, ' ');
 report('trace lists counted payments and headline',
   trace.includes('Cash Buyer') && trace.includes('7,000'), trace.slice(0, 500));
 report('trace names tomorrow-dated cash as not counted',
-  trace.includes('dated tomorrow') && trace.includes('2,700'), trace.slice(0, 800));
+  trace.includes('dated the day after') && trace.includes('2,700'), trace.slice(0, 800));
 report('trace register net reconciles', trace.includes('Register net, cash') && trace.includes('9,500'), trace.slice(0, 800));
 dom.window.history.back();
 await until(() => view.querySelector('.sk-home'), 'home after trace back');
 
 click(view.querySelector('.sk-home-pivot[data-view-target="entries"]'));
-await until(() => view.textContent.includes('cash today'), 'entries summary');
+await until(() => view.textContent.includes('All dates'), 'entries date filter');
 const text = view.textContent.replace(/\s+/g, ' ');
-report('entries summary states cash today beside cash shown',
-  text.includes('7,000 cash today') && text.includes('16,700 cash shown')
-  && text.includes('3,000 transfer today') && text.includes('3,000 transfer shown'), text.slice(0, 600));
+report('entries open on today only: tomorrow cash not shown, cash is today figure',
+  text.includes('7,000 cash') && !text.includes('16,700'), text.slice(0, 600));
+click(btnByText('All dates', view));
+await until(() => view.textContent.includes('cash shown'), 'entries all dates');
+const allText = view.textContent.replace(/\s+/g, ' ');
+report('all dates summary states cash today beside cash shown',
+  allText.includes('7,000 cash today') && allText.includes('16,700 cash shown')
+  && allText.includes('3,000 transfer today') && allText.includes('3,000 transfer shown'), allText.slice(0, 600));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -153,10 +153,10 @@ report('reports front money, bottles, crates, deposits',
   && front.includes('Deposits held') && front.includes('₦6,000'), front);
 await until(() => view.textContent.includes('Expected money in'), 'reports reconciliation');
 const rep = view.textContent.replace(/\s+/g, ' ');
-report('reports reconciliation gross/discount/net/credit/immediate',
+report('reports reconciliation gross/discount/net/credit, no immediate section',
   rep.includes('Gross sales') && rep.includes('₦50,000')
   && rep.includes('Discounts given') && rep.includes('Net sales') && rep.includes('₦45,000')
-  && rep.includes('Net credit given') && rep.includes('Immediate cash/transfer sales'));
+  && rep.includes('Net credit given') && !rep.includes('Immediate sales') && !rep.includes('Walk-in sales:'));
 report('reports payments split, deposits, expected money in 16,000',
   rep.includes('Payments received — cash') && rep.includes('₦10,000')
   && rep.includes('Bottle deposits taken — cash') && rep.includes('₦6,000')

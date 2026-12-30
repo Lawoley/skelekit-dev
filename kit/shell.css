@@ -1621,6 +1621,9 @@ p + p { margin-top: var(--space-3); }
 .sk-home-stat--negative .sk-home-stat__value { color: var(--color-danger); }
 .sk-home-stat__sub--positive { color: var(--color-accent); font-weight: 650; }
 .sk-home-stat__sub--negative { color: var(--color-danger); font-weight: 650; }
+.sk-home-stat--tappable { appearance: none; border: 0; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.sk-home-stat--tappable:active { background: var(--color-accent-tint); }
+.sk-home-stat--tappable:focus-visible { outline: 3px solid var(--color-accent-tint); outline-offset: -3px; }
 .sk-stat--positive .sk-stat__value { color: var(--color-accent); }
 .sk-stat--negative .sk-stat__value { color: var(--color-danger); }
 .sk-home-pivots { display: flex; flex-direction: column; gap: 8px; }

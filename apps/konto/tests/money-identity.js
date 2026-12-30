@@ -157,8 +157,6 @@ for (const [name, needle] of [
   ['net sales', 'Net sales: ₦52,500'],
   ['net credit', 'Net credit given: ₦38,000'],
   ['delivery', 'Delivery charges: ₦4,000'],
-  ['walk-in', 'Walk-in sales: ₦9,500'],
-  ['immediate', 'Immediate sales: ₦14,500'],
   ['payments cash', 'Payments, cash: ₦18,000'],
   ['payments transfer', 'Payments, transfer: ₦9,500'],
   ['payments total', 'Payments received: ₦27,500'],

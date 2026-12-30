@@ -161,6 +161,14 @@ async function tab(view) {
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
+  if (view === 'entries') {
+    // Entries open on today; these seeds span older dates.
+    await until(() => [...document.querySelectorAll('button')]
+      .some(b => b.textContent.trim() === 'All dates'), 'entries date filter').catch(() => {});
+    const all = [...document.querySelectorAll('button')]
+      .find(b => b.textContent.trim() === 'All dates');
+    if (all) all.click();
+  }
 }
 const viewText = () => document.getElementById('view').textContent;
 

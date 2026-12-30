@@ -95,6 +95,9 @@ report('Paid Cash starts empty, payment due shows 9,500 sticky',
   paidCash && paidCash.value);
 const noteInput = $$('label', view).find(l => l.childNodes[0].textContent === 'Note')?.querySelector('input');
 type(noteInput, 'Paid at counter');
+const nameInput = $$('label', view).find(l => l.childNodes[0].textContent === 'Name')?.querySelector('input');
+report('walk-in form has a Name box, not required', !!nameInput);
+type(nameInput, 'Iya Tobi');
 
 // Underpaying is refused: a walk-in sale is paid in full.
 type(paidCash, '9000');
@@ -110,16 +113,19 @@ const paidTransfer = $$('label', view).find(l => l.textContent.startsWith('Paid 
 type(paidTransfer, '4500');
 click(btnByText('Save Sale', view));
 await until(async () => (await db.Entry.list()).some(e => e.kind === 'sale'), 'sale saved');
-await until(() => view.textContent.includes('Walk-in sale'), 'entries after save');
+await until(() => view.textContent.includes('Iya Tobi'), 'entries after save');
 const saleLines = (await db.Entry.list()).filter(e => e.kind === 'sale');
 const salePay = (await db.Entry.list()).filter(e => e.kind === 'payment' && !e.customer);
+report('walk-in name saved on sale and payment for tracing',
+  saleLines[0].walkInName === 'Iya Tobi' && salePay[0].walkInName === 'Iya Tobi'
+  && view.textContent.includes('Iya Tobi'));
 report('sale line + payment saved, customer null on both',
   saleLines.length === 1 && saleLines[0].customer == null && saleLines[0].amount === 9500
   && salePay.length === 1 && salePay[0].amount === 9500
   && salePay[0].cashAmount === 5000 && salePay[0].transferAmount === 4500,
   JSON.stringify(saleLines.map(e => [e.kind, e.customer, e.amount])));
-report('entries list names it Walk-in sale, summary has net credit and no walk-in cell',
-  view.textContent.includes('Walk-in sale') && view.textContent.includes('net credit')
+report('entries list names the walk-in, summary has net credit and no walk-in cell',
+  view.textContent.includes('Iya Tobi') && view.textContent.includes('net credit')
   && !view.textContent.includes('walk-in sales'));
 report('note saved on the sale and shown on its card, payment due settled',
   saleLines[0].note === 'Paid at counter'
@@ -153,8 +159,9 @@ await until(() => view.querySelector('.sk-home'), 'home third');
 click($$('.sk-home-pivot', view).find(b => b.textContent.includes('Reports')));
 await until(() => view.textContent.includes('Expected money in'), 'reports');
 const rep = view.textContent;
-report('reconciliation gross/discount/net with walk-in line',
-  rep.includes('29,100') && rep.includes('28,100') && rep.includes('Walk-in sales (paid, no customer)')
+report('reconciliation gross/discount/net, sales one figure, no walk-in/immediate sections',
+  rep.includes('29,100') && rep.includes('28,100')
+  && !rep.includes('Walk-in sales:') && !rep.includes('Immediate sales')
   && rep.includes('9,500'), rep.slice(0, 900));
 report('expected money counts walk-in payment once',
   /Expected money in[^₦]*₦9,500/.test(rep), rep.match(/Expected money in[^\n]*/)?.[0]);
